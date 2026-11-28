@@ -7156,6 +7156,14 @@ class ClusterUiRenderer:
             if seconds is not None:
                 self._draw_text(f"{seconds} s", signal_x + 90.0, signal_y + 38.0, 35.0,
                                 color, anchor="center")
+            # Unverified map phase stays a separate neutral annotation.
+            traffic = navi.traffic_light
+            if (traffic is not None and traffic.source == "amap_link"
+                    and traffic.experimental_phase_raw in (2, 4)
+                    and 0 < traffic.experimental_phase_deadline_s - now <= 1.0):
+                label = "MAP? G" if traffic.experimental_phase_raw == 2 else "MAP? R"
+                self._draw_text(label, signal_x + 90.0, signal_y + 64.0, 15.0,
+                                WHITE, anchor="center")
         if camera is not None:
             limit, distance = camera
             self._rounded_rect(camera_x, camera_y, 188.0, 76.0, 12.0, theme.panel_bg, AMBER, 2.0)

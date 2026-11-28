@@ -274,6 +274,8 @@ def parse_carrot_navi(
                     if bool(_get(traffic_item, "uiCounterValid")) else None
                 ),
                 source=_text(traffic_item, "source"),
+                experimental_phase_raw=_int(traffic_item, "experimentalPhaseRaw", -1),
+                experimental_phase_deadline_s=_int(traffic_item, "experimentalPhaseDeadlineMonoTimeNanos") / 1e9,
             )
 
     crossroad_item = _get(data, "crossroad")

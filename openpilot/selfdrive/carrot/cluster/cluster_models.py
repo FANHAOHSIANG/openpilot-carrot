@@ -239,6 +239,8 @@ class NaviTrafficLightInfo:
     meta: NaviItemMeta | None = None
     counter_s: int | None = None
     source: str = ""
+    experimental_phase_raw: int = -1
+    experimental_phase_deadline_s: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)
