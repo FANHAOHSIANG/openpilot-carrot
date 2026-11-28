@@ -12,7 +12,7 @@ function view(core,cache,now,displayMode,visible,tracker){
   const pair=core.lanePairDisplay(s),continuity=tracker?tracker.observe(s):null;
   if(!p.visible&&!s.map_candidate)return null;
   return {count:p.count,distance:p.distance_m,
-    flags:p.raw_flags,active:p.event_active,mapCandidate:s.map_candidate,pair,continuity,
+    flags:p.raw_flags,active:p.event_active,mapCandidate:s.map_candidate,pair,continuity,visualNumbering:s.visual_numbering,
     visualCount:p.visual_count,visualWidth:p.visual_width_m,
     synchronized:p.event_active&&p.visual_count!==null&&Number.isFinite(s.model_nav_message_delta_ms)&&Math.abs(s.model_nav_message_delta_ms)<=250,
     recommendation_status:p.recommendation_status,recommendedLane:null,
@@ -65,8 +65,10 @@ function boot(doc,win){
     const candidate=mc?"\n推薦圖示 "+(pair.positive_icons.length?pair.positive_icons.join("、"):"無明確推薦")+" / "+mc.count+" · 未配對":"";
     const optimal=mc&&pair.optimal_icons?.length?"\n最佳碼候選 "+pair.optimal_icons.join("、")+" · 未驗證":"";
     const local=pair.local_offset_m===null?"":"\n模型原點偏移 "+pair.local_offset_m.toFixed(2)+" m"+(p.continuity?.status==="continuous"?" · 局部連續":" · 建立觀察中");
+    const vn=p.visualNumbering;
+    const numbered=vn?.number!=null?"\n視覺自編 "+vn.number+"/"+vn.count+"（未驗證）":"\n視覺自編未知";
     const association=mc?"\n"+({no_candidate:"無有效候選",no_local_geometry:"局部幾何不足",time_mismatch:"時間未對齊",co_observed_unmapped:"時間接近 · 空間未配對"})[pair.status]:"";
-    const txt=(p.active?("導航 "+p.count+" 車道"+(p.distance==null?"":" · "+p.distance+" m")+"\n"+vision+"\n"+p.note):p.note)+candidate+optimal+local+association;
+    const txt=(p.active?("導航 "+p.count+" 車道"+(p.distance==null?"":" · "+p.distance+" m")+"\n"+vision+"\n"+p.note):p.note)+candidate+optimal+local+numbered+association;
     if(lastText!==txt){panel.textContent=txt;panel.style.whiteSpace="pre-line";lastText=txt;}
     panel.hidden=false;
   }

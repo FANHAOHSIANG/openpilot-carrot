@@ -60,6 +60,46 @@ function relativePosition(g){
   if(samples.some(s=>Math.abs((s.r-s.l)-w)>.75))return unavailable("near_width_inconsistent");
   return {status:"local_candidate",reference:"model_origin_x0",offset_m:-(l+r)/2,left_m:-l,right_m:r,width_m:w,absolute_lane_index:null,control_usable:false};
 }
+function visualNumbering(g,r){
+  const none=reason=>({status:reason,number:null,count:null,reference:"visible_edge_bounded_corridor_left_to_right",absolute_lane_index:null,control_usable:false});
+  const num=v=>typeof v==="number"&&Number.isFinite(v);
+  const between=(v,l,h)=>num(v)&&v>=l&&v<=h;
+  const yAt=(line,x)=>{
+    if(!Array.isArray(line)||line.length<2)return null;
+    for(let i=0;i<line.length;i++){
+      const q=line[i];if(!Array.isArray(q)||!num(q[0])||!num(q[1]))return null;
+      if(q[0]===x)return q[1];
+      if(i&&line[i-1][0]<x&&x<q[0])return line[i-1][1]+(q[1]-line[i-1][1])*(x-line[i-1][0])/(q[0]-line[i-1][0]);
+    }return null;
+  };
+  if(!g||r?.status!=="local_candidate"||r.reference!=="model_origin_x0"||r.control_usable!==false)return none("no_local_geometry");
+  if(!Array.isArray(g.probs)||g.probs.length!==4||!g.probs.slice(1,3).every(v=>between(v,.65,1)))return none("inner_confidence");
+  if(!Array.isArray(g.stds)||g.stds.length!==2||!g.stds.every(v=>between(v,.01,.35)))return none("edge_confidence");
+  if(!Array.isArray(g.lines)||g.lines.length!==4||!Array.isArray(g.edges)||g.edges.length!==2)return none("missing_geometry");
+  let first=null;
+  for(const x of [0,2,5,10,20]){
+    const l=yAt(g.lines[1],x),rr=yAt(g.lines[2],x),e=g.edges.map(p=>yAt(p,x));
+    if(!num(l)||!num(rr)||!e.every(num)||!between(rr-l,2.2,5))return none("missing_or_invalid_geometry");
+    if(x===0&&(l>-.15||rr<.15))return none("origin_near_boundary");
+    let left=l,right=rr,li=0,ri=0;
+    for(const i of [0,3]){
+      if(!between(g.probs[i],0,1))return none("outer_confidence_unknown");
+      if(g.probs[i]<.65)continue;
+      const v=yAt(g.lines[i],x);
+      if(!num(v)||!between(i===0?l-v:v-rr,2.2,5))return none("outer_line_inconsistent");
+      if(i===0){left=v;li=1;}else{right=v;ri=1;}
+    }
+    if(Math.abs(e[0]-left)>.45||Math.abs(e[1]-right)>.45)return none("edges_not_closed");
+    const widths=[...(li?[l-left]:[]),rr-l,...(ri?[right-rr]:[])];
+    if(!first)first={li,ri,widths};
+    else if(first.li!==li||first.ri!==ri||widths.some((w,i)=>Math.abs(w-first.widths[i])>.75))return none("corridor_inconsistent");
+  }
+  return {...none("visual_corridor_candidate"),number:first.li+1,count:1+first.li+first.ri};
+}
+function compareNumbering(v,c){
+  const count=Number.isInteger(c?.count)&&c.count>=1&&c.count<=32&&c.control_usable===false?c.count:null;
+  return {...v,map_icon_count:count,association:v.number===null?"no_visual_number":count===null?"no_map_icons":count===v.count?"count_agrees_unmapped":"count_differs",mapped_target_lane:null,absolute_lane_index:null,control_usable:false};
+}
 function decodeWire(buffer,decoder){
   const bytes=new Uint8Array(buffer);
   if(bytes.length<12||bytes.length>1024*1024)throw new Error("invalid frame size");
@@ -166,7 +206,8 @@ function snapshot(cache,now){
   const laneGap=model&&lane?(model.logMonoTime-lane.received_mono_ns)/1e6:null;
   const carGap=model&&car?Math.abs(model.logMonoTime-car.logMonoTime)/1e6:null;
   const ctrlGap=model&&ctrl?Math.abs(model.logMonoTime-ctrl.logMonoTime)/1e6:null;
-  return {geometry:geom,relative_position:relativePosition(geom),map_candidate:nav?mapCandidate(nav,now-cache.carrotNavi.received):null,lane,nav_reason:navReason,nav_connected:nav?.decoded?.connected===true,
+  const rel=relativePosition(geom),mc=nav?mapCandidate(nav,now-cache.carrotNavi.received):null;
+  return {geometry:geom,relative_position:rel,map_candidate:mc,visual_numbering:compareNumbering(visualNumbering(geom,rel),mc),lane,nav_reason:navReason,nav_connected:nav?.decoded?.connected===true,
     model_mono_ns:model?.logMonoTime??null,nav_mono_ns:nav?.logMonoTime??null,
     model_nav_message_delta_ms:gap===null?null:Math.round(gap),
     model_lane_receipt_delta_ms:laneGap===null?null:Math.round(laneGap),
@@ -243,7 +284,10 @@ function boot(doc,win){
   const fmt=(v,d=1)=>finite(v)?v.toFixed(d):"—";
   function update(){
     const t=win.performance.now(),s=snapshot(cache,t),p=presentation(s,$("displayMode").value),continuity=tracker.observe(s);
-    $("localContinuity").textContent=continuity.status==="continuous"?"局部連續 "+(continuity.span_ms/1000).toFixed(1)+" s":continuity.status==="unavailable"?"局部定位不可用":"重新建立局部觀察";
+    const vn=s.visual_numbering;
+    $("localContinuity").textContent=(continuity.status==="continuous"?"局部連續 "+(continuity.span_ms/1000).toFixed(1)+" s":continuity.status==="unavailable"?"局部定位不可用":"重新建立局部觀察")+
+      (vn.number!==null?" · 視覺自編 "+vn.number+"/"+vn.count+"（未驗證）":" · 自編未知");
+    
     $("guidePanel").hidden=!p.visible;
     $("guideStatus").textContent=p.event_active?"導航車道引導":"無有效車道引導";
     $("guideNote").textContent=p.recommendation_status==="no_recommendation_data"?"推薦車道尚未傳入 C4":p.recommendation_status==="raw_flags_unverified"?"車道旗標語意未驗證":"等待引導";
@@ -251,7 +295,7 @@ function boot(doc,win){
     const mc=s.map_candidate,pair=lanePairDisplay(s); $("mapCandidate").textContent=mc?mc.source+" · 推薦候選 "+mc.advised_count+"/"+mc.count+" · 未知 "+mc.unknown_count+" · 尚未配對":"—";
     const icons=$("candidateIcons");icons.replaceChildren();
     for(const item of pair.icons){const tile=doc.createElement("span");tile.className="tile";tile.textContent="圖示 "+item.number+" · "+(item.advised===true?"推薦":item.advised===false?"未推薦":"未知")+(item.optimal_candidate===true?" · 最佳碼候選（未驗證）":"");tile.style.borderColor=item.advised===true?"#61dfae":"#65788c";icons.append(tile);}
-    $("pairStatus").textContent=({no_candidate:"無有效推薦圖示資料",no_local_geometry:"局部視覺幾何不足",time_mismatch:"導航與視覺時間未對齊",co_observed_unmapped:"雙來源時間接近 · 空間未配對"})[pair.status];
+    $("pairStatus").textContent=({no_candidate:"無有效推薦圖示資料",no_local_geometry:"局部視覺幾何不足",time_mismatch:"導航與視覺時間未對齊",co_observed_unmapped:"雙來源時間接近 · 空間未配對"})[pair.status]+(vn.number!==null?" · "+({count_agrees_unmapped:"數量吻合，未空間配對",count_differs:"圖示數與視覺數不同",no_map_icons:"未取得地圖圖示"})[vn.association]:"");
     
     if(socket?.readyState===1)status.textContent=s.geometry?"即時 C4 視覺 · 只讀":"等待有效 C4 視覺";
     $("nav").textContent=s.lane?s.lane.count+" 車道":s.nav_connected?"暫無有效車道引導":"導航未連線";
@@ -294,6 +338,6 @@ function boot(doc,win){
   win.addEventListener("pagehide",()=>{enabled=false;disconnect();});
   win.setInterval(update,200);update();
 }
-root.CarrotLaneObserve={points,at,geometry,relativePosition,decodeWire,snapshot,ingest,presentation,lanePairDisplay,duplicateNavInvalid,createLocalLaneTracker,optimalCodes,laneStatusAllowed};
+root.CarrotLaneObserve={points,at,geometry,relativePosition,decodeWire,snapshot,ingest,presentation,lanePairDisplay,duplicateNavInvalid,createLocalLaneTracker,optimalCodes,laneStatusAllowed,visualNumbering,compareNumbering};
 if(typeof document!=="undefined")document.addEventListener("DOMContentLoaded",()=>{if(document.getElementById("plot")&&document.getElementById("displayMode"))boot(document,window);});
 })(globalThis);
