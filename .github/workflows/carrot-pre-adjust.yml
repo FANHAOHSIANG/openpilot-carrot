@@ -1,7 +1,7 @@
 name: Carrot pre-adjust protocol regression
 on:
   push:
-    branches: [test/three-map-pre-adjust, test/carrot-wip-upstream-20261104, test/tony-carrot-wip-integrated-20261117]
+    branches: [test/c4-vision-ar-hud, test/three-map-pre-adjust, test/carrot-wip-upstream-20261104, test/tony-carrot-wip-integrated-20261117]
     paths: ['openpilot/selfdrive/carrot/**', 'openpilot/cereal/**', 'tools/check_pre_adjust_portable.py', '.github/workflows/carrot-pre-adjust.yml']
   workflow_dispatch:
 permissions:
@@ -26,3 +26,4 @@ jobs:
           python3 -m venv /tmp/pre-adjust-venv
           /tmp/pre-adjust-venv/bin/pip install pytest pytest-asyncio aiohttp numpy psutil pycapnp
           /tmp/pre-adjust-venv/bin/python tools/check_pre_adjust_portable.py
+          /tmp/pre-adjust-venv/bin/python -m unittest openpilot.selfdrive.carrot.tests.test_native_pre_observation
