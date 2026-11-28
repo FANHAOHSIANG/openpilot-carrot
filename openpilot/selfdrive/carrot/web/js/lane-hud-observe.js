@@ -5,6 +5,26 @@
 "use strict";
 const KEY="carrot.laneHudObserve.v1";
 const mode=v=>["auto","always","off"].includes(v)?v:"off";
+function readMode(storage){try{return mode(storage.getItem(KEY));}catch(_){return "off";}}
+function setEnabled(storage,enabled){if(typeof enabled!=="boolean")return false;try{const next=enabled?"always":"off";storage.setItem(KEY,next);return storage.getItem(KEY)===next;}catch(_){return false;}}
+function bindQuickSetting(doc,win,onChange){
+  const input=doc.getElementById("laneObserveEnabled"),status=doc.getElementById("laneObserveSettingStatus");
+  if(!input||!status)return;
+  const storage=()=>{try{return win.localStorage;}catch(_){return null;}};
+  function sync(){
+    const s=readMode(storage());
+    input.checked=s!=="off";
+    status.textContent=s==="always"?"已開啟 · 持續觀察（HUD 可見時）":s==="auto"?"已開啟 · 有引導時顯示":"關閉";
+  }
+  input.addEventListener("change",()=>{
+    if(!setEnabled(storage(),input.checked)){sync();status.textContent="無法儲存設定，請確認瀏覽器允許本機儲存";return;}
+    sync();onChange();
+  });
+  win.addEventListener("storage",e=>{if(e.key===KEY||e.key===null){sync();onChange();}});
+  win.addEventListener("pageshow",sync);
+  doc.addEventListener("visibilitychange",()=>{if(!doc.hidden)sync();});
+  sync();
+}
 function view(core,cache,now,displayMode,visible,tracker,numberTracker){
   if(!visible||mode(displayMode)==="off")return null;
   const s=core.snapshot(cache,now);
@@ -24,7 +44,7 @@ function boot(doc,win){
   if(!core||!decoder)return;
   let cache={},socket=null,panel=null,host=null,nextConnect=0,lastText="";
   const tracker=core.createLocalLaneTracker(),numberTracker=core.createVisualNumberTracker();
-  function setting(){try{return mode(win.localStorage.getItem(KEY));}catch(_){return "off";}}
+  function setting(){try{return readMode(win.localStorage);}catch(_){return "off";}}
   function hide(){if(panel)panel.hidden=true;}
   function close(){tracker.reset();numberTracker.reset();const s=socket;socket=null;cache={};if(s){try{s.close();}catch(_){}}hide();}
   function connect(){
@@ -77,8 +97,9 @@ function boot(doc,win){
   }
   doc.addEventListener("visibilitychange",()=>{if(doc.hidden)close();else tick();});
   win.addEventListener("pagehide",close);
+  bindQuickSetting(doc,win,tick);
   win.setInterval(tick,200);
 }
-root.CarrotLaneHudObserve={KEY,mode,view};
+root.CarrotLaneHudObserve={KEY,mode,view,readMode,setEnabled,bindQuickSetting};
 if(typeof document!=="undefined")document.addEventListener("DOMContentLoaded",()=>boot(document,window));
 })(globalThis);
