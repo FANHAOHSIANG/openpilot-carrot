@@ -174,6 +174,7 @@
                 "LaneChangeBsd",
                 "LaneLineCheck",
                 "AutoTurnControl",
+                "AutoTurnControlForkAssist",
                 "AutoTurnControlRightLaneChange",
                 "AutoTurnControlSpeedTurn",
                 "AutoTurnControlAdaptiveSpeed",
@@ -1622,6 +1623,25 @@
       "unit": 1,
       "control": "toggle",
       "risk": "high"
+    },
+    {
+      "group": "조향일반",
+      "name": "AutoTurnControlForkAssist",
+      "title": "내비 분기 차선변경 보조",
+      "descr": "기본 꺼짐. 정차 중 설정 후 재시작 필요. 기존 ATC 분기/턴 전 차선변경 요청만 차단합니다. 속도 제어 및 운전자 직접 요청은 유지합니다. 별도의 우회전 전 차선변경 거리 설정은 0으로 유지하십시오.",
+      "egroup": "LATSET",
+      "etitle": "Navigation fork lane assistance (trial)",
+      "edescr": "Default OFF. Set while parked and restart the device. Suppresses only native ATC fork/pre-turn lane-change requests; does not change speed calculations, explicit driver requests or admission checks. Keep the separate right-turn lane-change distance at zero to disable that separate add-on. ON preserves the original ATC behavior, subject to its existing mode and safety conditions.",
+      "cgroup": "转向设置",
+      "ctitle": "導航分岔輔助變道（測試）",
+      "cdescr": "預設關閉。停車設定後重啟生效。只限制原生 ATC 分岔與轉彎前的變道請求，保留原有調速、手動變道及安全判斷。另有右轉前自動變道距離設定，需維持0米才會關閉該獨立附加功能。開啟時仍受原生 ATC 模式及安全條件限制。",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "unit": 1,
+      "control": "toggle",
+      "risk": "high",
+      "detail_parent": "AutoTurnControl"
     },
     {
       "group": "조향일반",

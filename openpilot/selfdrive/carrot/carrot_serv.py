@@ -14,6 +14,7 @@ from openpilot.cereal import log
 import openpilot.cereal.messaging as messaging
 from openpilot.common.realtime import Ratekeeper
 from openpilot.common.params import Params
+from openpilot.common.atc_params import filter_navigation_fork_type
 from openpilot.common.filter_simple import MyMovingAverage
 from openpilot.system.hardware import PC, TICI
 from openpilot.selfdrive.navd.helpers import Coordinate
@@ -89,6 +90,8 @@ SCHOOL_ZONE_GAS_OVERRIDE_TIMEOUT_S = 3.0
 class CarrotServ:
   def __init__(self):
     self.params = Params()
+    # Latched at process startup; never change admission mid-manoeuvre from a web edit.
+    self.navigation_fork_assist = self.params.get_bool("AutoTurnControlForkAssist")
     self.params_memory = Params("/dev/shm/params")
 
     self.nRoadLimitSpeed = 30
@@ -1495,6 +1498,7 @@ class CarrotServ:
 
     if self.autoTurnControl not in [1,2]:    # auto turn control
       self.atcType = "none"
+    self.atcType = filter_navigation_fork_type(self.atcType, self.navigation_fork_assist)
 
 
     rear_camera_holding = rear_camera_speed < 250 and rear_camera_speed <= sdi_speed

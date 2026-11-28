@@ -1,0 +1,3 @@
+# Native ATC fork opt-out (review candidate)
+
+Base: 667ad8cb91be0ec81d105dcdb8277d3789677873. No changes to live vehicle or active branch. The new setting defaults to OFF and is read when CarrotServ starts; change only while parked and restart. It filters native ATC fork/pre-turn lane requests after speed calculations. ON is pass-through, not new admission logic. The separate right-turn distance add-on is not covered by this candidate; keep it at 0 m. Ordinary driver input and navigation speed calculations are not directly modified. No change to steering controller or safety checks. Full integration, web schema, runtime and replay tests still required before any merge or installation. The supplied unit tests are not yet executed here.
