@@ -213,6 +213,34 @@ function createVisualNumberTracker(){
   }
   return {observe,reset};
 }
+function laneHypotheses(g,r,c,delta){
+  const count=c?.control_usable===false&&["amap_link_14","amap_auto_13012"].includes(c.source)&&Number.isInteger(c.count)&&c.count>=1&&c.count<=32?c.count:null;
+  const out={status:"no_local_geometry",reference:"conditional_left_to_right",map_source:count===null?null:c.source,map_icon_count:count,physical_lane_count:null,all_icon_indices:count===null?[]:Array.from({length:count},(_,i)=>i+1),conditional_indices:[],left_adjacent_geometry:null,right_adjacent_geometry:null,left_edge_gap_m:null,right_edge_gap_m:null,assumptions:["icon_count_equals_same_direction_lane_count","observed_adjacent_geometry_is_same_direction_drivable_lane"],absolute_lane_index:null,mapped_target_lane:null,control_usable:false};
+  if(!g||r?.status!=="local_candidate"||r.reference!=="model_origin_x0"||r.control_usable!==false)return out;
+  const finite=x=>typeof x==="number"&&Number.isFinite(x);
+  const bounded=(x,a,b)=>finite(x)&&x>=a&&x<=b;
+  const at=(p,x)=>{if(!Array.isArray(p))return null;for(let i=0;i<p.length;i++){const q=p[i];if(!Array.isArray(q)||!q.every(finite))return null;if(q[0]===x)return q[1];if(i&&p[i-1][0]<x&&x<q[0])return p[i-1][1]+(q[1]-p[i-1][1])*(x-p[i-1][0])/(q[0]-p[i-1][0]);}return null;};
+  if(!Array.isArray(g.lines)||g.lines.length!==4||!Array.isArray(g.probs)||g.probs.length!==4||!Array.isArray(g.edges)||g.edges.length!==2||!Array.isArray(g.stds)||g.stds.length!==2||!g.probs.slice(1,3).every(x=>bounded(x,.65,1)))return out;
+  const xs=[0,2,5,10,20],rows=xs.map(x=>({lines:g.lines.map(p=>at(p,x)),edges:g.edges.map(p=>at(p,x))}));
+  if(rows.some(q=>!finite(q.lines[1])||!finite(q.lines[2])||!bounded(q.lines[2]-q.lines[1],2.2,5)))return out;
+  if(rows.some(q=>Math.abs((q.lines[2]-q.lines[1])-(rows[0].lines[2]-rows[0].lines[1]))>.75))return {...out,status:"inner_width_varies"};
+  for(const side of [0,1]){
+    const i=side===0?0:3,inner=side===0?1:2,sign=side===0?1:-1;
+    const widths=rows.map(q=>finite(q.lines[i])?sign*(q.lines[inner]-q.lines[i]):null);
+    const adjacent=bounded(g.probs[i],.65,1)&&widths.every(w=>bounded(w,2.2,5)&&Math.abs(w-widths[0])<=.75);
+    const edgeGaps=rows.map(q=>finite(q.edges[side])?sign*(q.lines[inner]-q.edges[side]):null);
+    const edgeValid=bounded(g.stds[side],.01,.35)&&edgeGaps.every(v=>finite(v)&&v>=-.3);
+    const conflict=adjacent&&edgeValid&&edgeGaps.some((v,j)=>v<widths[j]-.3);
+    out[side===0?"left_adjacent_geometry":"right_adjacent_geometry"]=adjacent&&!conflict?true:null;
+    out[side===0?"left_edge_gap_m":"right_edge_gap_m"]=edgeValid?edgeGaps[0]:null;
+    if(conflict)return {...out,status:"outer_edge_conflict"};
+  }
+  if(count===null)return {...out,status:"local_evidence_only"};
+  if(!finite(delta)||Math.abs(delta)>250)return {...out,status:"time_mismatch"};
+  const lo=out.left_adjacent_geometry===true?2:1,hi=count-(out.right_adjacent_geometry===true?1:0);
+  if(lo>hi)return {...out,status:"conditional_count_conflict"};
+  return {...out,status:"conditional_only",conditional_indices:out.all_icon_indices.filter(i=>i>=lo&&i<=hi)};
+}
 function snapshot(cache,now){
   const fresh=(k,ttl)=>{const v=cache[k];return v&&v.event.valid===true&&now>=v.received&&now-v.received<=ttl?v.event:null};
   const model=fresh("modelV2",600),nav=fresh("carrotNavi",1500),car=fresh("carState",600),ctrl=fresh("controlsState",600);
@@ -234,7 +262,7 @@ function snapshot(cache,now){
   const carGap=model&&car?Math.abs(model.logMonoTime-car.logMonoTime)/1e6:null;
   const ctrlGap=model&&ctrl?Math.abs(model.logMonoTime-ctrl.logMonoTime)/1e6:null;
   const rel=relativePosition(geom),mc=nav?mapCandidate(nav,now-cache.carrotNavi.received):null;
-  return {geometry:geom,relative_position:rel,map_candidate:mc,visual_numbering:compareNumbering(visualNumbering(geom,rel),mc),lane,nav_reason:navReason,nav_connected:nav?.decoded?.connected===true,
+  return {geometry:geom,relative_position:rel,map_candidate:mc,visual_numbering:compareNumbering(visualNumbering(geom,rel),mc),lane_hypotheses:laneHypotheses(geom,rel,mc,gap),lane,nav_reason:navReason,nav_connected:nav?.decoded?.connected===true,
     model_mono_ns:model?.logMonoTime??null,nav_mono_ns:nav?.logMonoTime??null,
     model_nav_message_delta_ms:gap===null?null:Math.round(gap),
     model_lane_receipt_delta_ms:laneGap===null?null:Math.round(laneGap),
@@ -322,7 +350,7 @@ function boot(doc,win){
     const mc=s.map_candidate,pair=lanePairDisplay(s); $("mapCandidate").textContent=mc?mc.source+" · 推薦候選 "+mc.advised_count+"/"+mc.count+" · 未知 "+mc.unknown_count+" · 尚未配對":"—";
     const icons=$("candidateIcons");icons.replaceChildren();
     for(const item of pair.icons){const tile=doc.createElement("span");tile.className="tile";tile.textContent="圖示 "+item.number+" · "+(item.advised===true?"推薦":item.advised===false?"未推薦":"未知")+(item.optimal_candidate===true?" · 最佳碼候選（未驗證）":"");tile.style.borderColor=item.advised===true?"#61dfae":"#65788c";icons.append(tile);}
-    $("pairStatus").textContent=({no_candidate:"無有效推薦圖示資料",no_local_geometry:"局部視覺幾何不足",time_mismatch:"導航與視覺時間未對齊",co_observed_unmapped:"雙來源時間接近 · 空間未配對"})[pair.status]+(vn.number!==null?" · "+({count_agrees_unmapped:"數量吻合，未空間配對",count_differs:"圖示數與視覺數不同",no_map_icons:"未取得地圖圖示"})[vn.association]:"");
+    $("pairStatus").textContent=({no_candidate:"無有效推薦圖示資料",no_local_geometry:"局部視覺幾何不足",time_mismatch:"導航與視覺時間未對齊",co_observed_unmapped:"雙來源時間接近 · 空間未配對"})[pair.status]+(s.lane_hypotheses.status==="conditional_only"?" · 假設候選 "+s.lane_hypotheses.conditional_indices.map(i=>"L"+i).join("/")+"（圖示數及同向假設未驗證）":s.lane_hypotheses.status==="conditional_count_conflict"?" · 圖示數與幾何假設衝突":"")+(vn.number!==null?" · "+({count_agrees_unmapped:"數量吻合，未空間配對",count_differs:"圖示數與視覺數不同",no_map_icons:"未取得地圖圖示"})[vn.association]:"");
     
     if(socket?.readyState===1)status.textContent=s.geometry?"即時 C4 視覺 · 只讀":"等待有效 C4 視覺";
     $("nav").textContent=s.lane?s.lane.count+" 車道":s.nav_connected?"暫無有效車道引導":"導航未連線";
@@ -365,6 +393,6 @@ function boot(doc,win){
   win.addEventListener("pagehide",()=>{enabled=false;disconnect();});
   win.setInterval(update,200);update();
 }
-root.CarrotLaneObserve={points,at,geometry,relativePosition,decodeWire,snapshot,ingest,presentation,lanePairDisplay,duplicateNavInvalid,createLocalLaneTracker,optimalCodes,laneStatusAllowed,visualNumbering,compareNumbering,createVisualNumberTracker};
+root.CarrotLaneObserve={points,at,geometry,relativePosition,decodeWire,snapshot,ingest,presentation,lanePairDisplay,duplicateNavInvalid,createLocalLaneTracker,optimalCodes,laneStatusAllowed,visualNumbering,compareNumbering,createVisualNumberTracker,laneHypotheses};
 if(typeof document!=="undefined")document.addEventListener("DOMContentLoaded",()=>{if(document.getElementById("plot")&&document.getElementById("displayMode"))boot(document,window);});
 })(globalThis);

@@ -12,7 +12,7 @@ function view(core,cache,now,displayMode,visible,tracker,numberTracker){
   const pair=core.lanePairDisplay(s),continuity=tracker?tracker.observe(s):null,numberMemory=numberTracker?numberTracker.observe(s):null;
   if(!p.visible&&!s.map_candidate)return null;
   return {count:p.count,distance:p.distance_m,
-    flags:p.raw_flags,active:p.event_active,mapCandidate:s.map_candidate,pair,continuity,visualNumbering:s.visual_numbering,numberMemory,
+    flags:p.raw_flags,active:p.event_active,mapCandidate:s.map_candidate,pair,continuity,visualNumbering:s.visual_numbering,numberMemory,hypotheses:s.lane_hypotheses,
     visualCount:p.visual_count,visualWidth:p.visual_width_m,
     synchronized:p.event_active&&p.visual_count!==null&&Number.isFinite(s.model_nav_message_delta_ms)&&Math.abs(s.model_nav_message_delta_ms)<=250,
     recommendation_status:p.recommendation_status,recommendedLane:null,
@@ -68,8 +68,10 @@ function boot(doc,win){
     const vn=p.visualNumbering;
     const nm=p.numberMemory;
     const numbered=nm?.number!=null?"\n自編穩定候選 "+nm.number+"/"+nm.count+"（未驗證）":vn?.number!=null?"\n自編候選確認中":"\n視覺自編未知";
+    const h=p.hypotheses;
+    const hypothesis=h?.status==="conditional_only"?"\n假設候選 "+h.conditional_indices.map(i=>"L"+i).join("/")+"（非自車定位）":h?.status==="conditional_count_conflict"?"\n圖示與幾何假設衝突":"";
     const association=mc?"\n"+({no_candidate:"無有效候選",no_local_geometry:"局部幾何不足",time_mismatch:"時間未對齊",co_observed_unmapped:"時間接近 · 空間未配對"})[pair.status]:"";
-    const txt=(p.active?("導航 "+p.count+" 車道"+(p.distance==null?"":" · "+p.distance+" m")+"\n"+vision+"\n"+p.note):p.note)+candidate+optimal+local+numbered+association;
+    const txt=(p.active?("導航 "+p.count+" 車道"+(p.distance==null?"":" · "+p.distance+" m")+"\n"+vision+"\n"+p.note):p.note)+candidate+optimal+local+numbered+hypothesis+association;
     if(lastText!==txt){panel.textContent=txt;panel.style.whiteSpace="pre-line";lastText=txt;}
     panel.hidden=false;
   }
