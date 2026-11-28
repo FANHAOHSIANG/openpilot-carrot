@@ -187,6 +187,8 @@ struct CarrotNaviState @0xaedffd8f31e7b55d {
 		uturnRemainSec @18 :Int16;
 		uiCounterValid @19 :Bool;
 		uiCounterRemainSec @20 :Int16;
+		experimentalPhaseRaw @21 :Int16 = -1;
+		experimentalPhaseDeadlineMonoTimeNanos @22 :UInt64;
 	}
 
 	struct Crossroad {

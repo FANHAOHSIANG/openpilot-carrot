@@ -7,6 +7,7 @@ import time
 from typing import Any, TYPE_CHECKING
 
 from openpilot.selfdrive.carrot.amap_exit_display import amap_exit_display_payload
+from openpilot.selfdrive.carrot.amap_link_phase_display import link_phase_payload
 from openpilot.selfdrive.carrot.carrot_pre_adjust import pre_adjust_payload, shared_pre_adjust_payload
 
 if TYPE_CHECKING:
@@ -283,6 +284,7 @@ def build_carrot_navi_payload(snapshot: dict[str, Any], publish_mono_ns: int | N
       "uturnValid": uturn_valid,
       "uturnOn": uturn_on,
       "uturnRemainSec": uturn_remain,
+      **link_phase_payload(snapshot, publish_mono_ns),
       "uiCounterValid": ui_remain is not None,
       "uiCounterRemainSec": _integer(ui_remain, minimum=0, maximum=999),
     },
