@@ -71,18 +71,24 @@ function decodeWire(buffer,decoder){
   const event=decoder.decodeReplayEvent(payload,service,"",null,true);
   return event&&event.service===service&&finite(event.logMonoTime)&&event.logMonoTime>0?event:null;
 }
+function laneStatusAllowed(st,c){
+  if(st?.offRoute!==false)return false;
+  if(c?.carrier!=="navigation_status")return c?.carrier===undefined&&st?.guidanceActive===true;
+  const x=c.road_context, bounded=(v,m)=>Number.isInteger(v)&&v>=0&&v<=m;
+  return c.source==="amap_link_14"&&st.routePresent===true&&x?.same_source_geometry===true&&bounded(x.route_id,4294967295)&&["segment_index","link_index","point_index"].every(k=>bounded(x[k],50000));
+}
 function mapCandidate(nav,elapsed){
   const x=nav?.decoded?.amapLaneCandidate,st=nav?.decoded?.navigationStatus;
-  if(nav?.decoded?.connected!==true||st?.guidanceActive!==true||st?.offRoute!==false||x?.valid!==true||
+  if(nav?.decoded?.connected!==true||st?.offRoute!==false||x?.valid!==true||
     !finite(x.deadlineMonoTimeNanos)||!finite(nav.logMonoTime)||!finite(elapsed)||elapsed<0||
     x.deadlineMonoTimeNanos<=nav.logMonoTime+elapsed*1e6||x.deadlineMonoTimeNanos-nav.logMonoTime>2e9||
     typeof x.fieldsJson!=="string"||x.fieldsJson.length>8192)return null;
   try{
     const c=JSON.parse(x.fieldsJson),n=c?.count,rows=c?.lanes;
-    if(!["amap_auto_13012","amap_link_14"].includes(c?.source)||c.control_input!==false||c.absolute_mapping_verified!==false||
+    if(!laneStatusAllowed(st,c)||!["amap_auto_13012","amap_link_14"].includes(c?.source)||c.control_input!==false||c.absolute_mapping_verified!==false||
       !Number.isInteger(n)||n<1||n>32||!Array.isArray(rows)||rows.length!==n||
       rows.some((r,i)=>r?.index!==i||![true,false,null].includes(r.advised)))return null;
-    return {source:c.source,count:n,advised_count:rows.filter(r=>r.advised===true).length,unknown_count:rows.filter(r=>r.advised===null).length,lanes:rows,control_usable:false};
+    return {source:c.source,count:n,advised_count:rows.filter(r=>r.advised===true).length,unknown_count:rows.filter(r=>r.advised===null).length,lanes:rows,carrier:c.carrier??null,road_context:c.carrier==="navigation_status"?c.road_context:null,control_usable:false};
   }catch(_){return null;}
 }
 function optimalCodes(source,rows){
@@ -111,7 +117,7 @@ function lanePairDisplay(s) {
 function duplicateNavInvalid(old,event) {
   if(event?.service!=="carrotNavi")return false;
   const a=old?.decoded,b=event?.decoded;
-  if(event.valid!==true||b?.connected!==true||b?.navigationStatus?.guidanceActive===false||b?.navigationStatus?.offRoute===true)return true;
+  if(event.valid!==true||b?.connected!==true||b?.navigationStatus?.offRoute===true)return true;
   const keys=["sessionId","generation","navigationStatus","laneCurrent","amapLaneCandidate"];
   return keys.some(k=>JSON.stringify(a?.[k])!==JSON.stringify(b?.[k]));
 }
@@ -288,6 +294,6 @@ function boot(doc,win){
   win.addEventListener("pagehide",()=>{enabled=false;disconnect();});
   win.setInterval(update,200);update();
 }
-root.CarrotLaneObserve={points,at,geometry,relativePosition,decodeWire,snapshot,ingest,presentation,lanePairDisplay,duplicateNavInvalid,createLocalLaneTracker,optimalCodes};
+root.CarrotLaneObserve={points,at,geometry,relativePosition,decodeWire,snapshot,ingest,presentation,lanePairDisplay,duplicateNavInvalid,createLocalLaneTracker,optimalCodes,laneStatusAllowed};
 if(typeof document!=="undefined")document.addEventListener("DOMContentLoaded",()=>{if(document.getElementById("plot")&&document.getElementById("displayMode"))boot(document,window);});
 })(globalThis);

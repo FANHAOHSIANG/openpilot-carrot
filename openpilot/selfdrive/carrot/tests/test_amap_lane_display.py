@@ -43,4 +43,25 @@ class Checks(unittest.TestCase):
     self.assertTrue(all("optimal_code" not in r for r in json.loads(x["fieldsJson"])["lanes"]))
     del rows[0]["optimal_code"]
     self.assertTrue(all("optimal_code" not in r for r in json.loads(lane_display_payload(s,10_100_000_000)["fieldsJson"])["lanes"]))
+  def test_status_carrier_is_independent_and_lease_is_original(self):
+    import json
+    s=sample()
+    g=s["items"]["guidance_current"]
+    st=s["items"]["navigation_status"]
+    info=g["value"]["amap_lane_candidate"]
+    info.update(carrier="navigation_status",generated_at_ms=1000,observed_at_ms=900,observation_age_ms=100,
+      road_context={"route_id":4,"segment_index":2,"link_index":1,"point_index":0,"same_source_geometry":True})
+    st["value"].update(mode="guiding",route_present=True,guidance_active=False,amap_lane_candidate=info)
+    g["present"]=False
+    x=lane_display_payload(s,10_100_000_000)
+    self.assertTrue(x["valid"])
+    self.assertEqual(x["deadlineMonoTimeNanos"],11_800_000_000)
+    self.assertEqual(json.loads(x["fieldsJson"])["carrier"],"navigation_status")
+    self.assertFalse(lane_display_payload(s,11_800_000_000)["valid"])
+    st["value"]["route_present"]=False
+    self.assertFalse(lane_display_payload(s,10_100_000_000)["valid"])
+    st["value"]["route_present"]=True
+    st["value"]["amap_lane_candidate"]=None
+    g["present"]=True
+    self.assertFalse(lane_display_payload(s,10_100_000_000)["valid"])
 if __name__=="__main__":unittest.main()
