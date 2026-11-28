@@ -25,6 +25,7 @@ from openpilot.common.constants import CV
 from openpilot.selfdrive.carrot.gps_sources import GPSSources
 from openpilot.selfdrive.carrot.carrot_navi_control import CarrotNaviControl, parse_carrot_navi_control
 from openpilot.selfdrive.carrot.carrot_pre_adjust import pre_adjust_candidate, shared_pre_adjust_candidate
+from openpilot.selfdrive.carrot.pre_advisory_guard import PreAdvisoryGuard, PreTransitionPreview
 
 
 def main():
@@ -51,7 +52,8 @@ def main():
                              CarrotNaviControl=CarrotNaviControl,
                              parse_carrot_navi_control=parse_carrot_navi_control,
                              pre_adjust_candidate=pre_adjust_candidate,
-                             shared_pre_adjust_candidate=shared_pre_adjust_candidate))
+                             shared_pre_adjust_candidate=shared_pre_adjust_candidate,
+                             PreAdvisoryGuard=PreAdvisoryGuard, PreTransitionPreview=PreTransitionPreview))
   exec(compile(tree, str(path), 'exec'), module.__dict__)
   sys.modules[module.__name__] = module
   # The sandbox may prohibit NIC enumeration. Discovery tests still exercise
