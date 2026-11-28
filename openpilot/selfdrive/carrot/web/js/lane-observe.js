@@ -186,6 +186,33 @@ function createLocalLaneTracker() {
   }
   return {observe,reset};
 }
+function createVisualNumberTracker(){
+  let last=null,pending=null,stable=null,blocked=null;
+  const reset=()=>{last=null;pending=null;stable=null;blocked=null;};
+  const out=(status,number=null,count=null,transition=null)=>({status,number,count,transition,absolute_lane_index:null,confirmed_lane_changes:null,control_usable:false});
+  function observe(s){
+    const t=s?.model_mono_ns,v=s?.visual_numbering;
+    if(!Number.isSafeInteger(t)||t<=0){reset();return out("unavailable");}
+    const valid=v?.status==="visual_corridor_candidate"&&v.reference==="visible_edge_bounded_corridor_left_to_right"&&v.control_usable===false&&v.absolute_lane_index===null&&Number.isInteger(v.count)&&v.count>=1&&v.count<=3&&Number.isInteger(v.number)&&v.number>=1&&v.number<=v.count;
+    if(last&&t<last.t){reset();blocked=t;return out("clock_reset");}
+    if(blocked===t)return out("duplicate_conflict");
+    if(last&&t===last.t){
+      if(!valid||last.number!==v.number||last.count!==v.count){reset();blocked=t;return out("duplicate_conflict");}
+      return pending&&stable&&pending.number===stable.number&&pending.count===stable.count&&pending.frames>=3&&t-pending.first>=400e6?out("stable_candidate",stable.number,stable.count):out("acquiring");
+    }
+    if(!valid){reset();blocked=t;return out("unavailable");}
+    if(last&&t-last.t>600e6)reset();
+    if(last&&last.count!==v.count){pending=null;stable=null;}
+    if(stable&&Math.abs(stable.number-v.number)>1){stable=null;pending=null;}
+    if(!pending||pending.number!==v.number||pending.count!==v.count)pending={number:v.number,count:v.count,first:t,frames:0};
+    pending.frames=Math.min(pending.frames+1,1000000);last={t,number:v.number,count:v.count};
+    if(pending.frames<3||t-pending.first<400e6)return out("acquiring");
+    const transition=stable&&stable.count===v.count&&Math.abs(stable.number-v.number)===1?{from:stable.number,to:v.number,kind:"adjacent_hypothesis_change"}:null;
+    stable={number:v.number,count:v.count};
+    return out("stable_candidate",v.number,v.count,transition);
+  }
+  return {observe,reset};
+}
 function snapshot(cache,now){
   const fresh=(k,ttl)=>{const v=cache[k];return v&&v.event.valid===true&&now>=v.received&&now-v.received<=ttl?v.event:null};
   const model=fresh("modelV2",600),nav=fresh("carrotNavi",1500),car=fresh("carState",600),ctrl=fresh("controlsState",600);
@@ -248,8 +275,8 @@ function presentation(s,mode){
 function boot(doc,win){
   const $=id=>doc.getElementById(id);
   const cache={};let socket=null,enabled=false,recording=false,records=[],dropped=0,lastRecord=null,retry=0,decodeErrors=0;
-  const status=$("status"),canvas=$("plot"),ctx=canvas.getContext("2d"),tracker=createLocalLaneTracker();
-  function clear(){tracker.reset();$("localContinuity").textContent="—";for(const k of Object.keys(cache))delete cache[k];$("guidePanel").hidden=$("displayMode").value!=="always";$("lanes").replaceChildren();$("nav").textContent="—";$("distance").textContent="—";$("guideStatus").textContent="無有效車道引導";$("guideNote").textContent="等待引導";$("matchStatus").textContent="等待雙來源";$("mapCandidate").textContent="—";$("candidateIcons").replaceChildren();$("pairStatus").textContent="無有效推薦圖示資料";}
+  const status=$("status"),canvas=$("plot"),ctx=canvas.getContext("2d"),tracker=createLocalLaneTracker(),numberTracker=createVisualNumberTracker();
+  function clear(){tracker.reset();numberTracker.reset();$("localContinuity").textContent="—";for(const k of Object.keys(cache))delete cache[k];$("guidePanel").hidden=$("displayMode").value!=="always";$("lanes").replaceChildren();$("nav").textContent="—";$("distance").textContent="—";$("guideStatus").textContent="無有效車道引導";$("guideNote").textContent="等待引導";$("matchStatus").textContent="等待雙來源";$("mapCandidate").textContent="—";$("candidateIcons").replaceChildren();$("pairStatus").textContent="無有效推薦圖示資料";}
   function disconnect(){win.clearTimeout(retry);retry=0;const s=socket;socket=null;if(s)s.close();clear();}
   function connect(){
     if(!enabled||doc.hidden||socket)return;
@@ -258,7 +285,7 @@ function boot(doc,win){
     url.searchParams.set("services","modelV2,carrotNavi,carState,controlsState");
     const s=new WebSocket(url);socket=s;s.binaryType="arraybuffer";
     s.onopen=()=>{if(socket===s)status.textContent="已連線 · 等待資料";};
-    s.onmessage=e=>{if(socket!==s||typeof e.data==="string")return;try{const ev=decodeWire(e.data,win.CarrotRawCapnp);if(ev){if(cache[ev.service]&&ev.logMonoTime<cache[ev.service].event.logMonoTime)tracker.reset();if(ev.service==="modelV2"&&ev.valid!==true)tracker.reset();ingest(cache,ev,win.performance.now());}}catch(_){decodeErrors++;clear();}};
+    s.onmessage=e=>{if(socket!==s||typeof e.data==="string")return;try{const ev=decodeWire(e.data,win.CarrotRawCapnp);if(ev){if((cache[ev.service]&&ev.logMonoTime<cache[ev.service].event.logMonoTime)||(ev.service==="modelV2"&&ev.valid!==true)){tracker.reset();numberTracker.reset();}ingest(cache,ev,win.performance.now());}}catch(_){decodeErrors++;clear();}};
     s.onclose=()=>{if(socket!==s)return;socket=null;clear();status.textContent="連線中斷";if(enabled&&!doc.hidden)retry=win.setTimeout(connect,2000);};
     s.onerror=()=>s.close();
   }
@@ -283,10 +310,10 @@ function boot(doc,win){
   }
   const fmt=(v,d=1)=>finite(v)?v.toFixed(d):"—";
   function update(){
-    const t=win.performance.now(),s=snapshot(cache,t),p=presentation(s,$("displayMode").value),continuity=tracker.observe(s);
+    const t=win.performance.now(),s=snapshot(cache,t),p=presentation(s,$("displayMode").value),continuity=tracker.observe(s),numberMemory=numberTracker.observe(s);
     const vn=s.visual_numbering;
     $("localContinuity").textContent=(continuity.status==="continuous"?"局部連續 "+(continuity.span_ms/1000).toFixed(1)+" s":continuity.status==="unavailable"?"局部定位不可用":"重新建立局部觀察")+
-      (vn.number!==null?" · 視覺自編 "+vn.number+"/"+vn.count+"（未驗證）":" · 自編未知");
+      (numberMemory.number!==null?" · 自編穩定候選 "+numberMemory.number+"/"+numberMemory.count+"（未驗證）":vn.number!==null?" · 自編候選確認中":" · 自編未知");
     
     $("guidePanel").hidden=!p.visible;
     $("guideStatus").textContent=p.event_active?"導航車道引導":"無有效車道引導";
@@ -321,7 +348,7 @@ function boot(doc,win){
     if(recording&&s.model_mono_ns!==null&&s.model_mono_ns!==lastRecord){
       lastRecord=s.model_mono_ns;
       if(records.length<MAX_RECORDS){
-        records.push({schema:3,wall_ms:Date.now(),...s,presentation:p,lane_pair:pair,local_continuity:continuity,geometry:s.geometry?{samples:s.geometry.samples,probs:s.geometry.probs,stds:s.geometry.stds}:null});
+        records.push({schema:3,wall_ms:Date.now(),...s,presentation:p,lane_pair:pair,local_continuity:continuity,visual_number_memory:numberMemory,geometry:s.geometry?{samples:s.geometry.samples,probs:s.geometry.probs,stds:s.geometry.stds}:null});
       }else{dropped++;recording=false;$("record").textContent="紀錄已滿";}
     }
     $("count").textContent=records.length+" 筆"+(dropped?"（上限停止）":"")+" · 解碼失敗 "+decodeErrors;
@@ -338,6 +365,6 @@ function boot(doc,win){
   win.addEventListener("pagehide",()=>{enabled=false;disconnect();});
   win.setInterval(update,200);update();
 }
-root.CarrotLaneObserve={points,at,geometry,relativePosition,decodeWire,snapshot,ingest,presentation,lanePairDisplay,duplicateNavInvalid,createLocalLaneTracker,optimalCodes,laneStatusAllowed,visualNumbering,compareNumbering};
+root.CarrotLaneObserve={points,at,geometry,relativePosition,decodeWire,snapshot,ingest,presentation,lanePairDisplay,duplicateNavInvalid,createLocalLaneTracker,optimalCodes,laneStatusAllowed,visualNumbering,compareNumbering,createVisualNumberTracker};
 if(typeof document!=="undefined")document.addEventListener("DOMContentLoaded",()=>{if(document.getElementById("plot")&&document.getElementById("displayMode"))boot(document,window);});
 })(globalThis);
