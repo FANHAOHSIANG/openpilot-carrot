@@ -16,7 +16,7 @@ test("missing and conflicting geometry",()=>{
  assert.equal(geometry({}).samples[0].center_y_m,null);
 });
 test("expired nav and data invalidation",()=>{
- const c={},nav={connected:true,laneCurrent:{present:true,visible:true,count:4,distanceM:140,available:[0,1,1,0],meta:{receivedMonoTimeNanos:9e9,sourceTimestampMillis:1800000000000}}};
+ const c={},nav={connected:true,navigationStatus:{guidanceActive:true,offRoute:false},laneCurrent:{present:true,visible:true,count:4,distanceM:140,available:[0,1,1,0],meta:{receivedMonoTimeNanos:9e9,sourceTimestampMillis:1800000000000}}};
  ingest(c,event("modelV2",model),100);ingest(c,event("carrotNavi",nav),100);
  let s=snapshot(c,200);assert.equal(s.lane.count,4);assert.equal(s.model_lane_receipt_delta_ms,1000);assert.equal(s.absolute_lane_index,null);assert.equal(s.phone_clock_alignment_verified,false);
  assert.equal(snapshot(c,800).geometry,null);assert.equal(snapshot(c,1800).lane,null);
@@ -24,8 +24,8 @@ test("expired nav and data invalidation",()=>{
  ingest(c,event("modelV2",model,11e9,false),600);assert.equal(snapshot(c,600).geometry,null);
 });
 test("withdrawn lane and unavailable meta are not reused",()=>{
- const c={};ingest(c,event("carrotNavi",{connected:true,laneCurrent:{present:true,visible:true,count:3}}),100);assert.equal(snapshot(c,100).lane,null);
- ingest(c,event("carrotNavi",{connected:true,laneCurrent:{present:false,visible:false,count:3}}),200);assert.equal(snapshot(c,200).lane,null);
+ const c={};ingest(c,event("carrotNavi",{connected:true,navigationStatus:{guidanceActive:true,offRoute:false},laneCurrent:{present:true,visible:true,count:3}}),100);assert.equal(snapshot(c,100).lane,null);
+ ingest(c,event("carrotNavi",{connected:true,navigationStatus:{guidanceActive:true,offRoute:false},laneCurrent:{present:false,visible:false,count:3}}),200);assert.equal(snapshot(c,200).lane,null);
 });
 test("car and controls timestamps, resets, no default speed",()=>{
  const c={};ingest(c,event("modelV2",model),100);ingest(c,event("carState",{canValid:true,vEgo:5,steeringAngleDeg:1}),100);
@@ -49,7 +49,7 @@ test("raw flags never become verified recommendation or ego lane",()=>{
  assert.deepEqual(p.raw_flags,[0,1,0]);assert.equal(p.recommended_lane,null);assert.equal(p.absolute_lane_index,null);assert.equal(p.recommendation_status,"raw_flags_unverified");
 });
 test("actual snapshot expiration clears event overlay",()=>{
- const c={},nav={connected:true,laneCurrent:{present:true,visible:true,count:4,distanceM:140,available:[],meta:{receivedMonoTimeNanos:9e9}}};
+ const c={},nav={connected:true,navigationStatus:{guidanceActive:true,offRoute:false},laneCurrent:{present:true,visible:true,count:4,distanceM:140,available:[],meta:{receivedMonoTimeNanos:9e9}}};
  ingest(c,event("carrotNavi",nav),100);
  assert.equal(globalThis.CarrotLaneObserve.presentation(snapshot(c,200),"auto").visible,true);
  assert.equal(globalThis.CarrotLaneObserve.presentation(snapshot(c,1800),"auto").visible,false);
@@ -60,18 +60,18 @@ test("actual snapshot expiration clears event overlay",()=>{
 import "../js/lane-hud-observe.js";
 test("main HUD observes only current valid lane and never suggests a maneuver",()=>{
  const core=globalThis.CarrotLaneObserve,hud=globalThis.CarrotLaneHudObserve,c={};
- ingest(c,event("carrotNavi",{connected:true,laneCurrent:{present:true,visible:true,count:4,distanceM:140,available:[0,1,1,0],meta:{receivedMonoTimeNanos:9e9}}}),100);
+ ingest(c,event("carrotNavi",{connected:true,navigationStatus:{guidanceActive:true,offRoute:false},laneCurrent:{present:true,visible:true,count:4,distanceM:140,available:[0,1,1,0],meta:{receivedMonoTimeNanos:9e9}}}),100);
  const p=hud.view(core,c,200,"auto",true);assert.equal(p.count,4);assert.equal(p.distance,140);assert.equal(p.control_usable,false);assert.equal(p.note,"導航車道資料 · 尚未匹配自車位置");
  assert.equal(hud.view(core,c,200,"off",true),null);assert.equal(hud.view(core,c,200,"auto",false),null);
  assert.equal(hud.view(core,c,1800,"auto",true),null);
  assert.equal(hud.view(core,c,1800,"always",true).active,false);
- ingest(c,event("carrotNavi",{connected:true,laneCurrent:{present:false,visible:false,count:4}},11e9),300);
+ ingest(c,event("carrotNavi",{connected:true,navigationStatus:{guidanceActive:true,offRoute:false},laneCurrent:{present:false,visible:false,count:4}},11e9),300);
  assert.equal(hud.view(core,c,300,"auto",true),null);
 });
 
 
 test("duplicate envelopes cannot refresh browser freshness",()=>{
- const c={},nav={connected:true,laneCurrent:{present:true,visible:true,count:3,meta:{receivedMonoTimeNanos:9e9}}};
+ const c={},nav={connected:true,navigationStatus:{guidanceActive:true,offRoute:false},laneCurrent:{present:true,visible:true,count:3,meta:{receivedMonoTimeNanos:9e9}}};
  ingest(c,event("carrotNavi",nav),100);
  ingest(c,event("carrotNavi",nav),1400);
  assert.equal(snapshot(c,1601).lane,null);
@@ -80,7 +80,7 @@ test("duplicate envelopes cannot refresh browser freshness",()=>{
  assert.equal(snapshot(c,701).geometry,null);
 });
 test("source receipt age includes browser residence and withdrawal cannot be revived by duplicate",()=>{
- const c={},nav={connected:true,laneCurrent:{present:true,visible:true,count:3,meta:{receivedMonoTimeNanos:4.1e9}}};
+ const c={},nav={connected:true,navigationStatus:{guidanceActive:true,offRoute:false},laneCurrent:{present:true,visible:true,count:3,meta:{receivedMonoTimeNanos:4.1e9}}};
  ingest(c,event("carrotNavi",nav),100);
  assert.equal(snapshot(c,150).lane.receipt_age_ms,5950);
  assert.equal(snapshot(c,201).lane,null);
@@ -92,7 +92,7 @@ test("source receipt age includes browser residence and withdrawal cannot be rev
 
 test("main HUD co-observes live local geometry without assigning lane",()=>{
  const core=globalThis.CarrotLaneObserve,hud=globalThis.CarrotLaneHudObserve,c={};
- const nav={connected:true,laneCurrent:{present:true,visible:true,count:4,available:[],meta:{receivedMonoTimeNanos:9e9}}};
+ const nav={connected:true,navigationStatus:{guidanceActive:true,offRoute:false},laneCurrent:{present:true,visible:true,count:4,available:[],meta:{receivedMonoTimeNanos:9e9}}};
  ingest(c,event("carrotNavi",nav),100);ingest(c,event("modelV2",model),100);
  let p=hud.view(core,c,200,"auto",true);assert.equal(p.count,4);assert.equal(p.visualCount,3);assert.equal(p.synchronized,true);assert.equal(p.recommendedLane,null);assert.equal(p.control_usable,false);
  p=hud.view(core,c,701,"auto",true);assert.equal(p.visualCount,null);assert.equal(p.synchronized,false);
@@ -100,7 +100,7 @@ test("main HUD co-observes live local geometry without assigning lane",()=>{
 });
 test("main HUD rejects temporal association when model and nav times diverge",()=>{
  const core=globalThis.CarrotLaneObserve,hud=globalThis.CarrotLaneHudObserve,c={};
- ingest(c,event("carrotNavi",{connected:true,laneCurrent:{present:true,visible:true,count:3,meta:{receivedMonoTimeNanos:9e9}}}),100);
+ ingest(c,event("carrotNavi",{connected:true,navigationStatus:{guidanceActive:true,offRoute:false},laneCurrent:{present:true,visible:true,count:3,meta:{receivedMonoTimeNanos:9e9}}}),100);
  ingest(c,event("modelV2",model,11e9),100);
  const p=hud.view(core,c,200,"auto",true);assert.equal(p.visualCount,3);assert.equal(p.synchronized,false);assert.equal(p.recommendedLane,null);
 });

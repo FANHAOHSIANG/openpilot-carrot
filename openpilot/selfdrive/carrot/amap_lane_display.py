@@ -49,6 +49,13 @@ def lane_display_payload(snapshot, now):
     elif not _int(front,255) or advice is not (front != 255):
       return dict(EMPTY)
     out.append({"index":i,"back_code":back,"front_code":front,"advised":advice})
+  # Optional Link extension; all-or-nothing. Unknown or contradictory metadata
+  # never overrides the existing guidance, and never implies a physical lane.
+  if source == "amap_link_14":
+    codes = [r.get("optimal_code") for r in rows]
+    if all(_int(v,255) and (v == 255 or out[i]["advised"] is True) for i,v in enumerate(codes)):
+      for i,v in enumerate(codes):
+        out[i]["optimal_code"] = v
   age=info.get("observation_age_ms")
   observed=info.get("observed_at_ms")
   if age is not None or observed is not None:

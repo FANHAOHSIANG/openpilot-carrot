@@ -28,4 +28,19 @@ class Checks(unittest.TestCase):
     self.assertTrue(lane_display_payload(s,10_100_000_000)["valid"])
     info["observation_age_ms"]=180000
     self.assertFalse(lane_display_payload(s,10_100_000_000)["valid"])
+  def test_optional_optimal_codes_are_raw_and_all_or_nothing(self):
+    import json
+    s=sample()
+    rows=s["items"]["guidance_current"]["value"]["amap_lane_candidate"]["candidate"]["lanes"]
+    rows[0]["optimal_code"]=255
+    rows[1]["optimal_code"]=0
+    x=lane_display_payload(s,10_100_000_000)
+    self.assertTrue(x["valid"])
+    self.assertEqual([r["optimal_code"] for r in json.loads(x["fieldsJson"])["lanes"]],[255,0])
+    rows[0]["optimal_code"]=0
+    x=lane_display_payload(s,10_100_000_000)
+    self.assertTrue(x["valid"])
+    self.assertTrue(all("optimal_code" not in r for r in json.loads(x["fieldsJson"])["lanes"]))
+    del rows[0]["optimal_code"]
+    self.assertTrue(all("optimal_code" not in r for r in json.loads(lane_display_payload(s,10_100_000_000)["fieldsJson"])["lanes"]))
 if __name__=="__main__":unittest.main()

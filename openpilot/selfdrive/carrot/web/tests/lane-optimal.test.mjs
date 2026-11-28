@@ -1,0 +1,7 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import "../js/lane-observe.js";
+const {optimalCodes,lanePairDisplay}=globalThis.CarrotLaneObserve;
+const cases=[["subset","amap_link_14",[{"front_code":0,"advised":true,"optimal_code":255},{"front_code":0,"advised":true,"optimal_code":0}],[255,0]],["all 255","amap_link_14",[{"front_code":0,"advised":true,"optimal_code":255}],[255]],["missing","amap_link_14",[{"front_code":0,"advised":true}],null],["conflict","amap_link_14",[{"front_code":255,"advised":false,"optimal_code":0}],null],["partial","amap_link_14",[{"front_code":0,"advised":true,"optimal_code":0},{"front_code":0,"advised":true}],null],["auto","amap_auto_13012",[{"front_code":0,"advised":true,"optimal_code":0}],null],["bool","amap_link_14",[{"front_code":0,"advised":true,"optimal_code":true}],null],["range","amap_link_14",[{"front_code":0,"advised":true,"optimal_code":256}],null],["inconsistent","amap_link_14",[{"front_code":255,"advised":true,"optimal_code":0}],null]];
+for(const [label,s,r,w] of cases)test(label,()=>assert.deepEqual(optimalCodes(s,r),w));
+test("raw optimal is separate from advice and ego",()=>{const rows=cases[0][2].map((r,index)=>({...r,index}));const p=lanePairDisplay({map_candidate:{source:"amap_link_14",control_usable:false,count:2,lanes:rows}});assert.deepEqual(p.positive_icons,[1,2]);assert.deepEqual(p.optimal_icons,[2]);assert.equal(p.absolute_lane_index,null);assert.equal(p.mapped_target_lane,null);assert.equal(p.control_usable,false);assert.equal(p.optimal_semantics_verified,false);});

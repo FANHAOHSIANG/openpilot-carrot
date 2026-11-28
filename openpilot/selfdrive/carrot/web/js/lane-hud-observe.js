@@ -63,9 +63,10 @@ function boot(doc,win){
     const mc=p.mapCandidate;
     const pair=p.pair;
     const candidate=mc?"\n推薦圖示 "+(pair.positive_icons.length?pair.positive_icons.join("、"):"無明確推薦")+" / "+mc.count+" · 未配對":"";
+    const optimal=mc&&pair.optimal_icons?.length?"\n最佳碼候選 "+pair.optimal_icons.join("、")+" · 未驗證":"";
     const local=pair.local_offset_m===null?"":"\n模型原點偏移 "+pair.local_offset_m.toFixed(2)+" m"+(p.continuity?.status==="continuous"?" · 局部連續":" · 建立觀察中");
     const association=mc?"\n"+({no_candidate:"無有效候選",no_local_geometry:"局部幾何不足",time_mismatch:"時間未對齊",co_observed_unmapped:"時間接近 · 空間未配對"})[pair.status]:"";
-    const txt=(p.active?("導航 "+p.count+" 車道"+(p.distance==null?"":" · "+p.distance+" m")+"\n"+vision+"\n"+p.note):p.note)+candidate+local+association;
+    const txt=(p.active?("導航 "+p.count+" 車道"+(p.distance==null?"":" · "+p.distance+" m")+"\n"+vision+"\n"+p.note):p.note)+candidate+optimal+local+association;
     if(lastText!==txt){panel.textContent=txt;panel.style.whiteSpace="pre-line";lastText=txt;}
     panel.hidden=false;
   }

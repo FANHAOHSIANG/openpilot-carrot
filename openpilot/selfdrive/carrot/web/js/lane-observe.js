@@ -85,6 +85,11 @@ function mapCandidate(nav,elapsed){
     return {source:c.source,count:n,advised_count:rows.filter(r=>r.advised===true).length,unknown_count:rows.filter(r=>r.advised===null).length,lanes:rows,control_usable:false};
   }catch(_){return null;}
 }
+function optimalCodes(source,rows){
+  if(source!=="amap_link_14"||!Array.isArray(rows)||!rows.length||rows.length>32||
+    !rows.every(r=>r&&Number.isInteger(r.optimal_code)&&r.optimal_code>=0&&r.optimal_code<=255&&Number.isInteger(r.front_code)&&r.front_code>=0&&r.front_code<=255&&r.advised===(r.front_code!==255)&&(r.optimal_code===255||r.advised===true)))return null;
+  return rows.map(r=>r.optimal_code);
+}
 function lanePairDisplay(s) {
   const finite = x => typeof x==="number" && Number.isFinite(x);
   const c=s?.map_candidate, r=s?.relative_position, near=s?.geometry?.samples?.[0];
@@ -95,8 +100,10 @@ function lanePairDisplay(s) {
     finite(r.offset_m)&&finite(r.width_m)&&r.width_m>=2.2&&r.width_m<=5&&Math.abs(r.offset_m)<=r.width_m/2 &&
     Number.isInteger(near?.visible_lane_candidates)&&near.visible_lane_candidates>=1&&near.visible_lane_candidates<=3&&near.reason==="dual_line_candidate";
   const close=finite(s?.model_nav_message_delta_ms)&&Math.abs(s.model_nav_message_delta_ms)<=250;
-  const icons=valid?c.lanes.map(x=>({number:x.index+1,advised:x.advised})):[];
+  const codes=valid?optimalCodes(c.source,c.lanes):null;
+  const icons=valid?c.lanes.map((x,i)=>({number:x.index+1,advised:x.advised,optimal_candidate:codes===null?null:codes[i]!==255})):[];
   return {icons,source:valid?c.source:null,positive_icons:icons.filter(x=>x.advised===true).map(x=>x.number),
+    optimal_icons:codes===null?null:icons.filter(x=>x.optimal_candidate===true).map(x=>x.number),optimal_semantics_verified:false,
     local_offset_m:local?r.offset_m:null,local_width_m:local?r.width_m:null,visible_count:local?near.visible_lane_candidates:null,
     status:!valid?"no_candidate":!local?"no_local_geometry":!close?"time_mismatch":"co_observed_unmapped",
     absolute_lane_index:null,mapped_target_lane:null,control_usable:false};
@@ -237,7 +244,7 @@ function boot(doc,win){
     $("matchStatus").textContent=p.event_active&&p.visual_count!==null?"地圖與視覺同時可見 · 尚未空間匹配":"等待雙來源";
     const mc=s.map_candidate,pair=lanePairDisplay(s); $("mapCandidate").textContent=mc?mc.source+" · 推薦候選 "+mc.advised_count+"/"+mc.count+" · 未知 "+mc.unknown_count+" · 尚未配對":"—";
     const icons=$("candidateIcons");icons.replaceChildren();
-    for(const item of pair.icons){const tile=doc.createElement("span");tile.className="tile";tile.textContent="圖示 "+item.number+" · "+(item.advised===true?"推薦":item.advised===false?"未推薦":"未知");tile.style.borderColor=item.advised===true?"#61dfae":"#65788c";icons.append(tile);}
+    for(const item of pair.icons){const tile=doc.createElement("span");tile.className="tile";tile.textContent="圖示 "+item.number+" · "+(item.advised===true?"推薦":item.advised===false?"未推薦":"未知")+(item.optimal_candidate===true?" · 最佳碼候選（未驗證）":"");tile.style.borderColor=item.advised===true?"#61dfae":"#65788c";icons.append(tile);}
     $("pairStatus").textContent=({no_candidate:"無有效推薦圖示資料",no_local_geometry:"局部視覺幾何不足",time_mismatch:"導航與視覺時間未對齊",co_observed_unmapped:"雙來源時間接近 · 空間未配對"})[pair.status];
     
     if(socket?.readyState===1)status.textContent=s.geometry?"即時 C4 視覺 · 只讀":"等待有效 C4 視覺";
@@ -281,6 +288,6 @@ function boot(doc,win){
   win.addEventListener("pagehide",()=>{enabled=false;disconnect();});
   win.setInterval(update,200);update();
 }
-root.CarrotLaneObserve={points,at,geometry,relativePosition,decodeWire,snapshot,ingest,presentation,lanePairDisplay,duplicateNavInvalid,createLocalLaneTracker};
+root.CarrotLaneObserve={points,at,geometry,relativePosition,decodeWire,snapshot,ingest,presentation,lanePairDisplay,duplicateNavInvalid,createLocalLaneTracker,optimalCodes};
 if(typeof document!=="undefined")document.addEventListener("DOMContentLoaded",()=>{if(document.getElementById("plot")&&document.getElementById("displayMode"))boot(document,window);});
 })(globalThis);

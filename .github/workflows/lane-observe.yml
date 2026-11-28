@@ -1,8 +1,8 @@
 name: Lane observe browser checks
 on:
   push:
-    branches: [test/carrot-wip-upstream-20261104,test/tony-carrot-wip-integrated-20261117]
-    paths: ['openpilot/selfdrive/carrot/web/lane-observe.html','openpilot/selfdrive/carrot/web/js/lane-observe.js','openpilot/selfdrive/carrot/web/js/lane-hud-observe.js','openpilot/selfdrive/carrot/web/index.html','openpilot/selfdrive/carrot/web/js/realtime/raw_capnp.js','openpilot/selfdrive/carrot/web/tests/lane-observe.test.mjs','.github/workflows/lane-observe.yml']
+    branches: [test/carrot-wip-upstream-20261104,test/tony-carrot-wip-integrated-20261117,test/c4-vision-ar-hud]
+    paths: ['openpilot/selfdrive/carrot/web/lane-observe.html','openpilot/selfdrive/carrot/web/js/lane-observe.js','openpilot/selfdrive/carrot/web/js/lane-hud-observe.js','openpilot/selfdrive/carrot/web/index.html','openpilot/selfdrive/carrot/web/js/realtime/raw_capnp.js','openpilot/selfdrive/carrot/web/tests/lane*.test.mjs','.github/workflows/lane-observe.yml']
 permissions:
   contents: read
 jobs:
@@ -20,7 +20,7 @@ jobs:
           cd openpilot/selfdrive/carrot/web
           node --check js/lane-observe.js
           node --check js/lane-hud-observe.js
-          node --test tests/lane-observe.test.mjs tests/raw_capnp_carrot_navi.test.mjs
+          node --test tests/lane*.test.mjs tests/raw_capnp_carrot_navi.test.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: lane-observe-browser
