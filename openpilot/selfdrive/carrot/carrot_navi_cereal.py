@@ -10,6 +10,7 @@ from openpilot.selfdrive.carrot.amap_exit_display import amap_exit_display_paylo
 from openpilot.selfdrive.carrot.amap_link_phase_display import link_phase_payload
 from openpilot.selfdrive.carrot.amap_lane_display import lane_display_payload
 from openpilot.selfdrive.carrot.carrot_pre_adjust import pre_adjust_payload, shared_pre_adjust_payload
+from openpilot.selfdrive.carrot.native_pre_observation import native_pre_observation
 
 if TYPE_CHECKING:
   from openpilot.selfdrive.carrot.carrot_navi import CarrotNaviReceiver
@@ -238,6 +239,7 @@ def build_carrot_navi_payload(snapshot: dict[str, Any], publish_mono_ns: int | N
       "preAdjustValid": pre_target > 0,
       "preAdjustKph": pre_target,
       "preAdjustDeadlineMonoTimeNanos": pre_deadline,
+      **native_pre_observation(speed_record, publish_mono_ns),
       "roadLimitKph": _integer(road_limit_kph, minimum=0, maximum=MAX_ROAD_LIMIT_KPH),
       "sdiPresent": bool(sdi),
       "sdiType": _integer(sdi.get("type"), default=-1, minimum=-1, maximum=100_000),
