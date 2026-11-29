@@ -7,7 +7,8 @@ permissions:
   contents: write
 jobs:
   stage-merged-candidate:
-    if: github.event.head_commit.message == 'ci: build pinned isolated official merge candidate'
+    if: >-
+      github.event.head_commit.message == 'ci: build pinned isolated official merge candidate'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
