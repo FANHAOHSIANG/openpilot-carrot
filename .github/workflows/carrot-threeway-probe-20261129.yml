@@ -68,3 +68,44 @@ jobs:
             echo "::endgroup::"
           done
           exit "$failed"
+
+      - name: Inspect exact long-term Test / official conflict hunks (read-only)
+        if: always()
+        env:
+          TEST_SHA: e83cdd5a4296c16050b618cf83b12b2a40bab845
+          OFFICIAL_SHA: befd9965645cd86682f801e350a85a1c74e2d3e9
+        run: |
+          set -u
+          git config user.name "GitHub Offline Merge Probe"
+          git config user.email "no-reply@example.invalid"
+          git checkout --detach "$TEST_SHA"
+          set +e
+          git -c merge.conflictStyle=diff3 merge --no-commit --no-ff "$OFFICIAL_SHA" > "$RUNNER_TEMP/test-merge.log" 2>&1
+          merge_exit=$?
+          set -e
+          echo "Test native merge exit code: $merge_exit"
+          echo "Unmerged paths:"
+          git diff --name-only --diff-filter=U
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess
+          paths = subprocess.check_output(['git','diff','--name-only','--diff-filter=U'],text=True).splitlines()
+          for p in paths:
+            print('\\n===== CONFLICT FILE: '+p+' =====')
+            lines=Path(p).read_text(errors='replace').splitlines()
+            regions=[]
+            i=0
+            while i<len(lines):
+              if lines[i].startswith('<<<<<<< '):
+                start=i;end=i
+                while end<len(lines) and not lines[end].startswith('>>>>>>> '):end+=1
+                regions.append((start,min(end+1,len(lines))))
+                i=end+1
+              else:i+=1
+            for start,end in regions[:12]:
+              excerpt=lines[max(0,start-4):min(len(lines),end+4)]
+              for j,s in enumerate(excerpt,max(0,start-4)+1):
+                print(f'{j}: {s[:220]}')
+            print('TOTAL_CONFLICT_HUNKS:',len(regions))
+          PY
+          git merge --abort || true
