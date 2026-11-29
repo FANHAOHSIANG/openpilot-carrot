@@ -1,0 +1,70 @@
+name: Pinned official and Tony upstream three-way merge probe
+on:
+  push:
+    branches: ['sync/upstream-threeway-probe-20261129']
+    paths: ['.github/workflows/carrot-threeway-probe-20261129.yml']
+permissions:
+  contents: read
+jobs:
+  git-threeway-only:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      - name: Verify pinned commits and simulate native three-way merges (no pushes)
+        env:
+          TEST_SHA: e83cdd5a4296c16050b618cf83b12b2a40bab845
+          FUSION_SHA: 59e30191bf38150f77baa0ae98285444f0b7889a
+          OFFICIAL_SHA: befd9965645cd86682f801e350a85a1c74e2d3e9
+          TONY_SHA: 75bde019e6a3afecdb086abff84002d0a14cf489
+        run: |
+          set -u
+          git fetch --no-tags --filter=blob:none origin \
+            refs/heads/upstream/carrot-wip-official \
+            refs/heads/test/carrot-wip-upstream-20261104 \
+            refs/heads/test/tony-carrot-wip-integrated-20261117 \
+            refs/heads/Tony/carrot-wip
+          {
+            echo "## Pinned native Git three-way merge results"
+            echo ""
+            echo "No repository branch or device is modified in this job."
+          } >> "$GITHUB_STEP_SUMMARY"
+          failed=0
+          for record in "test_official:$TEST_SHA:$OFFICIAL_SHA" \
+                        "fusion_official:$FUSION_SHA:$OFFICIAL_SHA" \
+                        "fusion_tony:$FUSION_SHA:$TONY_SHA"; do
+            IFS=: read -r label base head <<< "$record"
+            echo "::group::$label"
+            if ! git cat-file -e "$base^{commit}" || ! git cat-file -e "$head^{commit}"; then
+              echo "Missing pinned commit for $label"
+              failed=1
+              continue
+            fi
+            ancestor="$(git merge-base "$base" "$head")"
+            echo "Pinned base=$base source=$head merge-base=$ancestor"
+            echo "Ahead/behind of source relative to pinned target:"
+            git rev-list --left-right --count "$base...$head"
+            set +e
+            git merge-tree --write-tree --name-only "$base" "$head" > "$RUNNER_TEMP/$label.log" 2>&1
+            status=$?
+            set -e
+            echo "git merge-tree exit status: $status"
+            head -n 110 "$RUNNER_TEMP/$label.log"
+            {
+              echo "### $label"
+              echo "- Target: \`$base\`"
+              echo "- Source: \`$head\`"
+              echo "- Merge base: \`$ancestor\`"
+              echo "- Three-way exit: \`$status\` (0 means no text-level conflict; NOT safety qualification)"
+              echo '\`\`\`text'
+              head -n 80 "$RUNNER_TEMP/$label.log"
+              echo '\`\`\`'
+            } >> "$GITHUB_STEP_SUMMARY"
+            if [ "$status" -ne 0 ]; then failed=1; fi
+            echo "::endgroup::"
+          done
+          exit "$failed"
