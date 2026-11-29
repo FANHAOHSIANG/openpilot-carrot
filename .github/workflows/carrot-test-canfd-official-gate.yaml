@@ -92,6 +92,32 @@ jobs:
           assert pinned == 'ab580c4a794a4e5e4690490b3dc2cac8d7ccc0db', f"Unexpected schema changes: {pinned}"
           print("Pinned original schema, PRE/Amap fields and five official stock-navigation fields intact")
           PY
+          # Preserve Test's deployed wire ordinals and give new official fields
+          # free IDs. Python/C safety tests separately verify producers/consumers.
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          def fields(text):
+            return {name: int(number) for name, number in
+                    re.findall(r'^\s*([a-zA-Z]\w*)\s+@(\d+)\s*:', text, re.M)}
+          car = Path("opendbc_repo/opendbc/car/car.capnp").read_text().split("struct CarState {", 1)[1].split("  struct TeslaTrafficControl", 1)[0]
+          cm = Path("openpilot/cereal/custom.capnp").read_text().split("struct CarrotMan ", 1)[1].split("\n}", 1)[0]
+          car_ids = fields(car)
+          cm_ids = fields(cm)
+          old_car = ("lightingStateValid", "lowBeamOn", "highBeamOn", "speedLimitClusterKph")
+          official_car = ("vehicleNaviCurveDistance", "vehicleNaviCurveSpeed", "vehicleNaviCurveCurvature", "vehicleNaviCurveRouteActive",
+                          "vehicleNaviCurveRouteState", "vehicleNaviCurveTargetSpeed", "vehicleNaviCurveIsRamp", "vehicleNaviCurveRoadAllowed",
+                          "vehicleNaviJunctionType", "vehicleNaviJunctionSide", "vehicleNaviJunctionDistance", "vehicleNaviJunctionLane", "vehicleNaviFrwInfo")
+          old_cm = ("externalNavigationActive", "atcFixedTargetKph", "atcCurveCandidateKph", "atcAdaptiveTargetKph", "atcBroadCurveCandidateKph")
+          official_cm = ("vehicleNaviCurveCurrentSpeed", "vehicleNaviCurveIsRamp", "vehicleNaviJunctionType", "vehicleNaviJunctionSide", "vehicleNaviJunctionDistance")
+          for names, start, actual in ((old_car, 120, car_ids), (official_car, 124, car_ids),
+                                       (old_cm, 37, cm_ids), (official_cm, 42, cm_ids)):
+            for offset, name in enumerate(names):
+              assert actual.get(name) == start + offset, f"ABI ordinal mismatch: {name}: {actual.get(name)} vs {start+offset}"
+          assert len(set(car_ids.values())) == len(car_ids), "Duplicate CarState field ID"
+          assert len(set(cm_ids.values())) == len(cm_ids), "Duplicate CarrotMan field ID"
+          print("Preserved Test CarState / CarrotMan wire IDs; new official fields mapped into unused ranges")
+          PY
           check openpilot/tools/clearance_shadow 6bcb1b1a99f42ca1223a6c0517fef63b3d323464
   canfd-safety:
     name: Native CAN FD/Panda safety and stop-state regressions
