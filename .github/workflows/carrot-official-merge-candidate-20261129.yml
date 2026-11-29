@@ -20,7 +20,6 @@ jobs:
         with:
           persist-credentials: true
           fetch-depth: 0
-          filter: blob:none
       - name: Merge in runner, fail closed on unreviewed conflicts, and push candidate only
         shell: bash
         run: |
@@ -29,7 +28,7 @@ jobs:
           git merge-base --is-ancestor "$BASE_SHA" HEAD
           git config user.name "Carrot official/Test merge candidate"
           git config user.email "no-reply@example.invalid"
-          git fetch --no-tags --filter=blob:none origin refs/heads/upstream/carrot-wip-official
+          git fetch --no-tags origin refs/heads/upstream/carrot-wip-official
           git cat-file -e "$OFFICIAL_SHA^{commit}"
           set +e
           git -c merge.conflictStyle=diff3 merge --no-ff --no-commit "$OFFICIAL_SHA" > "$RUNNER_TEMP/merge.log" 2>&1
