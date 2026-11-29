@@ -7,7 +7,7 @@ No independent speed source is filtered here. Preview values are not commands.
 import math
 
 NO_LIMIT_KPH = 250.0
-GAP_LIMIT = 0.20
+GAP_LIMIT = 0.17
 
 
 def _speed(value):
@@ -37,7 +37,7 @@ class PreAdvisoryGuard:
       return NO_LIMIT_KPH
     if abs(target_kph - ego_kph) > GAP_LIMIT * ego_kph + 1e-9:
       self.blocked = True
-      self.reason = 'gap_over_20pct'
+      self.reason = 'gap_over_17pct'
       return NO_LIMIT_KPH
     self.reason = 'within_gap_not_exit_verified'
     return float(target_kph)
