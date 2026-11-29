@@ -1,0 +1,54 @@
+name: Review pinned official-to-fusion native conflicts
+on:
+  push:
+    branches: ['sync/tony-fusion-official-20261129']
+    paths: ['.github/workflows/carrot-fusion-official-probe-20261129.yml']
+permissions:
+  contents: read
+jobs:
+  threeway-conflicts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 350
+      - name: Perform read-only native merge with diff3 to inspect conflicts
+        shell: bash
+        env:
+          TARGET_SHA: 4fbe9456379f592bd03d6df02317a385ec133497
+          OFFICIAL_SHA: befd9965645cd86682f801e350a85a1c74e2d3e9
+        run: |
+          set -euo pipefail
+          git config user.email "merge-probe@example.invalid"
+          git config user.name "Carrot Merge Probe"
+          git fetch --no-tags origin refs/heads/upstream/carrot-wip-official
+          git checkout --detach "$TARGET_SHA"
+          set +e
+          git -c merge.conflictStyle=diff3 merge --no-commit --no-ff "$OFFICIAL_SHA" > "$RUNNER_TEMP/merge.txt" 2>&1
+          status=$?
+          set -e
+          echo "Native three-way status: $status"
+          cat "$RUNNER_TEMP/merge.txt"
+          python3 - <<'PY'
+          import re
+          import subprocess
+          from pathlib import Path
+          files=subprocess.check_output(['git','diff','--name-only','--diff-filter=U'],text=True).splitlines()
+          print("UNMERGED_PATHS:", files)
+          for p in files:
+            print("\n==== CONFLICT FILE:", p, "====")
+            text=Path(p).read_text(errors="replace")
+            pat=r"(?ms)^<<<<<<<[^\n]*\n.*?^>>>>>>>[^\n]*\n"
+            hunks=list(re.finditer(pat,text))
+            print("HUNK_COUNT:",len(hunks))
+            for i,m in enumerate(hunks):
+              print("HUNK",i)
+              lines=m.group(0).splitlines()
+              head=lines if len(lines)<120 else lines[:100]+["...HUNK_TRUNCATED...",*lines[-15:]]
+              for l in head: print(l[:250])
+          PY
+          git merge --abort || true
+          # This is a probe: nonzero means conflicts exist, not an unreviewed code write.
+          test "$status" -eq 1
