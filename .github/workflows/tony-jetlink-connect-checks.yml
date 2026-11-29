@@ -3,15 +3,6 @@ name: Tony JetLink connection compatibility
 on:
   push:
     branches: ['test/tony-jetlink-connect-20261129']
-    paths:
-      - 'openpilot/common/jetlink_peer.py'
-      - 'openpilot/common/jetlink_status.py'
-      - 'openpilot/common/tests/test_jetlink_mac_peer.py'
-      - 'openpilot/selfdrive/modeld/jetlink/daemon.py'
-      - 'tools/jetlink/test_status.py'
-      - 'tools/jetlink/test_connection_startup.py'
-      - 'tools/jetlink/test_daemon_compat.py'
-      - '.github/workflows/tony-jetlink-connect-checks.yml'
   workflow_dispatch:
 
 permissions:
