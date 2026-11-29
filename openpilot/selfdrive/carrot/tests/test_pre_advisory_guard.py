@@ -4,14 +4,14 @@ from openpilot.selfdrive.carrot.pre_advisory_guard import PreAdvisoryGuard, PreT
 
 class GuardTests(unittest.TestCase):
   def test_boundary(self):
-    self.assertEqual(PreAdvisoryGuard().admit('a', 100, 85), 85)
-    self.assertEqual(PreAdvisoryGuard().admit('a', 100, 115), 115)
+    self.assertEqual(PreAdvisoryGuard().admit('a', 100, 83), 83)
+    self.assertEqual(PreAdvisoryGuard().admit('a', 100, 117), 117)
   def test_gap(self):
-    for target in (84.9, 115.1, 80, 120, 36, 60):
+    for target in (82.9, 117.1, 80, 120, 36, 60):
       g = PreAdvisoryGuard()
       self.assertEqual(g.admit('a', 100, target), NO_LIMIT_KPH)
       self.assertTrue(g.blocked)
-      self.assertEqual(g.reason, 'gap_over_15pct')
+      self.assertEqual(g.reason, 'gap_over_17pct')
   def test_no_rearm_on_speed_change_or_absence(self):
     g = PreAdvisoryGuard()
     self.assertEqual(g.admit('a', 100, 60), NO_LIMIT_KPH)
