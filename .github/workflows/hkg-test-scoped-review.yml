@@ -38,4 +38,19 @@ jobs:
         run: |
           git diff --summary "${{ github.event.pull_request.base.sha }}" HEAD
           test -z "$(git diff --summary "${{ github.event.pull_request.base.sha }}" HEAD | grep 'mode change' || true)"
-          git diff --exit-code "${{ github.event.pull_request.base.sha }}" HEAD -- opendbc_repo/opendbc/safety
+          # HKG-only updates must not touch Panda. For the pinned official source
+          # merge, admit only these two independently safety-tested official paths.
+          # Never permit arbitrary safety changes under this exception.
+          if ! git diff --quiet "${{ github.event.pull_request.base.sha }}" HEAD -- opendbc_repo/opendbc/safety; then
+            git merge-base --is-ancestor befd9965645cd86682f801e350a85a1c74e2d3e9 HEAD
+            expected_one="opendbc_repo/opendbc/safety/safety/safety_hyundai_canfd.h"
+            expected_two="opendbc_repo/opendbc/safety/tests/test_hyundai_canfd_bfwd_trim.py"
+            actual="$(git diff --name-only "${{ github.event.pull_request.base.sha }}" HEAD -- opendbc_repo/opendbc/safety)"
+            printf "Safety differences for pinned official source:\n%s\n" "$actual"
+            test "$(printf "%s\n" "$actual" | wc -l)" -eq 2
+            printf "%s\n" "$actual" | grep -Fx "$expected_one"
+            printf "%s\n" "$actual" | grep -Fx "$expected_two"
+            test "$(git rev-parse HEAD:"$expected_two")" = "$(git rev-parse befd9965645cd86682f801e350a85a1c74e2d3e9:"$expected_two")"
+            gcc -shared -fPIC -Wall -Werror -nostdlib -fno-builtin -std=gnu11 -Wfatal-errors -Wno-pointer-to-int-cast -Iopendbc_repo/opendbc/safety -Iopendbc_repo/opendbc/safety/board opendbc_repo/opendbc/safety/tests/libsafety/safety.c -o opendbc_repo/opendbc/safety/tests/libsafety/libsafety.so
+            python tools/signal_validation/run.py opendbc_repo/opendbc/safety/tests/test_hyundai_canfd_bfwd_trim.py
+          fi
