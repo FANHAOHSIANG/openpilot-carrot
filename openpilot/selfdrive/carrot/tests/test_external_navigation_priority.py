@@ -43,6 +43,7 @@ def navigation_update(monkeypatch):
 
   class SubMaster(dict):
     alive = {"carState": True, "selfdriveState": True, "navInstruction": False}
+    valid = {"carState": True, "selfdriveState": True, "navInstruction": False}
 
   sm = SubMaster(carState=CS, selfdriveState=SimpleNamespace(distanceTraveled=0.))
   sent = {}
@@ -75,7 +76,7 @@ def test_stock_warning_keeps_mapbox_instruction(navigation_update, warning, acti
   message.navInstruction.maneuverPrimaryText = 'Coordinate destination'
   update.sm['navInstruction'] = message.navInstruction
   update.sm.alive['navInstruction'] = True
-  update.sm.valid = {'navInstruction': True}
+  update.sm.valid['navInstruction'] = True
   if warning == 'camera':
     CS.speedLimit, CS.speedLimitDistance = 30, 10
   elif warning == 'bump':
