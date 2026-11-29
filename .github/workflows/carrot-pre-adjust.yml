@@ -18,6 +18,7 @@ jobs:
           sparse-checkout: |
             /openpilot/selfdrive/carrot/
             /openpilot/common/constants.py
+            /openpilot/common/atc_params.py
             /openpilot/cereal/
             /opendbc_repo/opendbc/car/
             /tools/check_pre_adjust_portable.py
