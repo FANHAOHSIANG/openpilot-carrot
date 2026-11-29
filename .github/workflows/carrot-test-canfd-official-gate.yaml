@@ -85,12 +85,13 @@ jobs:
                        b'\tstruct AmapExitInfo {\n\t\tvalid @0 :Bool;\n\t\tdeadlineMonoTimeNanos @1 :UInt64;\n\t\tfieldsJson @2 :Text;\n\t}\n\n')
           for field in additions:
             assert schema.count(field) == 1, f"Missing or duplicate field: {field!r}"
-            schema = schema.replace(field, b'', 1)
-          assert schema.endswith(b'\n\n'), "Expected final blank line from prior Test version"
-          schema = schema[:-1]
+            if b'vehicleNavi' in field:
+              schema = schema.replace(field, b'', 1)
+          # Removing only the five new official fields must reproduce the exact
+          # pinned pre-merge Test schema bytes, including PRE and Amap metadata.
           pinned = subprocess.check_output(['git', 'hash-object', '--stdin'], input=schema).decode().strip()
-          assert pinned == 'ab580c4a794a4e5e4690490b3dc2cac8d7ccc0db', f"Unexpected schema changes: {pinned}"
-          print("Pinned original schema, PRE/Amap fields and five official stock-navigation fields intact")
+          assert pinned == '32e6c20212fc9a62ab095126422ad22e097feeee', f"Unexpected Test schema change: {pinned}"
+          print("Pinned complete pre-merge Test schema plus reviewed five official stock-navigation additions intact")
           PY
           # Preserve Test's deployed wire ordinals and give new official fields
           # free IDs. Python/C safety tests separately verify producers/consumers.
