@@ -31,7 +31,7 @@ jobs:
         run: |
           set -euo pipefail
           check() { test "$(git rev-parse "HEAD:$1")" = "$2" || { echo "Mismatch: $1"; exit 1; }; }
-          check opendbc_repo/opendbc/car/hyundai/hyundaicanfd.py aeaebf3cf5552c1894e3f5817ee84b7d5d47f44c
+          check opendbc_repo/opendbc/car/hyundai/hyundaicanfd.py c518c7f7b9542dbab4e518f9d43502919b979940
           check opendbc_repo/opendbc/car/hyundai/tests/test_stopping.py 81308c66883e59cf0087c0f23c72676e558a5a4d
           check tools/iphone_led 11232ceba02150870db08c49889cdf6e68d6d11d
           check openpilot/selfdrive/carrot/iphone_led_bridge.py 425b919eac4fc35440691aff477249c79e0a1313
@@ -63,9 +63,9 @@ jobs:
           assert kw("xiaoge_data", "spawn") == "True"
           print("Validated official C3/comma Connect + Test LED/OSM/process admission boundaries")
           PY
-          # Preserve the pinned legacy cereal schema byte-for-byte, allowing
-          # only five regression-tested navigation pre-adjust fields, the exact
-          # already-present Amap display-only metadata block, and the final blank line.
+          # Preserve pinned legacy cereal bytes while admitting only known Test PRE/Amap
+          # metadata plus five officially reviewed stock-navigation HUD fields at free
+          # Test ordinals @42-46. Do not weaken the historical schema hash invariant.
           # The pinned legacy hash is still required; every other byte remains checked.
           python - <<'PY'
           from pathlib import Path
@@ -76,16 +76,48 @@ jobs:
                        b'\t\tpreAdjustDeadlineMonoTimeNanos @32 :UInt64;\n',
                        b'\t\tsharedPreAdjustSource @5 :Text;\n',
                        b'\t\tsharedPreAdjustDeadlineMonoTimeNanos @6 :UInt64;\n',
+                       b'\tvehicleNaviCurveCurrentSpeed @42 : Float32; # distance-adjusted 0x094/0x4BA/0x098 curve candidate at current position, kph; 0 when unavailable\n',
+                       b'\tvehicleNaviCurveIsRamp @43 : Bool; # true when the active curve candidate comes from a 0x098 branch ramp\n',
+                       b'\tvehicleNaviJunctionType @44 : UInt8; # 0 none, 1 diverge/fork, 2 merge\n',
+                       b'\tvehicleNaviJunctionSide @45 : UInt8; # 0 unknown, 1 left, 2 right\n',
+                       b'\tvehicleNaviJunctionDistance @46 : Int32; # meters to junction (0 while inside taper zone)\n',
                        b'\tamapExitInfo @15 :AmapExitInfo; # display-only raw navigation metadata; never used for vehicle control\n',
                        b'\tstruct AmapExitInfo {\n\t\tvalid @0 :Bool;\n\t\tdeadlineMonoTimeNanos @1 :UInt64;\n\t\tfieldsJson @2 :Text;\n\t}\n\n')
           for field in additions:
             assert schema.count(field) == 1, f"Missing or duplicate field: {field!r}"
-            schema = schema.replace(field, b'', 1)
-          assert schema.endswith(b'\n\n'), "Expected final blank line from prior Test version"
-          schema = schema[:-1]
+            if b'vehicleNavi' in field:
+              schema = schema.replace(field, b'', 1)
+          # Removing only the five new official fields must reproduce the exact
+          # pinned pre-merge Test schema bytes, including PRE and Amap metadata.
           pinned = subprocess.check_output(['git', 'hash-object', '--stdin'], input=schema).decode().strip()
-          assert pinned == 'ab580c4a794a4e5e4690490b3dc2cac8d7ccc0db', f"Unexpected schema changes: {pinned}"
-          print("Pinned original schema, five pre-adjust fields and exact Amap display metadata intact")
+          assert pinned == '32e6c20212fc9a62ab095126422ad22e097feeee', f"Unexpected Test schema change: {pinned}"
+          print("Pinned complete pre-merge Test schema plus reviewed five official stock-navigation additions intact")
+          PY
+          # Preserve Test's deployed wire ordinals and give new official fields
+          # free IDs. Python/C safety tests separately verify producers/consumers.
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          def fields(text):
+            return {name: int(number) for name, number in
+                    re.findall(r'^\s*([a-zA-Z]\w*)\s+@(\d+)\s*:', text, re.M)}
+          car = Path("opendbc_repo/opendbc/car/car.capnp").read_text().split("struct CarState {", 1)[1].split("  struct TeslaTrafficControl", 1)[0]
+          cm = Path("openpilot/cereal/custom.capnp").read_text().split("struct CarrotMan ", 1)[1].split("\n}", 1)[0]
+          car_ids = fields(car)
+          cm_ids = fields(cm)
+          old_car = ("lightingStateValid", "lowBeamOn", "highBeamOn", "speedLimitClusterKph")
+          official_car = ("vehicleNaviCurveDistance", "vehicleNaviCurveSpeed", "vehicleNaviCurveCurvature", "vehicleNaviCurveRouteActive",
+                          "vehicleNaviCurveRouteState", "vehicleNaviCurveTargetSpeed", "vehicleNaviCurveIsRamp", "vehicleNaviCurveRoadAllowed",
+                          "vehicleNaviJunctionType", "vehicleNaviJunctionSide", "vehicleNaviJunctionDistance", "vehicleNaviJunctionLane", "vehicleNaviFrwInfo")
+          old_cm = ("externalNavigationActive", "atcFixedTargetKph", "atcCurveCandidateKph", "atcAdaptiveTargetKph", "atcBroadCurveCandidateKph")
+          official_cm = ("vehicleNaviCurveCurrentSpeed", "vehicleNaviCurveIsRamp", "vehicleNaviJunctionType", "vehicleNaviJunctionSide", "vehicleNaviJunctionDistance")
+          for names, start, actual in ((old_car, 120, car_ids), (official_car, 124, car_ids),
+                                       (old_cm, 37, cm_ids), (official_cm, 42, cm_ids)):
+            for offset, name in enumerate(names):
+              assert actual.get(name) == start + offset, f"ABI ordinal mismatch: {name}: {actual.get(name)} vs {start+offset}"
+          assert len(set(car_ids.values())) == len(car_ids), "Duplicate CarState field ID"
+          assert len(set(cm_ids.values())) == len(cm_ids), "Duplicate CarrotMan field ID"
+          print("Preserved Test CarState / CarrotMan wire IDs; new official fields mapped into unused ranges")
           PY
           check openpilot/tools/clearance_shadow 6bcb1b1a99f42ca1223a6c0517fef63b3d323464
   canfd-safety:

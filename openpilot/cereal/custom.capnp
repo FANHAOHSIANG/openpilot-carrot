@@ -54,6 +54,11 @@ struct CarrotMan @0x81c2f05a394cf4af {
 	atcCurveCandidateKph @39 :Float32; # 0 if no matched maneuver geometry
 	atcAdaptiveTargetKph @40 :Float32;
 	atcBroadCurveCandidateKph @41 :Float32;
+	vehicleNaviCurveCurrentSpeed @42 : Float32; # distance-adjusted 0x094/0x4BA/0x098 curve candidate at current position, kph; 0 when unavailable
+	vehicleNaviCurveIsRamp @43 : Bool; # true when the active curve candidate comes from a 0x098 branch ramp
+	vehicleNaviJunctionType @44 : UInt8; # 0 none, 1 diverge/fork, 2 merge
+	vehicleNaviJunctionSide @45 : UInt8; # 0 unknown, 1 left, 2 right
+	vehicleNaviJunctionDistance @46 : Int32; # meters to junction (0 while inside taper zone)
 }
 
 struct CarrotNaviState @0xaedffd8f31e7b55d {

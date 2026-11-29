@@ -8,6 +8,10 @@
   $("search").textContent = "確認座標並傳送 / Send coordinates";
   $("clear").textContent = "清除目的地 / Clear destination";
   $("note").textContent = "已停用付費地址搜尋。請輸入緯度、經度並核對位置。直接傳座標不呼叫地理編碼；Mapbox 路線規劃與地圖仍依各自用量計費。";
+  $("billingTitle").textContent = "Mapbox 使用量與費用 / Usage and billing";
+  $("billingUsage").textContent = "直接輸入座標不呼叫 Mapbox 地址搜尋；但路線規劃與背景地圖可能計費。 Direct coordinates avoid geocoding; routes and map tiles may incur charges.";
+  $("billingExternal").textContent = "外部導航的引導資料接收不使用 Mapbox 搜尋；使用 Mapbox 底圖仍可能產生費用。";
+  $("billingPricing").textContent = "Mapbox 費用說明 / Pricing";
   async function api(path, options) {
     const response = await fetch(`/api/navigation/${path}`, options);
     const value = await response.json();
