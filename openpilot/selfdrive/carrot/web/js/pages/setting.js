@@ -2915,8 +2915,10 @@ async function renderItems(group, options = {}) {
           if (!response.ok || !info.ok) throw new Error("status unavailable");
           if (toggleInput) toggleInput.disabled = !info.writable;
           status.textContent = !info.enabled ? "紀錄狀態：關閉" :
-            info.active ? "紀錄程序運作中｜已送出樣本 " + info.samples + "｜候選運算 " + info.applied :
+            info.active ? (info.recording ? "紀錄中" : info.errors > 0 ? "紀錄異常／無近期樣本" : "程序運作中，等待有效樣本") +
+              "｜已送出樣本 " + info.samples + "｜候選運算 " + info.applied + "｜錯誤 " + (info.errors || 0) :
             "已啟用，等待紀錄程序或資料";
+          if (info.last_error) status.textContent += "｜" + info.last_error.type + " L" + info.last_error.line;
           if (!info.writable) status.textContent += "（須停車並離開行車狀態才能修改）";
         } catch (_) {
           if (toggleInput) toggleInput.disabled = true;

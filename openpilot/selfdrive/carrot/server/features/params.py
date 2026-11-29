@@ -183,7 +183,11 @@ async def api_low_speed_shadow_status(request: web.Request) -> web.Response:
         raw = json.load(f)
       age = time.monotonic() - float(raw["updated"])
       if 0 <= age <= 3:
-        status.update(active=True, samples=int(raw["samples"]), applied=int(raw["applied"]))
+        samples = int(raw["samples"])
+        last_success = float(raw.get("last_success", 0))
+        status.update(active=True, samples=samples, applied=int(raw["applied"]),
+                      errors=int(raw.get("errors", 0)), last_error=raw.get("last_error"),
+                      recording=samples > 0 and 0 <= time.monotonic() - last_success <= 3)
     except (OSError, ValueError, TypeError, KeyError, OverflowError):
       pass
   return web.json_response({"ok": True, **status}, headers={"Cache-Control": "no-store"})
