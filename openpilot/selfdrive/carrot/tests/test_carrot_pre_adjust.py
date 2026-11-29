@@ -215,7 +215,9 @@ def test_actual_road_arbitration_uses_connection_not_control_presence(connected,
 def test_production_pre_gap_and_independent_caps():
   navi = parse_carrot_navi_control(build_carrot_navi_payload(snapshot(), 10_100_000_000))
   assert select_with_production_code(navi, v_ego_kph=100) == (100, "road")
-  assert select_with_production_code(navi, v_ego_kph=75) == (60, "pre")
+  assert select_with_production_code(navi, v_ego_kph=75) == (100, "road")
+  assert select_with_production_code(navi, v_ego_kph=60 / 0.85) == (60, "pre")
+  assert select_with_production_code(navi, v_ego_kph=70) == (60, "pre")
   assert select_with_production_code(navi, v_ego_kph=100, sdi_speed=40) == (40, "cam")
   assert select_with_production_code(navi, v_ego_kph=100, atc_desired=30) == (30, "atc")
   assert select_with_production_code(navi, v_ego_kph=100, limit_speed=36) == (36, "road")

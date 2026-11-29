@@ -27,4 +27,4 @@ jobs:
           python3 -m venv /tmp/pre-adjust-venv
           /tmp/pre-adjust-venv/bin/pip install pytest pytest-asyncio aiohttp numpy psutil pycapnp
           /tmp/pre-adjust-venv/bin/python tools/check_pre_adjust_portable.py
-          /tmp/pre-adjust-venv/bin/python -m unittest openpilot.selfdrive.carrot.tests.test_native_pre_observation
+          /tmp/pre-adjust-venv/bin/python -m unittest openpilot.selfdrive.carrot.tests.test_native_pre_observation openpilot.selfdrive.carrot.tests.test_pre_advisory_guard
