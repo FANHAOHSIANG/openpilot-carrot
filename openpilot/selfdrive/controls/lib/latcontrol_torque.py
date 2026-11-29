@@ -1,4 +1,5 @@
 from collections import deque
+from copy import deepcopy
 
 import math
 import numpy as np
@@ -71,6 +72,7 @@ class LatControlTorque(LatControl):
     self.torque_params = CP.lateralTuning.torque.as_builder()
     self.pid = PIDController(self.torque_params.kp, self.torque_params.ki,
                              k_f=self.torque_params.kf, pos_limit=self.steer_max, neg_limit=-self.steer_max)
+    self._baseline_pid_gains = deepcopy((self.pid._k_p, self.pid._k_i, self.pid._k_d, self.pid.k_f))
     self.torque_from_lateral_accel = CI.torque_from_lateral_accel()
     self.use_steering_angle = self.torque_params.useSteeringAngle
     self.steering_angle_deadzone_deg = self.torque_params.steeringAngleDeadzoneDeg
@@ -143,6 +145,9 @@ class LatControlTorque(LatControl):
     self.frame += 1
     if self.frame % 10 == 0:
       lateralTorqueCustom = self.params.get_int("LateralTorqueCustom")
+      # Research candidate: defer custom-mode removal until lateral is inactive.
+      if active and lateralTorqueCustom == 0 and self.lateralTorqueCustom > 0:
+        lateralTorqueCustom = self.lateralTorqueCustom
       if lateralTorqueCustom > 0:
         self.torque_params.latAccelFactor = self.params.get_float("LateralTorqueAccelFactor")*0.001
         self.torque_params.friction = self.params.get_float("LateralTorqueFriction")*0.001
@@ -155,7 +160,9 @@ class LatControlTorque(LatControl):
         self.pid.k_f = lateralTorqueKf
         self.pid._k_d = [[0], [lateralTorqueKd]]
         self.torque_params.latAccelOffset = self.latAccelOffset_default
-      elif self.lateralTorqueCustom > 1:  # 1 -> 0, reset to default
+      elif self.lateralTorqueCustom > 0:  # restore on every custom -> default transition
+        self.pid._k_p, self.pid._k_i, self.pid._k_d, self.pid.k_f = deepcopy(self._baseline_pid_gains)
+        self.pid.reset()
         self.torque_params.latAccelFactor = self.latAccelFactor_default
         self.torque_params.friction = self.friction_default
         self.torque_params.latAccelOffset = self.latAccelOffset_default
