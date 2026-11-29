@@ -1,6 +1,6 @@
 import math
 import unittest
-from openpilot.selfdrive.carrot.low_speed_oscillation_shadow import Shadow, finite
+from openpilot.selfdrive.carrot.low_speed_oscillation_shadow import Shadow, finite, indexed_prefix
 
 
 class TestShadow(unittest.TestCase):
@@ -33,6 +33,29 @@ class TestShadow(unittest.TestCase):
     s = Shadow()
     s.sample(1., .001, "")
     self.assertEqual(s.sample(1.05, .002, "turn_proxy"), (.002, "turn_proxy"))
+
+  def test_capnp_style_integer_only_list(self):
+    class IntegerOnly:
+      def __len__(self):
+        return 20
+
+      def __getitem__(self, index):
+        if not isinstance(index, int):
+          raise TypeError("integer index required")
+        return index * .01
+
+    with self.assertRaises(TypeError):
+      IntegerOnly()[:17]
+    self.assertEqual(indexed_prefix(IntegerOnly(), 17), [i * .01 for i in range(17)])
+    self.assertEqual(indexed_prefix([], 17), [])
+    self.assertEqual(indexed_prefix([.1], 17), [.1])
+
+  def test_real_capnp_model_orientation(self):
+    from openpilot.cereal import messaging
+    msg = messaging.new_message("modelV2")
+    msg.modelV2.orientation.z = [float(i) for i in range(33)]
+    reader = msg.as_reader().modelV2.orientation.z
+    self.assertEqual(indexed_prefix(reader, 17), [float(i) for i in range(17)])
 
   def test_no_control_publisher(self):
     import inspect
