@@ -141,6 +141,21 @@ async def api_param_set(request: web.Request) -> web.Response:
   return web.json_response({"ok": True, "name": name, "value": value, "has_params": HAS_PARAMS})
 
 
+async def api_hkg_observation_status(request: web.Request) -> web.Response:
+  from openpilot.selfdrive.carrot.hkg_observation_status import public_status
+  try:
+    if not HAS_PARAMS:
+      raise RuntimeError("Params unavailable")
+    params = Params()
+    enabled = params.get_bool("LowSpeedSteerObserveOnly")
+    phase = params.get_bool("HkgPhase1Assist")
+    raw = Params('/dev/shm/params').get("LowSpeedSteerStatus") if enabled else None
+    status = public_status(raw, time.monotonic(), enabled)
+    return web.json_response({"ok": True, "enabled": enabled, "phase1": phase, **status}, headers={"Cache-Control": "no-store"})
+  except Exception:
+    return web.json_response({"ok": False, "error": "State unavailable"}, status=503)
+
+
 async def api_low_speed_shadow_status(request: web.Request) -> web.Response:
   from openpilot.selfdrive.carrot.low_speed_oscillation_shadow import STATUS_PATH
   try:
@@ -343,6 +358,7 @@ async def api_params_restore_json(request: web.Request) -> web.Response:
 
 def register(app: web.Application) -> None:
   app.router.add_get("/api/low_speed_shadow_status", api_low_speed_shadow_status)
+  app.router.add_get("/api/hkg_observation_status", api_hkg_observation_status)
   app.router.add_get("/api/params_bulk", api_params_bulk)
   app.router.add_post("/api/param_set", api_param_set)
   app.router.add_get("/api/param_changes", api_param_changes)

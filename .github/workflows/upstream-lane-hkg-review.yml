@@ -27,6 +27,7 @@ jobs:
           python -m unittest discover -s openpilot/selfdrive/carrot/tests -p test_amap_lane_display.py
           python -m unittest discover -s openpilot/selfdrive/carrot/tests -p test_amap_lane_native.py
           python -m unittest discover -s openpilot/selfdrive/carrot/tests -p test_native_pre_observation.py
+          python -m unittest discover -s openpilot/selfdrive/carrot/tests -p test_hkg_observation_status.py
           python -m pytest -q tools/jetlink/test_atc_fork_optout.py openpilot/common/tests/test_lane_change_notice.py
       - name: Verify no production steering or safety changes
         run: |

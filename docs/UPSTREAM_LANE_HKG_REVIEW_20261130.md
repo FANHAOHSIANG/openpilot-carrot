@@ -13,7 +13,7 @@ Fusion review source: 3dfa49a8d2047fac830d1c81334ce4f7d4bbd1b9
 - Lane change notices: display-only state classifier and upstream tests copied. Native/Web rendering integration and producer of completion metadata remain pending; never infer completed from phase off.
 - HKG: base already has HkgPhase1Assist and LowSpeedSteerObserveOnly. Retain both, default off. Full reserve source is tested/reviewed in a separate pinned fusion checkout only. No reserve registration, CAN authority or safety changes on this candidate.
 - Compare NNFF, custom torque, curve centering, steering observations and HKG using offline harness. Do not infer real vehicle handling from synthetic results.
-- Existing steering observer and status Params are retained; enhanced HKG Web diagnostics pending. No extra authority or modified safety controls.
+- Existing steering observer and status Params are retained; bounded fresh read-only HKG Web diagnostics added; no new write path. No extra authority or modified safety controls.
 
 ## Gates
 All modified files must be reviewed against pinned base. Existing Panda, steering controller, longitudinal planner and steering gains must remain unchanged. Lane and PRE fixtures are not evidence of absolute mapping or road readiness. Offline CI is necessary but not sufficient for installation. No device operation.

@@ -2773,6 +2773,30 @@ async function renderItems(group, options = {}) {
     el.appendChild(top);
     el.appendChild(d);
 
+    if ((name === "HkgPhase1Assist" || name === "LowSpeedSteerObserveOnly") && !profile) {
+      const status = document.createElement("div");
+      status.className = "muted mt-sm";
+      status.textContent = "HKG 觀察狀態：讀取中";
+      el.appendChild(status);
+      const refreshHkg = async () => {
+        if (!el.isConnected) return;
+        try {
+          const response = await fetch("/api/hkg_observation_status", {cache:"no-store"});
+          const data = await response.json();
+          if (!response.ok || !data.ok) throw new Error("status unavailable");
+          const current = data.current || {};
+          status.textContent = "HKG 設定：" + (data.phase1 ? "開啟" : "關閉") +
+            "｜被動紀錄：" + (!data.enabled ? "關閉" : data.recording ? "收到近期紀錄" : "等待有效資料") +
+            (data.recording ? "｜有效累計樣本 " + data.samples + "｜要求 " + current.requested + "｜輸出 " + current.command + "｜原因 " + current.reason : "") +
+            "｜唯讀診斷，未增加扭力權限。";
+        } catch (_) {
+          status.textContent = "HKG 觀察狀態：無法確認";
+        }
+        if (el.isConnected) setTimeout(refreshHkg, 2000);
+      };
+      setTimeout(refreshHkg, 0);
+    }
+
     if (name === "LowSpeedOscillationShadow" && !profile) {
       const status = document.createElement("div");
       status.className = "muted mt-sm";
