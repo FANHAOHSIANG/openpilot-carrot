@@ -1,0 +1,80 @@
+name: Independent lane and HKG offline review
+on:
+  push:
+    branches: [test/upstream-lane-hkg-review-20261130]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  lane:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pytest
+      - name: Read-only lane, PRE and notices
+        run: |
+          node --test openpilot/selfdrive/carrot/web/tests/lane-*.test.mjs openpilot/selfdrive/carrot/web/tests/raw_capnp_carrot_navi.test.mjs
+          python -m unittest discover -s openpilot/selfdrive/carrot/tests -p test_amap_lane_display.py
+          python -m unittest discover -s openpilot/selfdrive/carrot/tests -p test_amap_lane_native.py
+          python -m unittest discover -s openpilot/selfdrive/carrot/tests -p test_native_pre_observation.py
+          python -m pytest -q tools/jetlink/test_atc_fork_optout.py openpilot/common/tests/test_lane_change_notice.py
+      - name: Verify no production steering or safety changes
+        run: |
+          git diff --exit-code ef5e0ce38f593d62424033a0b7b90d85e3ee4bbf HEAD -- opendbc_repo/opendbc/safety opendbc_repo/opendbc/car/hyundai openpilot/selfdrive/controls openpilot/selfdrive/carrot/carrot_serv.py openpilot/common/params_keys.h
+  scoped-hkg:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      PYTHONPATH: .:opendbc_repo:tools/jetlink
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install Cython==3.2.9 setuptools scons pytest pytest-subtests numpy pycapnp cffi setproctitle requests pycryptodome zstandard pyserial parameterized
+      - run: scons -f tools/native_cpu/SConstruct -j2
+      - name: Existing Test branch HKG regressions
+        run: |
+          python tools/signal_validation/run.py \
+            openpilot/selfdrive/controls/tests/test_hkg_test_scoped.py \
+            opendbc_repo/opendbc/car/hyundai/tests/test_steering_observations.py \
+            openpilot/selfdrive/controls/tests/test_lateral_startup_control.py \
+            openpilot/selfdrive/controls/tests/test_curve_centering_controls.py \
+            openpilot/selfdrive/controls/tests/test_turn_accel.py \
+            openpilot/selfdrive/selfdrived/tests/test_nnff_alert.py
+  fusion-reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      PYTHONPATH: .:opendbc_repo:tools/jetlink
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 3dfa49a8d2047fac830d1c81334ce4f7d4bbd1b9
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install Cython==3.2.9 setuptools scons pytest pytest-subtests numpy pycapnp cffi setproctitle requests pycryptodome zstandard pyserial parameterized
+      - run: scons -f tools/native_cpu/SConstruct -j2
+      - name: Pinned fusion reference only — not installed or merged
+        run: |
+          python tools/signal_validation/run.py \
+            openpilot/selfdrive/controls/tests/test_hkg_phase1.py \
+            openpilot/selfdrive/controls/tests/test_hkg_phase1_regression.py \
+            openpilot/selfdrive/controls/tests/test_low_speed_steer_reserve.py \
+            opendbc_repo/opendbc/car/hyundai/tests/test_low_speed_steer_reserve.py \
+            opendbc_repo/opendbc/car/hyundai/tests/test_steering_observations.py \
+            openpilot/selfdrive/controls/tests/test_curve_centering_controls.py
