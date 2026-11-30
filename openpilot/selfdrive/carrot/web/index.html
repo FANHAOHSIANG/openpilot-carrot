@@ -249,6 +249,15 @@
               </div>
               <output id="settingInlineSearchStatus" class="setting-inline-search__status" aria-live="polite"></output>
             </form>
+            <section class="section" id="laneObserveQuickSetting" aria-label="車道定位觀察設定" style="margin:8px 0 12px">
+              <label class="web-settings-row web-settings-row--toggle" for="laneObserveEnabled">
+                <span class="web-settings-row__copy"><span class="web-settings-row__title-line"><span class="web-settings-row__title">車道定位觀察模式</span></span><span class="web-settings-row__desc">C4 視覺自編號及高德多候選 · 唯讀，不參與控車</span></span>
+                <span class="c-switch c-switch--sm"><input id="laneObserveEnabled" class="c-switch__input" type="checkbox" aria-describedby="laneObserveSettingStatus"><span class="c-switch__track" aria-hidden="true"></span></span>
+              </label>
+              <p id="laneObserveSettingStatus" class="muted" role="status">關閉（預設）</p>
+              <p class="muted">停車時設定。只儲存在目前瀏覽器；啟用後主 HUD 可見時持續觀察，不會自動紀錄。</p>
+              <a class="btn" href="/lane-observe.html" target="_blank" rel="noopener">車道觀察 / JSONL 紀錄</a>
+            </section>
             <div id="groupList"></div>
           </div>
 
