@@ -22,3 +22,10 @@ def migrate_atc_params(params):
     params.put_int("AutoTurnControl", 1)
   if params.get_int(key) == 1:
     params.put_int(key, 250)
+
+
+def filter_navigation_fork_type(atc_type, enabled):
+  """Opt-out from native ATC fork/pre-turn lane requests only; never create requests."""
+  if not enabled and atc_type.startswith(("fork left", "fork right", "atc left", "atc right")):
+    return "none"
+  return atc_type
