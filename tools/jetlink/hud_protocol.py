@@ -175,6 +175,14 @@ class SnapshotBuilder:
       preview = self.nav_map.packet(self.settings.get('ClusterHudScreenMode') == 'Nw==')
       if preview is not None:
         record['nav_map_preview'] = preview
+    # Opt-in display-only experiment. Never consume this in driving services.
+    try:
+      from hud_tony_scene import optional_scene
+      scene = optional_scene(now)
+      if scene:
+        record['tony_scene_v1'] = scene
+    except (OSError, ValueError, ImportError):
+      pass
     return encode_snapshot(record)
 
 
@@ -184,6 +192,10 @@ def encode_snapshot(record):
     # Older HUD bundles know the driver-indicator origin and turning reason.
     record = dict(record, indicator_display=dict(indicator, origin='manual'))
   data = json.dumps(record, separators=(',', ':')).encode()
+  if len(data) > 96 * 1024 and 'tony_scene_v1' in record:
+    record = dict(record)
+    record.pop('tony_scene_v1', None)
+    data = json.dumps(record, separators=(',', ':')).encode()
   if len(data) > 96 * 1024:
     # Optional signal metadata must not evict an existing camera or NAV image.
     record.pop('indicator_display', None)
