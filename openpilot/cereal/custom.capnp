@@ -78,6 +78,7 @@ struct CarrotNaviState @0xaedffd8f31e7b55d {
 	route @13 :Route;
 	navigationStatus @14 :NavigationStatus;
 	amapExitInfo @15 :AmapExitInfo; # display-only raw navigation metadata; never used for vehicle control
+	amapLaneCandidate @16 :AmapExitInfo; # independent read-only lane candidate metadata
 
 	struct AmapExitInfo {
 		valid @0 :Bool;
@@ -168,6 +169,13 @@ struct CarrotNaviState @0xaedffd8f31e7b55d {
 		preAdjustValid @30 :Bool;
 		preAdjustKph @31 :Int16;
 		preAdjustDeadlineMonoTimeNanos @32 :UInt64;
+		nativePreObserved @33 :Bool;
+		nativePreOutputKph @34 :Int16;
+		nativePreTargetKph @35 :Int16;
+		nativePreRawLimitKph @36 :Int16;
+		nativePreRemainingM @37 :Int32;
+		nativePreState @38 :Text;
+		nativePreRouteGeneration @39 :UInt64;
 	}
 
 	struct TrafficSignal {

@@ -1,0 +1,2 @@
+# Live native PRE observation
+App sends native SmartSpeed output, target, raw limit, remaining distance, state and route generation in the existing speed stream with an explicit observation-only scope. C4 logs separate cereal fields; existing control fields, priority, guard and cruise behavior are unchanged. The route generation is diagnostic only; it does not establish a selected exit or independent mandatory bound. Expired data is omitted. Source code only: APK build and C4 compile/device validation have not been performed. No production control release.
