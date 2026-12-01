@@ -9,7 +9,10 @@ FLAG = Path('/data/tony_scene_hud_enabled')
 KINDS = frozenset(('car','truck','bus','van','motorcycle','bicycle','person'))
 
 def number(x):
-    return type(x) in (float,int) and math.isfinite(x)
+    try:
+        return type(x) in (float,int) and math.isfinite(x)
+    except OverflowError:
+        return False
 
 def read(path, limit):
     try:
