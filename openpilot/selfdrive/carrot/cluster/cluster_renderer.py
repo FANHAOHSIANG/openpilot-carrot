@@ -7076,10 +7076,13 @@ class ClusterUiRenderer:
 
     @staticmethod
     def _summary_signal(navi: NaviLiveState | None, now: float) -> tuple[int | None, int | None] | None:
-        if navi is None or (navi.status is not None and navi.status.off_route):
+        if navi is None or (navi.status is not None and navi.status.off_route and (navi.status.route_present or navi.status.guidance_active)):
             return None
         signal = navi.traffic_light
         if signal is None or signal.meta is None:
+            return None
+        # After route cancellation, accept only a newly received advisory, never the previous route's packet.
+        if navi.status is not None and navi.status.off_route and signal.meta.received_mono_s < navi.status.meta.received_mono_s:
             return None
         age = now - signal.meta.received_mono_s
         if not 0 <= age < 2.5:
@@ -7101,6 +7104,11 @@ class ClusterUiRenderer:
         speed = navi.speed if navi is not None else None
         if speed is None or speed.meta is None or not 0 <= now - speed.meta.received_mono_s < 3.0:
             return None
+        if navi.status is not None and navi.status.off_route and (
+            navi.status.route_present or navi.status.guidance_active or
+            speed.meta.received_mono_s < navi.status.meta.received_mono_s
+        ):
+            return None
         notices = (
             (speed.section_active, speed.section_speed_limit_kph, speed.section_remaining_distance_m),
             (speed.sdi_type not in (None, -1, 22), speed.sdi_speed_limit_kph, speed.sdi_distance_m),
@@ -7115,7 +7123,7 @@ class ClusterUiRenderer:
 
     def _draw_navi_summary_alerts(self, state: ClusterUiState, screen_mode: int) -> None:
         navi = getattr(state, "navi_live", None)
-        if navi is None or (navi.status is not None and navi.status.off_route):
+        if navi is None or (navi.status is not None and navi.status.off_route and (navi.status.route_present or navi.status.guidance_active)):
             return
         now = time.monotonic()
         signal = self._summary_signal(navi, now)
