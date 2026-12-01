@@ -19,8 +19,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
-      SOURCE_SHA: '75bde019e6a3afecdb086abff84002d0a14cf489'
-      EXPECTED_TARGET_SHA: 'f6e7cc56f6cba5eda34bf1d142c90dd1bf04434e'
+      SOURCE_SHA: 'ba484e112af25cdb884e3333d40daefda093487c'
+      EXPECTED_TARGET_SHA: '75bde019e6a3afecdb086abff84002d0a14cf489'
     steps:
       - name: Import pinned source history and verify mirror
         shell: bash
