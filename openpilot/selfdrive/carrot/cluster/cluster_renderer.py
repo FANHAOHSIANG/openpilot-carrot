@@ -5032,6 +5032,9 @@ class ClusterUiRenderer:
         self._profile_add("hud.push_scale", profile_stage)
         try:
             screen_mode = self._effective_screen_mode(state)
+            if screen_mode in (CLUSTER_SCREEN_MODE_DEFAULT, CLUSTER_SCREEN_MODE_DEBUG_SYSTEM, CLUSTER_SCREEN_MODE_NAV_MODEL):
+                from openpilot.selfdrive.carrot.cluster.hud_motion_art import draw as draw_motion_art
+                draw_motion_art(rl,state,signal_lights,DESIGN_WIDTH,DESIGN_HEIGHT)
             if screen_mode == CLUSTER_SCREEN_MODE_NAV_MODEL:
                 self._draw_driving_hud_content(state, screen_mode, left_signal_lit, right_signal_lit)
                 self._draw_nav_model_map()
