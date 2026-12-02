@@ -1,3 +1,5 @@
 # Motion artwork (experimental)
 
 Default off. Mac appearance.json: motion_level = "low" or "medium"; optional booleans motion_accel, motion_turn, motion_hazard, motion_night (default true). Applies to AR and technology in supported normal HUD layouts. Restart helper while parked. C4 direct HUD experiment uses CARROT_HUD_MOTION=low in a local test process; no persistent vehicle setting. Both share the same pure artwork module. Demo is only a synthetic offline test function; onroad never gets full-screen effects. Deceleration is not evidence of regeneration. No road or control changes. Night attenuation is a manual conservative default, not an ambient sensor integration. Do not install on a driving vehicle until offline renderer/compatibility and stationary checks pass.
+
+Carrot Web > 外部 HUD: HUD 動態光效強度 (0/1 off on C4, 2 low, 3 medium); individual speed/turn/hazard toggles. Direct renderer keeps its native theme and night attenuation; the separate Mac HUD Style entry is now 0–11 and affects Mac only. No vehicle deployment or measured C4 performance yet.
