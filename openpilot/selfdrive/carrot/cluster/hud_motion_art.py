@@ -45,8 +45,8 @@ def effect_lines(state,lights,now,level="off",motion=True,turn=True,hazard=True,
                 dx=.014 if side==0 else -.014
                 for i in range(5):
                     y=.12+i*.16
-                    line(x,y,x+dx,y+.035,2.,AMBER,cap*(1.-i*.09))
-                    line(x,y+.085,x+dx,y+.05,2.,AMBER,cap*(1.-i*.09))
+                    line(x+dx,y,x,y+.0425,2.,AMBER,cap*(1.-i*.09))
+                    line(x+dx,y+.085,x,y+.0425,2.,AMBER,cap*(1.-i*.09))
                 line(x,.08,x,.92,2.,AMBER,cap)
         return tuple(result)
     if not motion or gear!="D":
@@ -76,3 +76,41 @@ def draw(rl,state,lights,width,height,*,level=None,motion=True,turn=True,hazard=
     selected=os.environ.get("CARROT_HUD_MOTION","off") if level is None else level
     for x,y,xx,yy,thick,rgb,alpha in effect_lines(state,lights,time.monotonic(),selected,motion,turn,hazard,night):
         rl.draw_line_ex(rl.Vector2(x*width,y*height),rl.Vector2(xx*width,yy*height),thick,rl.Color(*rgb,alpha))
+
+# Web settings for the native renderer only. Read display parameters no more
+# than once per second; any unavailable or invalid setting fails to off.
+MOTION_KEYS=("ClusterHudMotionLevel","ClusterHudMotionAccel","ClusterHudMotionTurn","ClusterHudMotionHazard")
+def parse_choice(raw, maximum):
+    if type(raw) is int:
+        n=raw
+    elif isinstance(raw,(bytes,str)) and raw in tuple((str(i).encode() if isinstance(raw,bytes) else str(i)) for i in range(maximum+1)):
+        n=int(raw)
+    else:
+        return 0
+    return n if 0<=n<=maximum else 0
+
+def options_from_values(values):
+    n=parse_choice(values.get(MOTION_KEYS[0]),3)
+    return dict(level=("off","off","low","medium")[n],
+                motion=parse_choice(values.get(MOTION_KEYS[1]),2)!=1,
+                turn=parse_choice(values.get(MOTION_KEYS[2]),2)!=1,
+                hazard=parse_choice(values.get(MOTION_KEYS[3]),2)!=1,
+                night=True)
+
+_next_read=0.
+_options={"level":"off"}
+_params=None
+def direct_options(now=None):
+    global _next_read,_options,_params
+    now=time.monotonic() if now is None else now
+    if now<_next_read:
+        return _options
+    _next_read=now+1.
+    try:
+        if _params is None:
+            from openpilot.common.params import Params
+            _params=Params()
+        _options=options_from_values({k:_params.get(k) for k in MOTION_KEYS})
+    except (ImportError, OSError, ValueError, TypeError, KeyError, RuntimeError, AttributeError):
+        _options={"level":"off"}
+    return _options
