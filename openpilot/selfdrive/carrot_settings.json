@@ -197,6 +197,7 @@
                 "UseLaneLineCurveSpeed",
                 "AdjustLaneOffset",
                 "ModelCurveCentering",
+                "CurveCenteringV2Observe",
                 "HkgPhase1Assist",
                 "LowSpeedSteerObserveOnly"
               ]
@@ -2882,6 +2883,29 @@
       "tdescr": "僅適用於 CAN-FD IONIQ 5。使用純模型轉向時，若兩側車道線可信且預測路徑偏向彎道內側，就朝車道中央微調轉向目標。預設關閉。",
       "control": "toggle",
       "risk": "high",
+      "brands": [
+        "hyundai"
+      ]
+    },
+    {
+      "group": "레인모드",
+      "name": "CurveCenteringV2Observe",
+      "title": "커브 인식 및 진단 (V2)",
+      "descr": "정차 후 설정. 읽기 전용으로 커브와 모델 경로 편차를 기록. 조향 제어 변경 없음. 기본 켜짐.",
+      "egroup": "LANE",
+      "etitle": "Curve recognition and diagnostics (V2)",
+      "edescr": "Set while parked. Read-only curve and model-path offset recording, without steering changes. Default on.",
+      "cgroup": "转向",
+      "ctitle": "弯道识别与诊断（V2）",
+      "cdescr": "停车后设置。仅记录弯道和模型路径偏差，不改变转向控制。默认开启。",
+      "min": 0,
+      "max": 1,
+      "default": 1,
+      "unit": 1,
+      "tgroup": "轉向",
+      "ttitle": "彎道辨識與診斷（V2）",
+      "tdescr": "停車後設定。僅記錄彎道、模型路徑偏差及既有修正量，不改變轉向控制。預設開啟。",
+      "control": "toggle",
       "brands": [
         "hyundai"
       ]
