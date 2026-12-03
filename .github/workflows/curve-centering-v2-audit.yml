@@ -13,4 +13,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - run: bash -n openpilot/tools/Run-Curve-Centering-Offline.command
       - run: python openpilot/tools/curve_centering_v2_audit.py --self-test
+      - run: python -m pip install pycapnp==2.1.0 zstandard==0.23.0
+      - name: Verify schema and serialization
+        run: |
+          python - <<'PY'
+          from openpilot.cereal import log
+          e = log.Event.new_message()
+          e.init("carState")
+          e.carState.vEgo = 20.0
+          events = list(log.Event.read_multiple_bytes(e.to_bytes()))
+          assert len(events) == 1 and events[0].which() == "carState"
+          assert events[0].carState.vEgo == 20.0
+          PY
+
