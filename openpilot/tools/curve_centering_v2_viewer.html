@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Carrot 彎道置中 V2 離線診斷</title>
+<style>
+body{font:16px system-ui,sans-serif;background:#10161e;color:#e8edf5;max-width:960px;margin:32px auto;padding:0 16px}h1{font-size:24px}p{line-height:1.65;color:#b8c5d4}.panel{padding:18px;background:#192430;border:1px solid #334456;border-radius:12px;margin:14px 0}input{max-width:100%}dl{display:grid;grid-template-columns:1fr auto;gap:8px 16px}dd{margin:0;font-variant-numeric:tabular-nums}table{width:100%;border-collapse:collapse;text-align:left}td,th{padding:8px;border-bottom:1px solid #334456;overflow-wrap:anywhere}th{color:#9bb2cb}small{color:#b8c5d4}#status{white-space:pre-wrap}svg{display:block;width:100%;height:auto}select{max-width:100%;padding:8px;background:#10161e;color:#e8edf5}
+</style>
+<h1>彎道置中 V2 · 離線診斷</h1>
+<p>唯讀研究工具｜本機載入 JSON，不上傳資料、不寫入 Params、不連接 C4 控制器。下列數值是幾何回放估計，不是實際控車作動或車身位置。</p>
+<section class="panel"><label>選擇回放報告 <input id="file" type="file" accept=".json,application/json"></label><p id="status">尚未載入報告</p><select id="source" aria-label="行車片段" disabled></select></section>
+<section class="panel"><h2>觸發概況</h2><dl id="metrics"></dl><small>幾何合格不代表 controlsd 允許作動。</small></section>
+<section class="panel"><h2>未觸發的原始程式條件</h2><table><thead><tr><th>條件（原始碼片段）</th><th>影格數</th></tr></thead><tbody id="guards"></tbody></table></section>
+<section class="panel"><h2>幾何修正量時間序列</h2><small id="legend">單位 1/m。依報告中的影格順序顯示。</small><svg id="chart" viewBox="0 0 800 180" role="img" aria-label="幾何修正曲率時間序列"></svg></section>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+let report;
+const labels={model_frames:"模型影格",audited_frames:"已分析影格",missing_or_stale_inputs:"缺少或過期輸入",model_gap_or_repeat:"模型間隔或重複",geometry_eligible:"幾何條件合格",nonzero_geometry_only_trim:"幾何估計有修正"};
+function add(parent,tag,value){const e=document.createElement(tag);e.textContent=String(value);parent.append(e);return e}
+function clear(){for(const id of ["metrics","guards","chart","source"])$(id).replaceChildren();$("source").disabled=true}
+function valid(r){return r&&r.mode==="offline_geometry_only"&&Array.isArray(r.sources)&&r.sources.length>0&&r.sources.every(s=>s&&s.counts&&s.blocked&&Array.isArray(s.rows))}
+function render(){
+ const s=report.sources[Number($("source").value)];
+ for(const id of ["metrics","guards","chart"])$(id).replaceChildren();
+ for(const k of Object.keys(labels)){add($("metrics"),"dt",labels[k]);add($("metrics"),"dd",s.counts[k]??0)}
+ const n=s.counts.audited_frames||0;
+ add($("metrics"),"dt","幾何合格比例");add($("metrics"),"dd",n?((s.counts.geometry_eligible||0)*100/n).toFixed(1)+"%":"—");
+ for(const [k,v] of Object.entries(s.blocked).sort((a,b)=>b[1]-a[1])){const row=add($("guards"),"tr","");add(row,"td",k);add(row,"td",v)}
+ const vals=s.rows.map(r=>r.geometry_only_delta).filter(Number.isFinite);
+ if(!vals.length)return;
+ const max=vals.reduce((m,v)=>Math.max(m,Math.abs(v)),1e-9);
+ $("legend").textContent="單位 1/m；零線置中，最大絕對值 "+max.toExponential(3)+"（非實測命令）";
+ const ns="http://www.w3.org/2000/svg",zero=document.createElementNS(ns,"line");
+ for(const [k,v] of Object.entries({x1:0,x2:800,y1:90,y2:90,stroke:"#8395a8"}))zero.setAttribute(k,v);
+ $("chart").append(zero);
+ const line=document.createElementNS(ns,"polyline");
+ line.setAttribute("points",vals.map((v,i)=>(800*i/Math.max(1,vals.length-1)).toFixed(2)+","+(90-78*v/max).toFixed(2)).join(" "));
+ line.setAttribute("fill","none");line.setAttribute("stroke","#63cbd8");line.setAttribute("stroke-width","1.5");$("chart").append(line);
+}
+$("file").addEventListener("change",async()=>{
+ clear();report=null;
+ try{const f=$("file").files[0];if(!f)return;if(f.size>100*1024*1024)throw Error("報告超過 100 MB");
+ const r=JSON.parse(await f.text());if(!valid(r))throw Error("不支援的報告格式");
+ report=r;r.sources.forEach((s,i)=>{const opt=add($("source"),"option",s.name??("片段 "+i));opt.value=i});
+ $("source").disabled=false;$("status").textContent="已載入 "+r.sources.length+" 個片段；資料僅在此瀏覽器處理。";render();
+ }catch(e){clear();$("status").textContent="載入失敗："+e.message}
+});$("source").addEventListener("change",render);
+</script></html>
