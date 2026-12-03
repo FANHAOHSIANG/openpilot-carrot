@@ -5,6 +5,7 @@ on:
     paths:
       - 'openpilot/selfdrive/carrot/cluster/**'
       - 'openpilot/selfdrive/carrot/tests/test_hud_motion_art.py'
+      - 'openpilot/selfdrive/carrot/tests/test_hud_direct_style.py'
       - 'openpilot/selfdrive/carrot_settings.json'
       - 'openpilot/common/params_keys.h'
       - 'tools/jetlink/hud_protocol.py'
@@ -25,3 +26,5 @@ jobs:
           python -m py_compile openpilot/selfdrive/carrot/cluster/cluster_renderer.py openpilot/selfdrive/carrot/cluster/hud_motion_art.py tools/jetlink/hud_protocol.py
           python -m json.tool openpilot/selfdrive/carrot_settings.json >/dev/null
           python openpilot/selfdrive/carrot/tests/test_hud_motion_art.py -v
+          python -m py_compile openpilot/selfdrive/carrot/cluster/hud_direct_style.py
+          python openpilot/selfdrive/carrot/tests/test_hud_direct_style.py -v
