@@ -36,5 +36,29 @@ class StyleTests(unittest.TestCase):
             d=vars(st)|{attr:value}
             self.assertFalse(allowed(SimpleNamespace(**d),0,(0,7)))
         self.assertFalse(allowed(st,3,(0,7)))
+
+class TestMaterial(unittest.TestCase):
+    def test_bounded_primitive_count(self):
+        from hud_material import material_ops, PROFILES
+        from hud_direct_style import draw_trim
+        class FakeRL:
+            def __init__(self):
+                self.calls=0
+            def Vector2(self,*a):
+                return a
+            def Color(self,*a):
+                return a
+            def draw_line_ex(self,*a):
+                self.calls+=1
+            def draw_rectangle_gradient_v(self,*a):
+                self.calls+=1
+        for theme in THEMES:
+            rl=FakeRL()
+            draw_trim(rl,theme,18,180,315,224)
+            expected=len(material_ops(theme,"instrument"))+len(SHAPES.get(theme,()))
+            self.assertEqual(rl.calls,expected)
+            self.assertLessEqual(rl.calls,24)
+        self.assertEqual(len(PROFILES),10)
+
 if __name__=="__main__":
     unittest.main()

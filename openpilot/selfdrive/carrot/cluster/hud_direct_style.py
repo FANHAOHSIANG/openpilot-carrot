@@ -121,5 +121,7 @@ def draw_trim(rl,theme,x,y,w,h):
     if theme not in SHAPES:
         return
     _,thick,rgb,_=FRAMES[theme]
+    from hud_material import draw_material
+    draw_material(rl,theme,"instrument",x,y,w,h,PALETTES[theme][1],rgb)
     for a,b,c,d in SHAPES[theme]:
         rl.draw_line_ex(rl.Vector2(x+w*a,y+h*b),rl.Vector2(x+w*c,y+h*d),thick,rl.Color(*rgb,100))
