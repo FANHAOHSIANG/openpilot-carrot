@@ -123,5 +123,57 @@ def self_test():
   print(f"{n+1} synthetic cases: PASS. Not road validation.")
 
 
+def replay(path):
+  """Replay exact geometry from local log, without touching any live service."""
+  import bz2
+  import json
+  from bisect import bisect_right
+  from collections import Counter
+  from openpilot.cereal import log
+  import zstandard
+  data = Path(path).read_bytes()
+  if data[:4] == bytes.fromhex("28b52ffd"):
+    with zstandard.ZstdDecompressor().stream_reader(data) as reader:
+      data = reader.read()
+  elif data[:3] == b"BZh":
+    data = bz2.decompress(data)
+  states = sorted((int(e.logMonoTime), float(e.carState.vEgo), bool(e.valid))
+                  for e in log.Event.read_multiple_bytes(data)
+                  if e.which() == "carState")
+  stamps = [s[0] for s in states]
+  counts = Counter()
+  for e in log.Event.read_multiple_bytes(data):
+    if e.which() != "modelV2":
+      continue
+    counts["model_frames"] += 1
+    t = int(e.logMonoTime)
+    i = bisect_right(stamps, t) - 1
+    if i < 0 or not e.valid or not states[i][2] or not 0 <= t-states[i][0] <= 100_000_000:
+      counts["stale_or_invalid"] += 1
+      continue
+    a = compare_geometry(e.modelV2, states[i][1])
+    if not a["valid"]:
+      counts["invalid_geometry"] += 1
+      continue
+    counts["evaluated"] += 1
+    if a["v1"] != 0:
+      counts["v1_geometry_nonzero"] += 1
+      if a["v1"] != a["v15_hypothesis"]:
+        raise AssertionError("Original V1 domain changed")
+    if a["v1"] == 0 and a["v15_hypothesis"] != 0:
+      counts["v15_additional_geometry_candidates"] += 1
+  return {"file":Path(path).name,"counts":dict(counts),
+          "limitations":["Geometry-only comparison","No consumed input reconstruction",
+                         "No controller or vehicle response prediction","Not deployment approval"]}
+
+
 if __name__ == "__main__":
-  self_test()
+  import argparse
+  import json
+  parser = argparse.ArgumentParser(description=__doc__)
+  parser.add_argument("logs", nargs="*")
+  args = parser.parse_args()
+  if not args.logs:
+    self_test()
+  else:
+    print(json.dumps({"mode":"offline_only","sources":[replay(p) for p in args.logs]},indent=2))
