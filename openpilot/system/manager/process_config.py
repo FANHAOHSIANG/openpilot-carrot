@@ -76,6 +76,10 @@ def low_speed_oscillation_observer(started: bool, params: Params, CP: car.CarPar
   return started and not CP.notCar and params.get_bool("LowSpeedOscillationShadow")
 
 
+def curve_centering_v2_observer(started: bool, params: Params, CP: car.CarParams) -> bool:
+  return started and not CP.notCar and CP.brand == "hyundai" and CP.carFingerprint == "HYUNDAI_IONIQ_5" and params.get_bool("CurveCenteringV2Observe")
+
+
 def only_offroad(started: bool, params: Params, CP: car.CarParams) -> bool:
   return not started
 
@@ -144,6 +148,7 @@ procs = [
   PythonProcess("modeld", "openpilot.selfdrive.modeld.modeld", only_onroad),
   PythonProcess("signalcolord", "openpilot.selfdrive.modeld.signal_color_shadow", signal_color_observer, spawn=True),
   PythonProcess("low_speed_oscillation_shadow", "openpilot.selfdrive.carrot.low_speed_oscillation_shadow", low_speed_oscillation_observer, spawn=True),
+  PythonProcess("curve_centering_v2_observe", "openpilot.selfdrive.carrot.curve_centering_v2_observe", curve_centering_v2_observer, spawn=True),
   PythonProcess("jetlinkd", "openpilot.selfdrive.modeld.jetlink.daemon", always_run, enabled=TICI, restart_if_crash=True),
   PythonProcess("dmonitoringmodeld", "openpilot.selfdrive.modeld.dmonitoringmodeld", enable_dm_model, enabled=(WEBCAM or not PC)),
   PythonProcess("sensord", "openpilot.system.sensord.sensord", only_onroad, enabled=not PC),
