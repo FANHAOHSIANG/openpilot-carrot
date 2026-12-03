@@ -68,6 +68,94 @@ def synthetic(direction=1, probability=.95, offset=.35):
   )
 
 
+
+def geometry_metrics(model):
+  """Read-only estimates at fixed distances; independent of the V1 gate."""
+  distances = (0., 10., 20., 30.)
+  try:
+    left = v1._sample(model.laneLines[1], distances)
+    right = v1._sample(model.laneLines[2], distances)
+    path = v1._sample(model.position, distances)
+    probs = [float(model.laneLineProbs[i]) for i in (1, 2)]
+    if any(not math.isfinite(p) or not 0 <= p <= 1 for p in probs):
+      return None
+    if left is None or right is None or path is None:
+      return None
+    widths = [r-l for l,r in zip(left,right,strict=True)]
+    if not all(2.7 <= w <= 4.5 for w in widths) or max(widths)-min(widths) > .65:
+      return None
+    center = [(l+r)/2 for l,r in zip(left,right,strict=True)]
+    slopes = [(center[i+1]-center[i])/10 for i in range(3)]
+    curves = [(b-a)/(10*(1+((a+b)/2)**2)**1.5) for a,b in zip(slopes,slopes[1:])]
+    curvature = statistics.mean(curves)
+    bias = statistics.median([p-c for p,c in zip(path[1:],center[1:],strict=True)])
+    if not all(math.isfinite(v) for v in [curvature,bias,*center,*widths]):
+      return None
+    # Research labels only. Reject inconsistent curvature direction.
+    direction = ("right" if min(curves) >= .0003 else
+                 "left" if max(curves) <= -.0003 else "uncertain")
+    return dict(lane_probs=probs, lane_curvature=curvature,
+                direction=direction, model_bias_m=bias,
+                inward_bias_m=bias*(1 if direction=="right" else -1) if direction!="uncertain" else None,
+                midpoint_at_origin_m=center[0],
+                large_radius_candidate=direction!="uncertain" and abs(curvature)<.001)
+  except (AttributeError, IndexError, TypeError, ValueError, OverflowError):
+    return None
+
+
+def bend_episodes(rows):
+  """Retrospective bend candidates; temporal thirds are not physical turn phases."""
+  episodes, run = [], []
+
+  def flush():
+    if len(run)<2 or (run[-1]["t_ns"]-run[0]["t_ns"])<2_000_000_000:
+      run.clear()
+      return
+    start, end = run[0]["t_ns"], run[-1]["t_ns"]
+    span = end-start
+    thirds = {}
+    for i,label in enumerate(("early","middle","late")):
+      selected = [r for r in run if min(2,3*(r["t_ns"]-start)//span)==i]
+      vals = [r["geometry"]["inward_bias_m"] for r in selected]
+      thirds[label] = dict(frames=len(vals),
+                           median_inward_bias_cm=100*statistics.median(vals) if vals else None,
+                           peak_inward_bias_cm=100*max(vals) if vals else None,
+                           geometry_eligible_frames=sum(r["target_accel"]!=0 for r in selected),
+                           nonzero_geometry_trim_frames=sum(r["geometry_only_delta"]!=0 for r in selected))
+    episodes.append(dict(start_ns=start,end_ns=end,duration_s=span/1e9,
+                         direction=run[0]["geometry"]["direction"],
+                         frames=len(run), large_radius_fraction=sum(r["geometry"]["large_radius_candidate"] for r in run)/len(run),
+                         thirds=thirds))
+    run.clear()
+
+  for row in rows:
+    g = row.get("geometry")
+    if not g or g["direction"]=="uncertain" or min(g["lane_probs"])<.8:
+      flush()
+      continue
+    if run and (g["direction"]!=run[-1]["geometry"]["direction"]
+                or not 0 < row["t_ns"]-run[-1]["t_ns"] <= 200_000_000):
+      flush()
+    run.append(row)
+  flush()
+  return episodes
+
+
+def episode_self_test():
+  for direction in (-1,1):
+    g=geometry_metrics(synthetic(direction))
+    assert g and g["inward_bias_m"] > .34, g
+    rows=[dict(t_ns=i*50_000_000,geometry=g,target_accel=0.,geometry_only_delta=0.) for i in range(801)]
+    episodes=bend_episodes(rows)
+    assert len(episodes)==1 and episodes[0]["duration_s"]==40
+    assert sum(x["frames"] for x in episodes[0]["thirds"].values())==801
+    assert all(x["median_inward_bias_cm"]>34 for x in episodes[0]["thirds"].values())
+    assert len(bend_episodes(rows[:400]+rows[410:]))==2
+    low=dict(g,lane_probs=[.5,.95])
+    assert not bend_episodes([dict(r,geometry=low) for r in rows])
+  print("Bend episode checks passed: 40s mirrored curves, phase bins, gaps and low confidence")
+
+
 def self_test():
   for d in (-1, 1):
     model = synthetic(d)
@@ -81,6 +169,7 @@ def self_test():
     assert all(x == 0 for x in values[:-1]) and values[-1]*d < 0, values
     assert observer.update(synthetic(d, .5), 20) == 0
   print("12 mirrored synthetic checks passed; no real-log or closed-loop evidence")
+  episode_self_test()
 
 
 def replay(path):
@@ -132,10 +221,10 @@ def replay(path):
       delta = observer.update(event.modelV2, speed)
       counts["nonzero_geometry_only_trim"] += bool(delta)
       rows.append(dict(t_ns=stamp, frame=frame, speed_mps=speed,
-                       geometry_only_delta=delta, **result))
+                       geometry_only_delta=delta, geometry=geometry_metrics(event.modelV2), **result))
   return dict(name=Path(path).name, counts=dict(counts), blocked=dict(blocked),
               median_eligible_target_accel=statistics.median(eligible_accels) if eligible_accels else None,
-              rows=rows)
+              rows=rows, bend_episodes=bend_episodes(rows))
 
 
 def main():
