@@ -1646,6 +1646,16 @@ class CarrotServ:
           f"/a{self.autoTurnControlSpeedTurn}"
         )
 
+    # Read-only comparison: a next maneuver is not a verified selected exit.
+    if pre_navi is not None:
+      next_guidance = pre_navi.next
+      current_guidance = pre_navi.current
+      self.debugText += (
+        f" pre_pair=c{int(current_guidance.present)}:{current_guidance.turn_type}:{current_guidance.distance_m}"
+        f"/n{int(next_guidance.present)}:{next_guidance.turn_type}:{next_guidance.distance_m}"
+        f"/raw{pre_raw:.1f}/admitted{pre_speed:.1f}"
+      )
+
     desired_speed, source = min(speed_n_sources, key=lambda x: x[0])
 
     if CS is not None:
