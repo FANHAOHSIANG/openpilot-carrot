@@ -17,7 +17,7 @@ jobs:
       - run: python openpilot/tools/curve_centering_v15_experiment.py
       - run: python -m openpilot.selfdrive.carrot.curve_centering_v2_observe --self-test
       - run: python -m py_compile openpilot/selfdrive/controls/controlsd.py
-      - name: Verify session-only opt-in and V2 default
+      - name: Verify persistent opt-in and V2 default
         run: |
           python - <<'PY'
           import json
@@ -27,7 +27,7 @@ jobs:
           assert p["ModelCurveCenteringV15ClosedCourse"]["default"] == 0
           assert p["CurveCenteringV2Observe"]["default"] == 1
           keys = Path("openpilot/common/params_keys.h").read_text()
-          assert '{"ModelCurveCenteringV15ClosedCourse", {CLEAR_ON_MANAGER_START | CLEAR_ON_OFFROAD_TRANSITION, BOOL, "0"}}' in keys
+          assert '{"ModelCurveCenteringV15ClosedCourse", {PERSISTENT, BOOL, "0"}}' in keys
           code = Path("openpilot/selfdrive/controls/controlsd.py").read_text()
           assert 'v15_enabled = self.curve_centering_enabled and self.params.get_bool("ModelCurveCenteringV15ClosedCourse")' in code
           assert 'gentle_bend_test=self.curve_centering_v15_enabled' in code
