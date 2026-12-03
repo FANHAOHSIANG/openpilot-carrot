@@ -7,6 +7,7 @@ Geometry-only audit: controlsd vetoes, consumed message IDs and actual vehicle
 position are not reconstructed. Nonzero results are counterfactual, not actual.
 """
 import argparse
+from bisect import bisect_right
 from collections import Counter
 import importlib.util
 import inspect
@@ -77,12 +78,17 @@ def geometry_metrics(model):
     right = v1._sample(model.laneLines[2], distances)
     path = v1._sample(model.position, distances)
     probs = [float(model.laneLineProbs[i]) for i in (1, 2)]
+    stds = [float(model.laneLineStds[i]) for i in (1, 2)]
+    if not all(math.isfinite(v) and 0 <= v <= .20 for v in stds):
+      return None
     if any(not math.isfinite(p) or not 0 <= p <= 1 for p in probs):
       return None
     if left is None or right is None or path is None:
       return None
     widths = [r-l for l,r in zip(left,right,strict=True)]
     if not all(2.7 <= w <= 4.5 for w in widths) or max(widths)-min(widths) > .65:
+      return None
+    if not left[0] < 0 < right[0]:
       return None
     center = [(l+r)/2 for l,r in zip(left,right,strict=True)]
     slopes = [(center[i+1]-center[i])/10 for i in range(3)]
@@ -94,7 +100,7 @@ def geometry_metrics(model):
     # Research labels only. Reject inconsistent curvature direction.
     direction = ("right" if min(curves) >= .0003 else
                  "left" if max(curves) <= -.0003 else "uncertain")
-    return dict(lane_probs=probs, lane_curvature=curvature,
+    return dict(lane_probs=probs, lane_stds=stds, lane_curvature=curvature,
                 direction=direction, model_bias_m=bias,
                 inward_bias_m=bias*(1 if direction=="right" else -1) if direction!="uncertain" else None,
                 midpoint_at_origin_m=center[0],
@@ -170,6 +176,38 @@ def self_test():
     assert observer.update(synthetic(d, .5), 20) == 0
   print("12 mirrored synthetic checks passed; no real-log or closed-loop evidence")
   episode_self_test()
+  states = [(10, 1., True), (20, 2., True)]
+  assert preceding_state(states, [10, 20], 9) is None
+  assert preceding_state(states, [10, 20], 15) == states[0]
+  assert preceding_state(states, [10, 20], 20) == states[1]
+  g = geometry_metrics(synthetic())
+  assert summarize_inward([dict(geometry=g, target_accel=0., raw=.0005)])["raw_curvature_outside_v1_range"] == 1
+
+
+def preceding_state(states, stamps, timestamp):
+  """Recorded preceding sample, not a proven consumed control input."""
+  i = bisect_right(stamps, timestamp) - 1
+  return states[i] if i >= 0 else None
+
+
+def summarize_inward(rows):
+  counts = Counter()
+  for row in rows:
+    g = row.get("geometry")
+    if not g or g["direction"] == "uncertain" or min(g["lane_probs"]) < .8:
+      continue
+    if g["inward_bias_m"] <= v1.DEADBAND:
+      continue
+    counts["inward_frames"] += 1
+    if g["large_radius_candidate"]:
+      counts["large_radius_inward_frames"] += 1
+    if row["target_accel"] != 0:
+      counts["geometry_eligible"] += 1
+    elif "raw" in row and not .001 <= abs(row["raw"]) <= .05:
+      counts["raw_curvature_outside_v1_range"] += 1
+    else:
+      counts["other_geometry_exclusions"] += 1
+  return dict(counts)
 
 
 def replay(path):
@@ -184,17 +222,20 @@ def replay(path):
     raw = bz2.decompress(raw)
   counts, blocked, eligible_accels = Counter(), Counter(), []
   rows = []
-  car_state = None
+  states = sorted(
+    (int(e.logMonoTime), float(e.carState.vEgo), bool(e.valid))
+    for e in log.Event.read_multiple_bytes(raw) if e.which() == "carState"
+  )
+  stamps = [s[0] for s in states]
   observer = v1.CurveCentering()
   last_model = None
   last_frame = None
   for event in log.Event.read_multiple_bytes(raw):
     kind = event.which()
-    if kind == "carState":
-      car_state = (event.logMonoTime, float(event.carState.vEgo), bool(event.valid))
-    elif kind == "modelV2":
+    if kind == "modelV2":
       counts["model_frames"] += 1
       stamp = int(event.logMonoTime)
+      car_state = preceding_state(states, stamps, stamp)
       frame = int(event.modelV2.frameId)
       if (not event.valid or car_state is None or not car_state[2]
           or not 0 <= stamp - car_state[0] <= 100_000_000
@@ -224,7 +265,7 @@ def replay(path):
                        geometry_only_delta=delta, geometry=geometry_metrics(event.modelV2), **result))
   return dict(name=Path(path).name, counts=dict(counts), blocked=dict(blocked),
               median_eligible_target_accel=statistics.median(eligible_accels) if eligible_accels else None,
-              rows=rows, bend_episodes=bend_episodes(rows))
+              rows=rows, bend_episodes=bend_episodes(rows), inward_summary=summarize_inward(rows))
 
 
 def main():
