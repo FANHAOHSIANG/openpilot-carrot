@@ -1,0 +1,42 @@
+name: HUD upstream conflict audit
+on:
+  push:
+    branches: [test/tony-hud-fusion-sync-20261203]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Inspect three-way merge without committing or pushing
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin refs/heads/upstream/carrot-wip-official
+          test "$(git rev-parse FETCH_HEAD)" = "66a728aee7393cac5cf8188ecb82279dfb8aa0ae"
+          git config user.email ci@example.invalid
+          git config user.name "HUD offline audit"
+          git merge-base HEAD FETCH_HEAD > hud-merge-base.txt
+          set +e
+          git merge --no-commit --no-ff FETCH_HEAD > hud-merge-audit.log 2>&1
+          result=$?
+          set -e
+          git diff --name-only --diff-filter=U > hud-conflict-paths.txt
+          git ls-files -u > hud-conflict-stages.txt
+          printf 'merge_exit=%s\n' "$result" > hud-merge-result.txt
+          cat hud-conflict-paths.txt
+          if git rev-parse --verify MERGE_HEAD >/dev/null 2>&1; then git merge --abort; fi
+          test -z "$(git diff --name-only)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hud-upstream-conflict-audit
+          path: |
+            hud-merge-base.txt
+            hud-merge-audit.log
+            hud-conflict-paths.txt
+            hud-conflict-stages.txt
+            hud-merge-result.txt
