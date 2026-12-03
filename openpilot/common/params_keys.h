@@ -385,7 +385,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
 
     {"AdjustLaneOffset", {PERSISTENT, INT, "0"}},
     {"ModelCurveCentering", {PERSISTENT, BOOL, "0"}},
-    {"ModelCurveCenteringV15ClosedCourse", {CLEAR_ON_MANAGER_START | CLEAR_ON_OFFROAD_TRANSITION, BOOL, "0"}},
+    {"ModelCurveCenteringV15ClosedCourse", {PERSISTENT, BOOL, "0"}},
     {"CurveCenteringV2Observe", {PERSISTENT, BOOL, "1"}},
     {"HkgPhase1Assist", {PERSISTENT, BOOL, "0"}},
     {"LowSpeedOscillationShadow", {PERSISTENT, BOOL, "0"}},
