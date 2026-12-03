@@ -1,0 +1,127 @@
+"""Offline-only V1.5 hypothesis; not imported by controls or vehicle services.
+
+Preserve the pinned V1 result on its original raw-curvature domain. Compare a
+separate gentle-bend hypothesis against the same geometry and acceleration
+bounds. Outputs are hypothetical diagnostic values, not applied commands.
+Do not install this branch for driving. Full log gates and independent
+closed-loop evidence are required before considering production integration.
+"""
+import importlib.util
+import math
+from pathlib import Path
+from types import SimpleNamespace
+
+SOURCE = Path(__file__).resolve().parents[1] / "selfdrive/controls/lib/curve_centering.py"
+spec = importlib.util.spec_from_file_location("v1_reference", SOURCE)
+v1 = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(v1)
+MIN_SPEED, DEADBAND = v1.MIN_SPEED, v1.DEADBAND
+MAX_ACCEL, MAX_DISPLACEMENT = v1.MAX_ACCEL, v1.MAX_DISPLACEMENT
+_sample = v1._sample
+
+
+def _gentle_bend_hypothesis(model, speed):
+  raw = model.action.desiredCurvature
+  if not (MIN_SPEED <= speed and math.isfinite(speed) and 0.0003 <= abs(raw) < 0.001):
+    return 0.0
+  if min(len(model.laneLines), len(model.laneLineProbs), len(model.laneLineStds)) < 3:
+    return 0.0
+  for i in (1, 2):
+    if not (0.8 <= model.laneLineProbs[i] <= 1.0 and 0.0 <= model.laneLineStds[i] <= 0.20):
+      return 0.0
+
+  preview = min(26.0, max(12.0, 1.2 * speed))
+  step = preview / 2.0
+  distances = (0.0, step, preview, 3.0 * step)
+  left = _sample(model.laneLines[1], distances)
+  right = _sample(model.laneLines[2], distances)
+  path = _sample(model.position, distances)
+  if left is None or right is None or path is None or not (left[0] < 0.0 < right[0]):
+    return 0.0
+
+  widths = [r - l for l, r in zip(left, right, strict=True)]
+  if not all(2.7 <= width <= 4.5 for width in widths) or max(widths) - min(widths) > 0.65:
+    return 0.0
+  centers = [(l + r) * 0.5 for l, r in zip(left, right, strict=True)]
+  direction = math.copysign(1.0, raw)  # positive y and curvature point right
+  # At x=0 the ego reference is y=0. Preserve turn-in if the car is already
+  # outside the midpoint and the model is bringing it back toward the lane.
+  if direction * (0.0 - centers[0]) < -DEADBAND:
+    return 0.0
+  slopes = [(centers[i + 1] - centers[i]) / step for i in range(3)]
+  if any(abs(slope) > 0.65 for slope in slopes):
+    return 0.0
+  for first, second in zip(slopes, slopes[1:]):
+    # Signed curvature of y(x). Demand agreement at two adjacent locations so
+    # the current turn's correction is dropped on approach to an S-curve reversal.
+    signed_curve = (second - first) / (step * (1.0 + ((first + second) * 0.5) ** 2) ** 1.5)
+    if not (0.0003 <= direction * signed_curve < 0.001):
+      return 0.0
+    if not (0.5 <= abs(raw / signed_curve) <= 2.0):
+      return 0.0
+
+  curvature_limit = 0.2 * abs(raw)
+  for i in (1, 2, 3):
+    inward = direction * (path[i] - centers[i])
+    if not inward > DEADBAND:
+      return 0.0
+    # Small corrections displace the forward path by ~0.5 * delta_k * x².
+    # Bound each checked distance using only its excess inward displacement.
+    margin = min(MAX_DISPLACEMENT, inward - DEADBAND)
+    curvature_limit = min(curvature_limit, 2.0 * margin / distances[i] ** 2)
+  return -direction * min(MAX_ACCEL, curvature_limit * speed ** 2)
+
+
+def compare_geometry(model, speed):
+  """Pure, offline comparison: no Params, sockets, CAN or live integration."""
+  try:
+    base = v1._target_accel(model, speed)
+    raw = float(model.action.desiredCurvature)
+    proposal = base
+    if base == 0.0 and math.isfinite(raw) and .0003 <= abs(raw) < .001:
+      proposal = _gentle_bend_hypothesis(model, speed)
+    if not all(math.isfinite(x) for x in (base, proposal)):
+      return {"v1": 0.0, "v15_hypothesis": 0.0, "valid": False}
+    return {"v1": base, "v15_hypothesis": proposal, "valid": True}
+  except (AttributeError, IndexError, TypeError, ValueError, OverflowError):
+    return {"v1": 0.0, "v15_hypothesis": 0.0, "valid": False}
+
+
+def synthetic(direction, raw=.0006, lane=.0006, bias=.30, prob=.95):
+  xs = list(range(81))
+  ys = [direction*.5*lane*x*x for x in xs]
+  def line(values):
+    return SimpleNamespace(x=xs, y=values)
+  return SimpleNamespace(
+    action=SimpleNamespace(desiredCurvature=direction*raw),
+    laneLines=[line(ys),line([y-1.8 for y in ys]),line([y+1.8 for y in ys]),line(ys)],
+    laneLineProbs=[.95,prob,prob,.95],laneLineStds=[.1]*4,
+    position=line([y+direction*bias*(x>0) for x,y in zip(xs,ys)]))
+
+
+def self_test():
+  n=0
+  for d in (-1,1):
+    for speed in (10.,20.,30.):
+      a=compare_geometry(synthetic(d),speed)
+      assert a["v1"]==0 and 0 < -d*a["v15_hypothesis"] <= MAX_ACCEL, a
+      assert abs(a["v15_hypothesis"]) <= .2*.0006*speed**2+1e-12
+      n+=1
+      for model in (synthetic(d,raw=.0002),synthetic(d,lane=-.0006),
+                    synthetic(d,lane=0),synthetic(d,prob=.6),
+                    synthetic(d,bias=0),synthetic(d,bias=-.3),
+                    synthetic(d,raw=.0009,lane=.00031)):
+        assert compare_geometry(model,speed)["v15_hypothesis"]==0
+        n+=1
+      for model in (synthetic(d,raw=.004,lane=.004),synthetic(d,raw=.004,lane=.004,prob=.6)):
+        a=compare_geometry(model,speed)
+        assert a["v15_hypothesis"]==a["v1"]
+        n+=1
+      assert compare_geometry(synthetic(d),5)["v15_hypothesis"]==0
+      n+=1
+  assert not compare_geometry(None,20)["valid"]
+  print(f"{n+1} synthetic cases: PASS. Not road validation.")
+
+
+if __name__ == "__main__":
+  self_test()
