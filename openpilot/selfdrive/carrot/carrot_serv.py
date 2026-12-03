@@ -1610,7 +1610,7 @@ class CarrotServ:
     pre_session = pre_navi.session_id if pre_navi is not None else ""
     pre_ego = v_ego_kph if CS is not None and sm.valid['carState'] else None
     # No selected-exit identity is available yet: all PRE suggestions remain
-    # unverified. Reject an ego-relative gap over 17% for the connection session.
+    # unverified. Reject an ego-relative gap over 20% for the connection session.
     pre_speed = self.pre_advisory_guard.admit(pre_session, pre_ego, pre_raw)
     if pre_speed < 250:
       other_cap = min(speed for speed, _ in speed_n_sources)
