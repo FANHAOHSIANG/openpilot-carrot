@@ -1625,6 +1625,26 @@ class CarrotServ:
       self.pre_transition_preview.reset()
     if pre_raw < 250:
       self.debugText += f" pre_raw={pre_raw:.1f} pre_gate={self.pre_advisory_guard.reason}"
+    else:
+      # Diagnostic only: record upstream candidate context even when PRE is
+      # absent. Do not change the guard, any cap, or source arbitration.
+      if pre_navi is None:
+        self.debugText += f" pre_ctx=no_navi/{int(self.external_navigation_active)}/{self.autoNaviSpeedCtrlMode}"
+      else:
+        pre_diag_ns = time.monotonic_ns()
+        self.debugText += (
+          f" pre_ctx={int(self.external_navigation_active)}/{self.autoNaviSpeedCtrlMode}"
+          f"/g{int(pre_navi.guidance_active)}/o{int(pre_navi.off_route)}"
+          f"/s{int(bool(pre_navi.session_id))}/r{int(pre_navi.route.present)}"
+          f"/c{int(pre_navi.current.present)}/t{pre_navi.current.turn_type}"
+          f"/d{pre_navi.current.distance_m:.0f}"
+          f"/p{int(pre_navi.speed.present)}/k{pre_navi.speed.pre_adjust_kph}"
+          f"/f{int(0 < pre_navi.speed.pre_adjust_deadline_ns - pre_diag_ns <= 2_000_000_000)}"
+          f"/sh{int(bool(pre_navi.shared_pre_adjust_source))}"
+          f"/sf{int(0 < pre_navi.shared_pre_adjust_deadline_ns - pre_diag_ns <= 2_000_000_000)}"
+          f"/lock{int(self.pre_advisory_guard.blocked)}"
+          f"/a{self.autoTurnControlSpeedTurn}"
+        )
 
     desired_speed, source = min(speed_n_sources, key=lambda x: x[0])
 
