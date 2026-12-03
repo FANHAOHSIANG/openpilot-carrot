@@ -157,6 +157,8 @@ def episode_self_test():
     assert sum(x["frames"] for x in episodes[0]["thirds"].values())==801
     assert all(x["median_inward_bias_cm"]>34 for x in episodes[0]["thirds"].values())
     assert len(bend_episodes(rows[:400]+rows[410:]))==2
+    assert sustained_inward_events(rows)[0]["duration_s"] == 40
+    assert len(sustained_inward_events(rows[:400]+rows[410:])) == 2
     low=dict(g,lane_probs=[.5,.95])
     assert not bend_episodes([dict(r,geometry=low) for r in rows])
   print("Bend episode checks passed: 40s mirrored curves, phase bins, gaps and low confidence")
@@ -208,6 +210,33 @@ def summarize_inward(rows):
     else:
       counts["other_geometry_exclusions"] += 1
   return dict(counts)
+
+
+def sustained_inward_events(rows):
+  """Find persistent model-path bias for offline review, never a control signal."""
+  events, run = [], []
+  def flush():
+    if len(run) >= 2 and run[-1]["t_ns"]-run[0]["t_ns"] >= 2_000_000_000:
+      events.append(dict(
+        start_ns=run[0]["t_ns"], end_ns=run[-1]["t_ns"],
+        duration_s=(run[-1]["t_ns"]-run[0]["t_ns"])/1e9,
+        direction=run[0]["geometry"]["direction"], frames=len(run),
+        median_inward_bias_cm=100*statistics.median(r["geometry"]["inward_bias_m"] for r in run),
+        raw_curvature_excluded=sum("raw" in r and not .001<=abs(r["raw"])<=.05 for r in run),
+        geometry_eligible=sum(r["target_accel"]!=0 for r in run)))
+    run.clear()
+  for row in rows:
+    g=row.get("geometry")
+    if (not g or g["direction"]=="uncertain" or min(g["lane_probs"])<.8
+        or g["inward_bias_m"]<=v1.DEADBAND):
+      flush()
+      continue
+    if run and (g["direction"]!=run[-1]["geometry"]["direction"]
+                or not 0<row["t_ns"]-run[-1]["t_ns"]<=200_000_000):
+      flush()
+    run.append(row)
+  flush()
+  return events
 
 
 def replay(path):
@@ -265,7 +294,8 @@ def replay(path):
                        geometry_only_delta=delta, geometry=geometry_metrics(event.modelV2), **result))
   return dict(name=Path(path).name, counts=dict(counts), blocked=dict(blocked),
               median_eligible_target_accel=statistics.median(eligible_accels) if eligible_accels else None,
-              rows=rows, bend_episodes=bend_episodes(rows), inward_summary=summarize_inward(rows))
+              rows=rows, bend_episodes=bend_episodes(rows), inward_summary=summarize_inward(rows),
+              sustained_inward_events=sustained_inward_events(rows))
 
 
 def main():
