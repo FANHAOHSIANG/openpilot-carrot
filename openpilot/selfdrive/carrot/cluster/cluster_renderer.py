@@ -1455,6 +1455,10 @@ class ClusterUiRenderer:
 
     def _current_theme(self) -> ClusterTheme:
         self._theme = current_cluster_theme(self.theme_mode)
+        choice = getattr(self, "_direct_style", "original")
+        if choice != "original":
+            from hud_direct_style import palette
+            self._theme = palette(current_cluster_theme("dark"), choice)
         return self._theme
 
     def clear_profile_samples(self) -> None:
@@ -1863,6 +1867,9 @@ class ClusterUiRenderer:
 
     def render(self, state: ClusterUiState, signal_lights: tuple[bool, bool] | None = None) -> None:
         """Draw one frame into the currently active raylib render target."""
+        from hud_direct_style import allowed, selected
+        self._direct_style = (selected() if allowed(state,self._effective_screen_mode(state),
+            (CLUSTER_SCREEN_MODE_DEFAULT, CLUSTER_SCREEN_MODE_DEBUG_SYSTEM, CLUSTER_SCREEN_MODE_NAV_MODEL)) else "original")
         if self._ev6_park_screen_active(state):  # EV6 HUD patch v13: parked screen replaces the road view in P
             self._ev6_draw_park_screen(state)
         elif self._ev6_reverse_screen_active(state):
@@ -2556,6 +2563,9 @@ class ClusterUiRenderer:
         profile_stage = self._profile_start()
         rl.clear_background(rl_color(theme.bg))
         self._profile_add("render_world.clear_background", profile_stage)
+        if getattr(self, "_direct_style", "original") != "original":
+            from hud_direct_style import draw_backdrop
+            draw_backdrop(rl,self._direct_style,self.width,self.height)
         if cluster_camera_view_is_road_camera(state.camera_view_mode):
             self._camera_overlay_wide = self._select_camera_overlay_stream(state)
             projection = self._camera_overlay_projection(state)
@@ -5124,6 +5134,9 @@ class ClusterUiRenderer:
         self._profile_add("hud.push_scale", profile_stage)
         screen_mode = self._effective_screen_mode(state)
         try:
+            if screen_mode in (CLUSTER_SCREEN_MODE_DEFAULT, CLUSTER_SCREEN_MODE_DEBUG_SYSTEM, CLUSTER_SCREEN_MODE_NAV_MODEL):
+                from hud_motion_art import draw as draw_motion_art, direct_options
+                draw_motion_art(rl,state,signal_lights,DESIGN_WIDTH,DESIGN_HEIGHT,**direct_options())
             if screen_mode == CLUSTER_SCREEN_MODE_NAV_MODEL:
                 self._draw_driving_hud_content(state, screen_mode, left_signal_lit, right_signal_lit)
                 if (getattr(state, "navi_live", None) is not None
@@ -8597,6 +8610,8 @@ class ClusterUiRenderer:
         speed_text = str(speed_value)
         speed_font_size = SPEED_VALUE_FONT_SIZE if len(speed_text) <= 2 else SPEED_VALUE_FONT_SIZE * 0.86
         if clean_ui_enabled():
+            from hud_direct_style import draw_trim
+            draw_trim(rl,getattr(self,"_direct_style","original"),18.,180.,315.,224.)
             self._draw_clean_speed(state, speed_value, theme)  # EV6 HUD patch v6
             if tpms_offset_x:
                 rl.rl_push_matrix()
@@ -8608,6 +8623,8 @@ class ClusterUiRenderer:
                     rl.rl_pop_matrix()
             return
         self._draw_speed_panel_bg()
+        from hud_direct_style import draw_trim
+        draw_trim(rl,getattr(self,"_direct_style","original"),SPEED_PANEL_X,SPEED_PANEL_Y,SPEED_PANEL_W,SPEED_PANEL_H)
         self._draw_text_with_stroke(
             speed_text,
             SPEED_VALUE_CENTER_X,

@@ -1,0 +1,2 @@
+# Fusion HUD integration candidate (offline only)
+Base a18c0018ba0ee4cc11aba82d0278a753424ba203 (long-term test). Display-only port from 00853fb26ab30723f3efeecd459c074227736d37, preserving current fusion renderer navigation, alerts, existing settings and all vehicle control files. New settings default off/native. Official mirror 66a728aee7393cac5cf8188ecb82279dfb8aa0ae still has 14 divergent upstream commits; this candidate is not a claim of full upstream merge. No device install.
