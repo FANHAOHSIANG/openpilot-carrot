@@ -103,6 +103,7 @@ def select_with_production_code(navi, **values):
              v_ego_kph=60.,
              atc_desired=250, atc_desired_next=250, sdi_speed=250, sdi_source='cam',
              vehicle_camera_speed=250, vehicle_bump_speed=250, vehicle_school_zone_speed=250,
+             vehicle_curve_speed=250, vehicle_curve_is_ramp=False,
              vehicle_section_zone_speed=250, limit_speed=100, route_speed=250, vturn_speed=250)
   # Most synthetic existing cases intentionally start close to the proposed PRE.
   native = pre_adjust_candidate(navi, True, 10_100_000_000)
