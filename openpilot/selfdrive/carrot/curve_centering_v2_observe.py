@@ -80,7 +80,8 @@ def main():
       cloudlog.event(EVENT, version=2, mode="observe_only",
                      source_ns=stamps, frame_id=int(md.frameId), speed_mps=speed,
                      v1_enabled=bool(st.modelCurveCenteringEnabled),
-                     recorded_v1_delta=delta, **result)
+                     recorded_v1_delta=delta,
+                     v15_test_requested=params.get_bool("ModelCurveCenteringV15ClosedCourse"), **result)
     except (AttributeError, IndexError, TypeError, ValueError, OverflowError, RuntimeError, OSError):
       continue
 

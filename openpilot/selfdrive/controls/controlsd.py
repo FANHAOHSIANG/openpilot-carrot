@@ -82,6 +82,7 @@ class Controls:
                             and not (self.CP.dashcamOnly or self.CP.notCar or self.CP.passive) else None)
     self.hkg_phase1_enabled = False
     self.curve_centering_enabled = False
+    self.curve_centering_v15_enabled = False
     self.curve_centering_delta = 0.0
     self.curve_centering_eof = 0
     self.curve_centering_frame = -1
@@ -122,6 +123,11 @@ class Controls:
     if self.sm.frame % 50 == 0:
       self.hkg_phase1_enabled = phase1_enabled(self.CP, self.params)
       self.curve_centering_enabled = self.curve_centering is not None and self.params.get_bool("ModelCurveCentering")
+      v15_enabled = self.curve_centering_enabled and self.params.get_bool("ModelCurveCenteringV15ClosedCourse")
+      if self.curve_centering is not None and v15_enabled != self.curve_centering_v15_enabled:
+        self.curve_centering.reset()
+        self.curve_centering_delta = 0.0
+      self.curve_centering_v15_enabled = v15_enabled
     if self.sm.updated["liveCalibration"]:
       self.pose_calibrator.feed_live_calib(self.sm['liveCalibration'])
     if self.sm.updated["livePose"]:
@@ -163,7 +169,7 @@ class Controls:
         self.curve_centering.reset()
       self.curve_centering_eof = eof
       self.curve_centering_frame = model.frameId
-      self.curve_centering_delta = self.curve_centering.update(model, CS.vEgo)
+      self.curve_centering_delta = self.curve_centering.update(model, CS.vEgo, gentle_bend_test=self.curve_centering_v15_enabled)
 
   def state_control(self):
     CS = self.sm['carState']

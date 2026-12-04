@@ -34,9 +34,10 @@ def _sample(line, distances):
   return None
 
 
-def _target_accel(model, speed):
+def _target_accel(model, speed, *, gentle_bend_test=False):
   raw = model.action.desiredCurvature
-  if not (MIN_SPEED <= speed and math.isfinite(speed) and 0.001 <= abs(raw) <= 0.05):
+  gentle = gentle_bend_test and 0.0003 <= abs(raw) < 0.001
+  if not (MIN_SPEED <= speed and math.isfinite(speed) and (gentle or 0.001 <= abs(raw) <= 0.05)):
     return 0.0
   if min(len(model.laneLines), len(model.laneLineProbs), len(model.laneLineStds)) < 3:
     return 0.0
@@ -69,7 +70,10 @@ def _target_accel(model, speed):
     # Signed curvature of y(x). Demand agreement at two adjacent locations so
     # the current turn's correction is dropped on approach to an S-curve reversal.
     signed_curve = (second - first) / (step * (1.0 + ((first + second) * 0.5) ** 2) ** 1.5)
-    if not (0.0008 <= direction * signed_curve <= 0.05):
+    if gentle:
+      if not (0.0003 <= direction * signed_curve < 0.001 and 0.5 <= abs(raw / signed_curve) <= 2.0):
+        return 0.0
+    elif not (0.0008 <= direction * signed_curve <= 0.05):
       return 0.0
 
   curvature_limit = 0.2 * abs(raw)
@@ -93,10 +97,10 @@ class CurveCentering:
     self._frames = 0
     self._accel = 0.0
 
-  def update(self, model, speed: float) -> float:
+  def update(self, model, speed: float, *, gentle_bend_test=False) -> float:
     """Call once per fresh model frame. Returns an additive curvature in 1/m."""
     try:
-      target = _target_accel(model, speed)
+      target = _target_accel(model, speed, gentle_bend_test=gentle_bend_test)
     except (AttributeError, IndexError, TypeError, ValueError, OverflowError):
       target = 0.0
     if target == 0.0:

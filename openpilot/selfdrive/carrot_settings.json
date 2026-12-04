@@ -197,6 +197,7 @@
                 "UseLaneLineCurveSpeed",
                 "AdjustLaneOffset",
                 "ModelCurveCentering",
+                "ModelCurveCenteringV15ClosedCourse",
                 "CurveCenteringV2Observe",
                 "HkgPhase1Assist",
                 "LowSpeedSteerObserveOnly"
@@ -2881,6 +2882,30 @@
       "tgroup": "轉向",
       "ttitle": "模型彎道置中修正",
       "tdescr": "僅適用於 CAN-FD IONIQ 5。使用純模型轉向時，若兩側車道線可信且預測路徑偏向彎道內側，就朝車道中央微調轉向目標。預設關閉。",
+      "control": "toggle",
+      "risk": "high",
+      "brands": [
+        "hyundai"
+      ]
+    },
+    {
+      "group": "레인모드",
+      "name": "ModelCurveCenteringV15ClosedCourse",
+      "title": "커브 중앙 보정 V1.5 (폐쇄 시험장 전용)",
+      "descr": "폐쇄 시험장 전용, 정차 후 설정. ModelCurveCentering 필요. 기본 꺼짐. 수동으로 끌 때까지 설정 유지.",
+      "egroup": "LANE",
+      "etitle": "Curve centering V1.5 (closed course only)",
+      "edescr": "Closed-course test only. Set while parked. Requires ModelCurveCentering. Off by default; remains enabled until manually switched off. Not approved for public roads.",
+      "cgroup": "转向",
+      "ctitle": "弯道居中 V1.5（仅封闭场地测试）",
+      "cdescr": "仅限封闭场地，停车后设置。需开启模型弯道居中修正。默认关闭，手动关闭前保留设置。",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "unit": 1,
+      "tgroup": "轉向",
+      "ttitle": "彎道置中 V1.5（封閉場地測試）",
+      "tdescr": "僅限封閉場地，停車後設定。需開啟模型彎道置中修正。預設關閉，手動關閉前保留設定。未核准一般道路使用。",
       "control": "toggle",
       "risk": "high",
       "brands": [
