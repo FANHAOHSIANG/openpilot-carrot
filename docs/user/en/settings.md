@@ -31,6 +31,8 @@ An accelerometer-detected suspected horizontal impact of at least 1.5g displays 
 >
 > A `carrotMan` name may still appear inside code or messages. It does not mean that the former user app is supported.
 
+On comma four, go to **Settings → Network → JetLink Wi-Fi** to use an iPhone running JetLink for wireless inference. Turn on Personal Hotspot and **Connect over Wi-Fi** in the iPhone app, then join the hotspot on comma four. Restart comma four after switching modes. Turning Wi-Fi off restores the previous wired or automatic mode after restart.
+
 ## Connecting to Carrot Web
 
 1. Connect the comma device and your phone or computer to the same network.

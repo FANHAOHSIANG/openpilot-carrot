@@ -11,6 +11,7 @@ import time
 
 import numpy as np
 
+from openpilot.common.jetlink_config import JETLINK_WIFI_PARAM
 from openpilot.common.jetlink_peer import classify_auto_peer, may_provision
 from openpilot.common.jetson_model import is_jetson
 from openpilot.selfdrive.modeld.jetlink import VENDOR
@@ -494,7 +495,8 @@ def _serve_local(listener, client, peer, publisher, phase, wifi=None, blinker=No
 def main():
   global TRANSPORT_MODE, SESSION_MODE, ACTIVE_UDC, SESSION_DETACHED
   logging.basicConfig(level=logging.INFO)
-  TRANSPORT_MODE = transport_mode()
+  from openpilot.common.params import Params
+  TRANSPORT_MODE = transport_mode(wifi_enabled=Params().get(JETLINK_WIFI_PARAM))
   SESSION_MODE = TRANSPORT_MODE
   ACTIVE_UDC, SESSION_DETACHED = None, False
   protocol = ProtocolChoice()
@@ -539,7 +541,6 @@ def main():
         time.sleep(1)
         continue
       if SESSION_DETACHED or not host_attached():
-        from openpilot.common.params import Params
         road_params = Params()
         startup.absent(offroad=road_params.get_bool('IsOffroad'), onroad=road_params.get_bool('IsOnroad'))
         if owner is not None or cable is not None:
@@ -658,7 +659,6 @@ def main():
           wifi.send(client, initial=True)
         wait_for_boot_update(client, peer, wifi, host_attached, publish)
         publish('loading', peer=peer)
-        from openpilot.common.params import Params
         params = Params()
         last_progress = 0.
 
@@ -714,7 +714,6 @@ def main():
       finally:
         ACTIVE_UDC = None
         if client is not None and client.last_state is not None and 'carrot_hud_connected' in client.last_state:
-          from openpilot.common.params import Params
           try:
             Params().put_bool_nonblocking('ClusterHudConnected', False)
           except Exception:

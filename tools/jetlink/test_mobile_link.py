@@ -101,6 +101,17 @@ def test_invalid_mode_fails(mode):
     mobile.transport_mode({'JETLINK_TRANSPORT': mode})
 
 
+@pytest.mark.parametrize('legacy,preference,expected', [
+  ('wifi', None, 'wifi'), ('wifi', False, 'auto'), ('usb', False, 'usb'),
+  ('ios', False, 'ios'), ('android', False, 'android'), ('usb', True, 'wifi'),
+])
+def test_ui_wifi_preference_preserves_legacy_modes(scratch, legacy, preference, expected):
+  config = scratch / 'mode'
+  config.write_text(legacy)
+  assert mobile.transport_mode({}, config, wifi_enabled=preference) == expected
+  assert mobile.transport_mode({'JETLINK_TRANSPORT': 'usb'}, config, wifi_enabled=preference) == 'usb'
+
+
 def test_wifi_dials_iphone_without_setting_up_gadget(monkeypatch):
   connect = Mock()
   root = Mock()

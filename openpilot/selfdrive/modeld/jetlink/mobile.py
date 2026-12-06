@@ -30,6 +30,8 @@ import socket
 import subprocess
 import time
 
+from openpilot.common.jetlink_config import transport_mode
+
 from jetlink.transport.base import LinkTimeout
 from jetlink.transport.tcp import TcpTransport
 
@@ -42,33 +44,11 @@ NETWORK = ipaddress.IPv4Network('192.168.60.0/24')
 PORT = 5599
 IPHONE_HOTSPOT = '172.20.10.1'
 TOOLS = Path(__file__).resolve().parents[4] / 'tools/jetlink'
-MODE_FILE = Path('/data/jetlink-transport')
 log = logging.getLogger('carrot.jetlink')
 
 
 class MobileLinkError(RuntimeError):
   pass
-
-
-def transport_mode(environ=None, config_path=None):
-  """Read env override, optional persistent mode file, then default auto.
-
-  Only a missing file is harmless: unreadable configuration propagates OSError,
-  and empty/invalid values fail explicitly. No network or phone inference.
-  The iOS root helper must install/verify its exact INPUT isolation rule before
-  a normal unprivileged daemon can listen; CAP_NET_RAW is not required.
-  """
-  environ = os.environ if environ is None else environ
-  if 'JETLINK_TRANSPORT' in environ:
-    value = environ['JETLINK_TRANSPORT']
-  else:
-    try:
-      value = (MODE_FILE if config_path is None else Path(config_path)).read_text().strip()
-    except FileNotFoundError:
-      value = 'auto'
-  if value not in ('auto', 'usb', 'android', 'ios', 'wifi'):
-    raise ValueError(f'Jetlink transport (JETLINK_TRANSPORT or {config_path or MODE_FILE}) must be auto, usb, android, ios or wifi, not {value!r}')
-  return value
 
 
 def mode(environ=None, config_path=None):

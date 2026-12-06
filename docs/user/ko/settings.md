@@ -31,6 +31,8 @@ carrotpilot의 세부 설정은 **Carrot Web에서 모두 확인하고 변경하
 >
 > 코드나 메시지 내부에 `carrotMan`이라는 이름이 남아 있을 수 있지만, 사용자용 CarrotMan 앱을 지원한다는 뜻은 아닙니다.
 
+comma four에서 **Settings → Network → JetLink Wi-Fi**를 열면 iPhone의 JetLink 앱과 무선으로 연결해 추론을 실행할 수 있습니다. iPhone의 개인용 핫스팟과 앱의 **Connect over Wi-Fi**를 켠 뒤 comma four를 핫스팟에 연결하세요. 모드를 변경한 뒤 comma four를 재시작하세요. Wi-Fi를 끄고 재시작하면 기존 유선 또는 자동 모드로 돌아갑니다.
+
 ## Carrot Web 접속
 
 1. comma 장치와 휴대폰 또는 PC를 같은 네트워크에 연결합니다.

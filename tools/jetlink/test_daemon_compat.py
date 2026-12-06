@@ -111,7 +111,7 @@ def test_daemon_wires_mode_protocol_and_separate_ios_owner(tmp_path, monkeypatch
   monkeypatch.setattr(daemon, 'Path', path)
   monkeypatch.setattr(daemon, 'open', lambda *a: (tmp_path / 'owner.lock').open('w'), raising=False)
   monkeypatch.setattr(daemon.fcntl, 'flock', lambda *a: None)
-  monkeypatch.setattr(daemon, 'transport_mode', lambda: mode)
+  monkeypatch.setattr(daemon, 'transport_mode', lambda **_: mode)
   monkeypatch.setenv('JETLINK_PROTOCOL', '3' if scenario == 'usb-pinned' else 'auto')
   monkeypatch.setattr(daemon, 'TRANSPORT_MODE', 'usb')
   monkeypatch.setattr(daemon, 'update_affinity', lambda: None)
@@ -205,7 +205,7 @@ def test_daemon_wires_mode_protocol_and_separate_ios_owner(tmp_path, monkeypatch
         owner.close()
   monkeypatch.setattr(daemon, 'JetlinkClient', Client)
   monkeypatch.setitem(sys.modules, 'openpilot.common.params', SimpleNamespace(
-    Params=lambda: SimpleNamespace(get_bool=lambda key: key == 'IsOffroad')))
+    Params=lambda: SimpleNamespace(get=lambda key: None, get_bool=lambda key: key == 'IsOffroad')))
   def prepare(client, peer, offroad, connected, progress, **kw):
     expected = 'usb' if scenario in ('usb-success', 'usb-v2', 'usb-late', 'ncm-unavailable') else ('ios' if mode in ('auto', 'wifi') else mode)
     assert kw['mode'] == expected and offroad() and connected()
