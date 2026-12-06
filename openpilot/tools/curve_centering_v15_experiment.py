@@ -8,6 +8,7 @@ closed-loop evidence are required before considering production integration.
 """
 import importlib.util
 import math
+from bisect import bisect_right
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -121,13 +122,35 @@ def self_test():
       n+=1
   assert not compare_geometry(None,20)["valid"]
   print(f"{n+1} synthetic cases: PASS. Not road validation.")
+  states = [(100_000_000, 20.0, True), (250_000_000, 20.0, False),
+            (300_000_000, math.nan, True)]
+  stamps = [state[0] for state in states]
+  for stamp, valid, expected in (
+    (99_999_999, True, None),
+    (100_000_000, True, 20.0),
+    (200_000_000, True, 20.0),
+    (200_000_001, True, None),
+    (250_000_000, True, None),
+    (300_000_000, True, None),
+    (100_000_000, False, None),
+  ):
+    assert matched_speed(states, stamps, stamp, valid) == expected
+  print("7 synthetic timestamp and input-validity checks passed.")
+
+
+def matched_speed(states, stamps, timestamp, model_valid):
+  index = bisect_right(stamps, timestamp) - 1
+  if not model_valid or index < 0:
+    return None
+  state_time, speed, state_valid = states[index]
+  if state_valid and timestamp - state_time <= 100_000_000 and math.isfinite(speed):
+    return speed
+  return None
 
 
 def replay(path):
   """Replay exact geometry from local log, without touching any live service."""
   import bz2
-  import json
-  from bisect import bisect_right
   from collections import Counter
   from openpilot.cereal import log
   import zstandard
@@ -146,20 +169,20 @@ def replay(path):
     if e.which() != "modelV2":
       continue
     counts["model_frames"] += 1
-    t = int(e.logMonoTime)
-    i = bisect_right(stamps, t) - 1
-    if i < 0 or not e.valid or not states[i][2] or not 0 <= t-states[i][0] <= 100_000_000:
+    speed = matched_speed(states, stamps, int(e.logMonoTime), bool(e.valid))
+    if speed is None:
       counts["stale_or_invalid"] += 1
       continue
-    a = compare_geometry(e.modelV2, states[i][1])
+    a = compare_geometry(e.modelV2, speed)
     if not a["valid"]:
       counts["invalid_geometry"] += 1
       continue
     counts["evaluated"] += 1
+    raw = abs(float(e.modelV2.action.desiredCurvature))
+    if not 0.0003 <= raw < 0.001 and a["v1"] != a["v15_hypothesis"]:
+      raise AssertionError("V1.5 changed a frame outside the gentle-bend range")
     if a["v1"] != 0:
       counts["v1_geometry_nonzero"] += 1
-      if a["v1"] != a["v15_hypothesis"]:
-        raise AssertionError("Original V1 domain changed")
     if a["v1"] == 0 and a["v15_hypothesis"] != 0:
       counts["v15_additional_geometry_candidates"] += 1
   return {"file":Path(path).name,"counts":dict(counts),
