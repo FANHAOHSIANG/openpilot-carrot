@@ -18,7 +18,7 @@ from openpilot.selfdrive.modeld.jetlink.link import (SOCKET, STATUS, REQUEST, RE
 from openpilot.selfdrive.modeld.jetlink.phase import Publisher as PhasePublisher
 from openpilot.selfdrive.modeld.jetlink.mac import prepare, PreparationDeferred
 from openpilot.selfdrive.modeld.jetlink.compat import ProtocolChoice
-from openpilot.selfdrive.modeld.jetlink.mobile import transport_mode, setup_gadget, MobileCable, AutoTransport, MobileLinkError
+from openpilot.selfdrive.modeld.jetlink.mobile import transport_mode, setup_gadget, connect_wifi, MobileCable, AutoTransport, MobileLinkError
 from openpilot.selfdrive.modeld.jetlink.power import UsbInputPower
 from openpilot.selfdrive.modeld.jetlink.scheduling import UsbCompletionPriority
 from openpilot.selfdrive.modeld.jetlink.contracts import JETSON_SPEC, model_name
@@ -99,6 +99,8 @@ def publish_hud(client, publisher):
 
 def host_attached():
   global SESSION_DETACHED
+  if TRANSPORT_MODE == 'wifi':
+    return True  # TCP exchanges detect disconnects; no USB role applies.
   attached = _role_attached()
   if attached and ACTIVE_UDC is not None:
     try:
@@ -496,7 +498,7 @@ def main():
   SESSION_MODE = TRANSPORT_MODE
   ACTIVE_UDC, SESSION_DETACHED = None, False
   protocol = ProtocolChoice()
-  if TRANSPORT_MODE in ('ios', 'android'):
+  if TRANSPORT_MODE in ('ios', 'android', 'wifi'):
     if protocol.version != 3:
       raise ValueError('Phone Jetlink mode requires protocol 3')
     protocol.automatic = False
@@ -529,7 +531,8 @@ def main():
   usb_power = UsbInputPower()
   try:
     while True:
-      usb_power.step()
+      if TRANSPORT_MODE != 'wifi':
+        usb_power.step()
       update_affinity()
       if cleanup_error:
         publish('blocked', peer=None, error=cleanup_error)
@@ -568,7 +571,9 @@ def main():
       try:
         publish('connecting', peer=peer, protocol=protocol.version)
         gc.collect()
-        if owner is None:
+        if TRANSPORT_MODE == 'wifi':
+          transport = connect_wifi()
+        elif owner is None:
           # Optional iOS networking must not make existing bulk USB depend on
           # NCM, dnsmasq or a firewall backend. Cleanup is verified below first.
           publish('connecting', peer=peer, preparation={'stage': 'usb-setup'})
@@ -583,7 +588,8 @@ def main():
               log.warning('%s', AutoTransport.diagnostic)
         else:
           udc = owner.bound_udc
-        transport = owner
+        if TRANSPORT_MODE != 'wifi':
+          transport = owner
         if TRANSPORT_MODE == 'auto' and usb_mode is not None:
           SESSION_MODE = usb_mode
         elif TRANSPORT_MODE in ('auto', 'ios') and not mobile_unavailable:
@@ -638,10 +644,14 @@ def main():
           SESSION_MODE = selected
           if transport is owner:
             usb_mode = selected
-        speed = (Path('/sys/class/udc') / udc / 'current_speed').read_text().strip()
-        validate_speed(speed, TRANSPORT_MODE, peer=peer, selected=session_mode())
-        ACTIVE_UDC = udc
-        if peer.get(WIFI_CAPABILITY) is True:
+        if TRANSPORT_MODE == 'wifi':
+          if not may_provision(peer, 'ios'):
+            raise ValueError('Wi-Fi Jetlink requires a recognized iOS App HELLO')
+        else:
+          speed = (Path('/sys/class/udc') / udc / 'current_speed').read_text().strip()
+          validate_speed(speed, TRANSPORT_MODE, peer=peer, selected=session_mode())
+          ACTIVE_UDC = udc
+        if TRANSPORT_MODE != 'wifi' and peer.get(WIFI_CAPABILITY) is True:
           wifi = WifiPublisher()
           # Provision before ensure_engine: a new host may need Internet to
           # fetch its first model. This is outside every model frame deadline.
@@ -744,6 +754,8 @@ def close_resources(*resources):
 
 
 def session_mode():
+  if TRANSPORT_MODE == 'wifi':
+    return 'ios'  # Reuse the existing iOS model selection and provisioning policy.
   return SESSION_MODE if TRANSPORT_MODE == 'auto' else TRANSPORT_MODE
 
 

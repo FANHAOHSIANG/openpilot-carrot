@@ -74,7 +74,7 @@ def test_persistent_mode_and_environment_precedence(scratch, value):
 def test_invalid_persistent_mode(scratch, value):
   config = scratch / 'mode'
   config.write_text(value)
-  with pytest.raises(ValueError, match='usb, android or ios'):
+  with pytest.raises(ValueError, match='usb, android, ios or wifi'):
     mobile.mode({}, config)
   assert mobile.mode({'JETLINK_TRANSPORT': 'android'}, config) == 'android'
 
@@ -97,8 +97,20 @@ def test_environment_invalid_override_is_not_hidden_by_file(scratch):
 
 @pytest.mark.parametrize('mode', ['', 'tcp', 'lan', 'IOS', ' ios ', None])
 def test_invalid_mode_fails(mode):
-  with pytest.raises(ValueError, match='usb, android or ios'):
+  with pytest.raises(ValueError, match='usb, android, ios or wifi'):
     mobile.transport_mode({'JETLINK_TRANSPORT': mode})
+
+
+def test_wifi_dials_iphone_without_setting_up_gadget(monkeypatch):
+  connect = Mock()
+  root = Mock()
+  monkeypatch.setattr(mobile.TcpTransport, 'connect', connect)
+  monkeypatch.setattr(mobile, '_root', root)
+  assert mobile.transport_mode({'JETLINK_TRANSPORT': 'wifi'}) == 'wifi'
+  assert mobile.setup_gadget('wifi') == 'wifi'
+  root.assert_not_called()
+  assert mobile.connect_wifi() is connect.return_value
+  connect.assert_called_once_with('172.20.10.1', 5599, timeout=3.)
 
 
 @pytest.mark.parametrize('mode,call', [

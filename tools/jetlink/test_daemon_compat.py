@@ -85,7 +85,7 @@ def test_phone_checks_data_role_not_power_role(tmp_path, monkeypatch, mode):
 
 @pytest.mark.parametrize('mode,scenario', [
   ('usb', 'stop'), ('android', 'stop'), ('ios', 'stop'), ('auto', 'stop'),
-  ('ios', 'retry'), ('auto', 'retry'), ('ios', 'detach'), ('auto', 'detach'),
+  ('wifi', 'retry'), ('ios', 'retry'), ('auto', 'retry'), ('ios', 'detach'), ('auto', 'detach'),
   ('ios', 'unsafe'), ('auto', 'unsafe'),
   ('auto', 'constructor-unsafe'),
   ('auto', 'usb-success'), ('auto', 'usb-fail'), ('auto', 'ncm-unavailable'),
@@ -141,6 +141,7 @@ def test_daemon_wires_mode_protocol_and_separate_ios_owner(tmp_path, monkeypatch
   if scenario == 'usb-late':
     monkeypatch.setattr(daemon.AutoTransport, 'RETRY_GRACE', 0.)
   phone = SimpleNamespace()
+  monkeypatch.setattr(daemon, 'connect_wifi', lambda: (calls.append('wifi.connect'), phone)[1])
   def make_owner(*a, **kw):
     if scenario == 'constructor-unsafe':
       raise daemon.UnsafeCleanupError('constructor could not release controller')
@@ -178,7 +179,7 @@ def test_daemon_wires_mode_protocol_and_separate_ios_owner(tmp_path, monkeypatch
       expected = owner if (scenario in ('usb-success', 'usb-late', 'ncm-unavailable') or
                           (scenario in ('usb-fail', 'usb-pinned', 'usb-unsafe') and calls.count('hello') == 0) or
                           (scenario in ('usb-v2', 'usb-exhausted') and calls.count('hello') < 2)) else (
-        phone if mode in ('auto', 'ios') else owner)
+        phone if mode in ('auto', 'ios', 'wifi') else owner)
       assert transport is expected
       assert transport.protocol_version == (2 if transport is owner and calls.count('hello') == 1 else 3)
       self.t = transport
@@ -193,7 +194,7 @@ def test_daemon_wires_mode_protocol_and_separate_ios_owner(tmp_path, monkeypatch
         if scenario == 'usb-v2':
           return {'protocol': 2, 'backend': 'trt', 'device': 'orin', 'carrot_host': 'jetson'}
         return {'protocol': 3, 'backend': 'ort', 'device': 'ane-Apple_M4', 'loaded': link.SPEC.sha256}
-      return {'protocol': 3, 'backend': 'ort', 'device': 'ane-Apple_A17_Pro', 'loaded': link.SPEC.sha256} if mode == 'auto' else {'protocol': 3}
+      return {'protocol': 3, 'backend': 'ort', 'device': 'ane-Apple_A17_Pro', 'loaded': link.SPEC.sha256} if mode in ('auto', 'wifi') else {'protocol': 3}
     def infer(self, images, packed, frame, reset):
       assert reset and packed.size == link.SPEC.packed_nelem
     def close(self):
@@ -206,7 +207,7 @@ def test_daemon_wires_mode_protocol_and_separate_ios_owner(tmp_path, monkeypatch
   monkeypatch.setitem(sys.modules, 'openpilot.common.params', SimpleNamespace(
     Params=lambda: SimpleNamespace(get_bool=lambda key: key == 'IsOffroad')))
   def prepare(client, peer, offroad, connected, progress, **kw):
-    expected = 'usb' if scenario in ('usb-success', 'usb-v2', 'usb-late', 'ncm-unavailable') else ('ios' if mode == 'auto' else mode)
+    expected = 'usb' if scenario in ('usb-success', 'usb-v2', 'usb-late', 'ncm-unavailable') else ('ios' if mode in ('auto', 'wifi') else mode)
     assert kw['mode'] == expected and offroad() and connected()
     calls.append('prepare')
   monkeypatch.setattr(daemon, 'prepare', prepare)
@@ -222,7 +223,12 @@ def test_daemon_wires_mode_protocol_and_separate_ios_owner(tmp_path, monkeypatch
   monkeypatch.setattr(daemon, 'serve_local', serve)
   with pytest.raises(KeyboardInterrupt):
     daemon.main()
-  assert power_steps and power_steps[0] == 0  # Before gadget setup in every configured mode.
+  if mode == 'wifi':
+    assert not power_steps
+    assert calls == ['wifi.connect', 'hello', 'prepare', 'serve', 'client.close',
+                     'wifi.connect', 'hello', 'prepare', 'serve', 'client.close', 'listener.close']
+    return
+  assert power_steps and power_steps[0] == 0  # Before gadget setup in wired modes.
   assert calls[0] == ('setup', mode)
   if scenario == 'constructor-unsafe':
     assert calls.count(('setup', mode)) == 1

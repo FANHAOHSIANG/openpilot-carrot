@@ -42,6 +42,8 @@ def host_label(peer, mode='usb'):
     return 'Jetlink'
   if mode == 'auto':
     mode = classify_auto_peer(peer, 'usb') or 'auto'
+  if mode == 'wifi' and may_provision(peer, 'ios'):
+    return 'iOS Wi-Fi'
   if mode in ('ios', 'android') and may_provision(peer, mode):
     return 'iOS' if mode == 'ios' else 'Android'
   host = peer.get('carrot_host')
