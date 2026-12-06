@@ -135,6 +135,8 @@ def bend_episodes(rows):
     run.clear()
 
   for row in rows:
+    if row.get("input_discontinuity"):
+      flush()
     g = row.get("geometry")
     if not g or g["direction"]=="uncertain" or min(g["lane_probs"])<.8:
       flush()
@@ -159,6 +161,11 @@ def episode_self_test():
     assert len(bend_episodes(rows[:400]+rows[410:]))==2
     assert sustained_inward_events(rows)[0]["duration_s"] == 40
     assert len(sustained_inward_events(rows[:400]+rows[410:])) == 2
+    interrupted = rows[:400] + [dict(rows[400], input_discontinuity=True)] + rows[401:]
+    for summarize in (bend_episodes, sustained_inward_events):
+      first, second = summarize(interrupted)
+      assert first["end_ns"] == rows[399]["t_ns"]
+      assert second["start_ns"] == rows[400]["t_ns"]
     low=dict(g,lane_probs=[.5,.95])
     assert not bend_episodes([dict(r,geometry=low) for r in rows])
   print("Bend episode checks passed: 40s mirrored curves, phase bins, gaps and low confidence")
@@ -226,6 +233,8 @@ def sustained_inward_events(rows):
         geometry_eligible=sum(r["target_accel"]!=0 for r in run)))
     run.clear()
   for row in rows:
+    if row.get("input_discontinuity"):
+      flush()
     g=row.get("geometry")
     if (not g or g["direction"]=="uncertain" or min(g["lane_probs"])<.8
         or g["inward_bias_m"]<=v1.DEADBAND):
@@ -259,6 +268,7 @@ def replay(path):
   observer = v1.CurveCentering()
   last_model = None
   last_frame = None
+  input_discontinuity = False
   for event in log.Event.read_multiple_bytes(raw):
     kind = event.which()
     if kind == "modelV2":
@@ -272,11 +282,13 @@ def replay(path):
         counts["missing_or_stale_inputs"] += 1
         observer.reset()
         last_model = last_frame = None
+        input_discontinuity = True
         continue
       if last_model is not None and (not 0 < stamp-last_model <= 200_000_000 or frame <= last_frame):
         observer.reset()
         counts["model_gap_or_repeat"] += 1
         last_model = last_frame = None
+        input_discontinuity = True
         continue
       last_model, last_frame = stamp, frame
       speed = car_state[1]
@@ -291,7 +303,9 @@ def replay(path):
       delta = observer.update(event.modelV2, speed)
       counts["nonzero_geometry_only_trim"] += bool(delta)
       rows.append(dict(t_ns=stamp, frame=frame, speed_mps=speed,
-                       geometry_only_delta=delta, geometry=geometry_metrics(event.modelV2), **result))
+                       geometry_only_delta=delta, geometry=geometry_metrics(event.modelV2),
+                       input_discontinuity=input_discontinuity, **result))
+      input_discontinuity = False
   return dict(name=Path(path).name, counts=dict(counts), blocked=dict(blocked),
               median_eligible_target_accel=statistics.median(eligible_accels) if eligible_accels else None,
               rows=rows, bend_episodes=bend_episodes(rows), inward_summary=summarize_inward(rows),
