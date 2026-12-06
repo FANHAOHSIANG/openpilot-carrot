@@ -701,6 +701,7 @@
           "zh": "网络与地图",
           "params": [
             "HotspotOnBoot",
+              "JetlinkWifiEnabled",
             "MapboxStyle"
           ]
         },
@@ -3450,6 +3451,26 @@
       "max": 2,
       "default": 0,
       "unit": 1
+    },
+    {
+      "group": "시작",
+      "name": "JetlinkWifiEnabled",
+      "title": "JetLink Wi-Fi 연결",
+      "descr": "정차 후 변경하고 C4를 재시작하세요. 끄면 기존 유선 또는 자동 모드로 복귀합니다.",
+      "egroup": "START",
+      "etitle": "JetLink Wi-Fi",
+      "edescr": "Change while parked and restart C4. Disable and restart to return to wired or automatic mode.",
+      "cgroup": "啟動設定",
+      "ctitle": "JetLink Wi-Fi 無線連線",
+      "cdescr": "請停車後切換並重新啟動 C4。關閉後重新啟動可恢復有線或自動模式。",
+      "tgroup": "啟動設定",
+      "ttitle": "JetLink Wi-Fi 無線連線",
+      "tdescr": "請停車後切換並重新啟動 C4。關閉後重新啟動可恢復有線或自動模式。",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "unit": 1,
+      "control": "toggle"
     },
     {
       "group": "시작",
