@@ -157,6 +157,8 @@ window.CarrotTranslations.register("ko", {
     egpu_model_failure_pcie: "eGPU 연결을 시작하지 못해 내부 모델을 선택했습니다.",
     egpu_model_failure_timeout: "eGPU 응답이 늦어 내부 모델을 선택했습니다.",
     egpu_model_failure_usb: "eGPU와 통신이 끊겨 내부 모델을 선택했습니다.",
+    tools_navigation_map: "내비게이션 지도 / 검색",
+    tools_bluetooth: "블루투스 리모컨",
     egpu_model_title: "eGPU 빅모델",
     egpu_model_checking: "모델 확인 중",
     egpu_model_downloading: "다운로드 중",

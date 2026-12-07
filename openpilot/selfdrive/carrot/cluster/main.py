@@ -53,7 +53,7 @@ from cluster_gamepad import DualSenseSimulator
 from cluster_git_status import GitBranchStatusProvider
 from cluster_gles_dmabuf import DirectNv12DmabufError
 from cluster_gles_readback import DirectNv12ReadbackError
-from cluster_display import CLUSTER_LANGUAGE_KO, normalize_cluster_language, normalize_metric_setting
+from cluster_display import CLUSTER_LANGUAGE_ZH_TW, normalize_cluster_language, normalize_metric_setting
 from cluster_h264_pipeline import (
     DEFAULT_H264_DEVICE,
     DEFAULT_H264_ENCODER_ALIGN,
@@ -252,11 +252,11 @@ class ClusterDisplayPreferencesParamReader:
 
     def read(self) -> tuple[str, bool]:
         if self._params is None:
-            return CLUSTER_LANGUAGE_KO, True
+            return CLUSTER_LANGUAGE_ZH_TW, True
         try:
             language = normalize_cluster_language(
                 self._params.get("LanguageSetting", return_default=True),
-                default=CLUSTER_LANGUAGE_KO,
+                default=CLUSTER_LANGUAGE_ZH_TW,
             )
             is_metric = normalize_metric_setting(
                 self._params.get("IsMetric", return_default=True),
@@ -264,7 +264,7 @@ class ClusterDisplayPreferencesParamReader:
             )
             return language, is_metric
         except Exception:
-            return CLUSTER_LANGUAGE_KO, True
+            return CLUSTER_LANGUAGE_ZH_TW, True
 
 
 class ClusterClockVisibilityParamReader:
@@ -808,10 +808,10 @@ def run_demo(
     param_language, param_is_metric = (
         display_pref_param_reader.read()
         if display_pref_param_reader is not None
-        else (CLUSTER_LANGUAGE_KO, True)
+        else (CLUSTER_LANGUAGE_ZH_TW, True)
     )
     active_language = (
-        normalize_cluster_language(language, default=CLUSTER_LANGUAGE_KO)
+        normalize_cluster_language(language, default=CLUSTER_LANGUAGE_ZH_TW)
         if language is not None
         else param_language
     )
@@ -1201,7 +1201,7 @@ def run_demo(
             if display_pref_param_reader is not None and now >= next_display_pref_param_read:
                 param_language, param_is_metric = display_pref_param_reader.read()
                 next_language = (
-                    normalize_cluster_language(language, default=CLUSTER_LANGUAGE_KO)
+                    normalize_cluster_language(language, default=CLUSTER_LANGUAGE_ZH_TW)
                     if language is not None
                     else param_language
                 )

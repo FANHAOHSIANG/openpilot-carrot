@@ -19,6 +19,8 @@ from cluster_display import (
   format_radar_distance,
   format_trip_distance,
   normalize_cluster_language,
+  slowdown_label_zh_tw,
+  signal_caption_zh_tw,
   normalize_metric_setting,
   speed_unit,
 )
@@ -98,7 +100,7 @@ def test_display_preference_reader_uses_param_defaults_and_values():
   assert reader.read() == ("ko", False)
 
   reader._params = FakeParams({})
-  assert reader.read() == ("ko", True)
+  assert reader.read() == ("zh-TW", True)
 
 
 @pytest.mark.parametrize(
@@ -463,3 +465,18 @@ def test_chinese_road_name_uses_bounded_font_cache(monkeypatch):
   assert len(loaded) == 17
   assert len(renderer._cjk_fonts) == 16
   assert unloaded == [first]
+
+
+def test_zh_tw_hud_source_labels_and_signal_caption():
+  assert slowdown_label_zh_tw("vturn") == "彎道減速"
+  assert slowdown_label_zh_tw("PRE") == "預減速"
+  assert slowdown_label_zh_tw("OSM") == "地圖減速"
+  assert slowdown_label_zh_tw("NOO") == "導航輔助"
+  assert slowdown_label_zh_tw("unknown") == "unknown"
+  assert signal_caption_zh_tw(2, True, False, "R", True, True, "candidate") == "號誌候選 2 · ~ 上次辨識 | R 上次辨識 | 煞車燈?"
+  assert signal_caption_zh_tw(0, False, True, "?", False, False, None) == "號誌辨識：僅道路攝影機 | ? 等待資料"
+
+def test_zh_tw_hud_default_and_explicit_languages():
+  assert ClusterUiRenderer().language == "zh-TW"
+  assert ClusterUiRenderer(language="ko").language == "ko"
+  assert ClusterUiRenderer(language="en").language == "en"

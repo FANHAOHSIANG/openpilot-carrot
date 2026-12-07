@@ -32,6 +32,9 @@ from cluster_display import (
     cluster_text,
     localize_hud_text,
     HUD_ZH_LABELS,
+    ZH_TW_SLOWDOWN_LABELS,
+    slowdown_label_zh_tw,
+    signal_caption_zh_tw,
     display_speed,
     format_navi_distance,
     format_radar_distance,
@@ -1214,8 +1217,8 @@ EV6_WEATHER = Ev6Weather()
 
 class ClusterUiRenderer:
     # Class defaults also keep lightweight object.__new__ render probes on the
-    # original Korean/metric presentation without running the GPU-heavy init.
-    language = CLUSTER_LANGUAGE_KO
+    # default Traditional Chinese/metric presentation without running the GPU-heavy init.
+    language = CLUSTER_LANGUAGE_ZH_TW
     is_metric = True
     show_floating_arrows = False
     show_speed_limit_sign = True
@@ -1235,7 +1238,7 @@ class ClusterUiRenderer:
         theme_mode: str = "auto",
         screen_mode: int = 0,
         panel_layout: int = CLUSTER_PANEL_LAYOUT_DRIVING_LEFT,
-        language: str = CLUSTER_LANGUAGE_KO,
+        language: str = CLUSTER_LANGUAGE_ZH_TW,
         is_metric: bool = True,
     ) -> None:
         self.width = width
@@ -1245,7 +1248,7 @@ class ClusterUiRenderer:
         self.theme_mode = normalize_cluster_theme_mode(theme_mode)
         self.screen_mode = normalize_cluster_screen_mode(screen_mode)
         self.panel_layout = normalize_cluster_panel_layout(panel_layout)
-        self.language = normalize_cluster_language(language, default=CLUSTER_LANGUAGE_KO)
+        self.language = normalize_cluster_language(language, default=CLUSTER_LANGUAGE_ZH_TW)
         self.is_metric = bool(is_metric)
         self._theme = current_cluster_theme(self.theme_mode)
         self.hidden = False
@@ -1386,7 +1389,7 @@ class ClusterUiRenderer:
         self._invalidate_trip_report_cache()
 
     def set_display_preferences(self, language: str, is_metric: bool) -> None:
-        self.language = normalize_cluster_language(language, default=CLUSTER_LANGUAGE_KO)
+        self.language = normalize_cluster_language(language, default=CLUSTER_LANGUAGE_ZH_TW)
         self.is_metric = bool(is_metric)
         self._invalidate_trip_report_cache()
 
@@ -2688,6 +2691,9 @@ class ClusterUiRenderer:
         caption += f' | {result} {status}'
         if brake is not None:
             caption += ' | BRAKE?' if brake['state'] == 'candidate' else ' | BRK ?'
+        if self.language == CLUSTER_LANGUAGE_ZH_TW:
+            caption = signal_caption_zh_tw(visible, any(t.get('held') for t in tracks), live_camera.is_wide,
+                                          result, held, online, brake['state'] if brake is not None else None)
         self._draw_text_with_stroke(caption, dest.x+12, dest.y+font_size, font_size,
                                     (230, 230, 230), (0, 0, 0), 2)
         reader.record_draw(live_camera.display_frame, visible)
@@ -3822,7 +3828,8 @@ class ClusterUiRenderer:
             *sorted({ord(char) for char in '駕駛資訊行程摘要時間距離平均速度最高速度輔助駕駛最大加速最大減速急加速急煞車急轉彎系統裝置安裝角度節能安全一般運動導航下一個區間平均路線已連線等待連線偏離路線openpilot 無法使用等待啟動請立即接手駕駛系統無回應請重新啟動裝置停車胎壓 (psi)本次行程距離時間平均輔助駕駛倒車置中方向盤盲點左右請同時確認後方影像及周圍環境月日星期一二三四五六時分左右急加速煞車轉彎' if ord(char) > 0x2070}),
             *map(ord, "晴朗時多雲霧下雪雨雷陰天最高低空氣品質良好普通不佳很差"),
             *sorted({ord(c) for value in HUD_ZH_LABELS.values() for c in value}),
-            *map(ord, "檢查更新可號誌候選前次辨識即時等待資料："),
+            *map(ord, "檢查更新可號誌候選前次辨識即時等待資料：上次辨識煞車燈僅道路攝影機標準動態"),
+            *sorted({ord(c) for value in ZH_TW_SLOWDOWN_LABELS.values() for c in value}),
             0x20A9,
             *range(0x3131, 0x3190),
             *range(0xAC00, 0xD7A4),
@@ -8815,7 +8822,10 @@ class ClusterUiRenderer:
         color = AMBER
         if self._cruise_set_visible(state) and state.cruise_override_kph is not None:
             source = (state.cruise_override_label or "").strip().lower()
-            label = CLEAN_SLOWDOWN_LABELS_KO.get(source, source[:6]) if self.language == CLUSTER_LANGUAGE_KO else source[:8]
+            if self.language == CLUSTER_LANGUAGE_ZH_TW:
+                label = slowdown_label_zh_tw(source)
+            else:
+                label = CLEAN_SLOWDOWN_LABELS_KO.get(source, source[:6]) if self.language == CLUSTER_LANGUAGE_KO else source[:8]
             value = str(int(round(display_speed(state.cruise_override_kph, self.is_metric))))
             color = GREEN if state.cruise_override_color_mode == 1 else (196, 160, 255) if state.cruise_override_color_mode == 3 else AMBER
         elif state.longitudinal_plan_should_stop and state.speed_kph > 3.0:
@@ -8867,7 +8877,7 @@ class ClusterUiRenderer:
             label = "구간" if self.language == CLUSTER_LANGUAGE_KO else "SECTION"
             value = self._clean_distance_text(speed.section_remaining_distance_m)
             if average > 0.0:
-                sub = f"평균 {average:.0f}" if self.language == CLUSTER_LANGUAGE_KO else f"avg {average:.0f}"
+                sub = f"平均 {average:.0f}" if self.language == CLUSTER_LANGUAGE_ZH_TW else f"평균 {average:.0f}" if self.language == CLUSTER_LANGUAGE_KO else f"avg {average:.0f}"
             color = RED if limit and average >= limit + CLEAN_SPEED_OVER_RED_KPH else AMBER if limit and average > limit else None
             progress = speed.section_progress or 0.0
         else:

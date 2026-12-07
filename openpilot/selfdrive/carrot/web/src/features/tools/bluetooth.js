@@ -1,6 +1,39 @@
 import { mappingButtons, gestureToken, splitGesture, learnEvents, REMOTE_ACTIONS, gestureOptions } from "./bluetooth_mapping.js";
 
 const WORDS = {
+  zh: {
+    fwCurrent: "韌體已是最新版本", fwUpdating: "正在更新韌體", fwVerify: "等待驗證韌體更新",
+    b1Register: "註冊 B1 自動連線", b1Forget: "解除 B1 自動連線",
+    blinkerLeft: "開啟左方向燈", blinkerRight: "開啟右方向燈", blinkRequested: "已轉送方向燈請求",
+    doubleEnabled: "啟用雙擊", longEnabled: "啟用長按",
+    fastHelp: "兩項皆關閉時，按鍵按下即執行一次。觸控方向在辨識後立即執行，輕觸則在放開時執行。停用的手勢對應設定會保留。",
+    blinkHelp: "在支援 Jetson USB-CAN／B1 的車輛上控制實體方向燈。快速輸入相反方向時，待目前閃爍結束後執行最新請求（最多等待 3.2 秒）。方向燈自動控制模式 1／2 會維持在 5 km/h 以下或等於 5 km/h 時啟動的方向燈，直到轉彎完成；再次按同一按鍵可取消。原廠撥桿優先。既有變換車道設定可能會對實際方向燈訊號作出反應。",
+    title: "藍牙遙控器", close: "關閉", scan: "搜尋裝置（30 秒）", on: "啟用藍牙", off: "停用藍牙",
+    help: "請在車輛靜止且巡航輔助已解除時設定。啟用按鍵對應會攔截該裝置原有的觸控、鍵盤及音量輸入。變換車道仍遵循既有車速、盲區及轉向條件。手機可配對，但不提供通話、音訊或網路功能。",
+    empty: "請將裝置切換至配對模式後搜尋。必要時先解除與原手機的連線。",
+    pair: "配對", connect: "連線", disconnect: "中斷連線", forget: "解除配對", paired: "已配對", connected: "已連線",
+    profile: "輸入類型", generic: "一般鍵盤／HID", enabled: "使用 Carrot 按鍵對應（攔截原始 HID 輸入）",
+    save: "儲存按鍵對應", saved: "已儲存", test: "學習／測試按鍵（120 秒）", stop: "結束測試", waiting: "正在準備測試…",
+    testing: "測試模式：不會傳送車輛指令。按下並放開按鍵後，輸入會顯示在下方；新按鍵會自動加入清單。",
+    idle: "等待輸入", blocked: "設定需要即時確認車輛靜止、巡航輔助已解除，以及輸入服務正常。",
+    grabbed: "正在獨占 HID 輸入", inactive: "等待 HID 輸入攔截（請確認連線與按鍵對應設定）",
+    learnHelp: "測試前請先儲存輸入類型及按鍵對應。一般 HID 裝置需在測試時按下並放開各按鍵以學習。修改功能後須再次儲存才會生效。Yiser-J6 是否支援長按，取決於遙控器回報的實際事件。",
+    none: "不執行動作", accelCruise: "巡航＋（accelCruise）", decelCruise: "巡航－（decelCruise）",
+    laneLeft: "向左變換車道", laneRight: "向右變換車道", paddleDecel: "撥片減速", gapAdjustCruise: "巡航跟車距離",
+    up: "上", down: "下", left: "左", right: "右", center: "中央", "1": "1", "2": "2",
+    cancel: "取消", confirm: "確認", pin: "PIN／配對碼", prompt: "確認配對", display: "請輸入另一部裝置顯示的代碼，或確認下方代碼。",
+    scanning: "搜尋中", ready: "已就緒", unavailable: "藍牙介面卡無法使用", noService: "輸入服務未執行",
+    unsaved: "請先儲存修改", sent: "已傳送車輛指令", testEvent: "測試輸入", ignored: "未傳送指令", battery: "電量",
+    single: "短按", double: "雙擊", long: "長按", carrotCruise: "CarrotCruise（進入加速限制模式）",
+    gestures: "雙擊須在兩次放開按鍵的間隔 350 毫秒內完成。設定雙擊功能後，短按也會延遲 350 毫秒。若已設定長按功能，持續按住 700 毫秒後執行。巡航＋／－（含 10 單位調整）之後每 500 毫秒重複一次；其他功能只執行一次。放開按鍵或中斷連線即停止重複。操作踏板或方向盤按鍵、解除巡航輔助或經過 10 秒後，須放開並重新按下。不回報按住時間的遙控器無法辨識長按。測試模式會辨識所有按鍵的三種手勢。",
+    multi: "可使用多個裝置並分別儲存按鍵對應（最多儲存 16 部；實際同時連線數量取決於硬體）。指令依序處理，超過 400 毫秒即失效。按鍵學習測試僅適用於選定裝置，其他已啟用的裝置仍會運作。",
+    carrotHelp: "CarrotCruise 進入既有加速限制模式。再次按下仍維持該模式；巡航＋可退出。實際加速限制依既有車型支援及 CarrotCruiseDecel 設定而定。",
+    mappingOn: "按鍵對應已啟用", mappingOff: "按鍵對應已停用", receiving: "正在接收輸入",
+    accelCruiseLong: "長按巡航＋（10 單位調整）", decelCruiseLong: "長按巡航－（10 單位調整）",
+    gapAdjustCruiseLong: "長按跟車距離（循環切換駕駛模式）", lfaButton: "LFA 按鍵", lfaButtonLong: "長按 LFA（切換車道線模式）",
+    cancelCruise: "取消巡航", cancelLong: "長按取消（解除巡航及轉向輔助）",
+    buttonHelp: "巡航輔助關閉時，巡航＋／－會依既有啟用條件提出啟用請求。原廠按鍵長按動作可獨立選擇，例如遙控器短按可執行一次巡航＋長按動作，不必額外等待。LFA 及跟車距離動作遵循既有設定。",
+  },
   ko: {
     fwCurrent: "펌웨어 최신", fwUpdating: "펌웨어 업데이트 중", fwVerify: "업데이트 확인 대기",
     b1Register: "B1 자동 연결 등록", b1Forget: "B1 자동 연결 해제",
@@ -71,7 +104,7 @@ const WORDS = {
 const DEFAULTS = { up: "accelCruise", down: "decelCruise", left: "laneLeft", right: "laneRight", center: "paddleDecel", "1": "gapAdjustCruise", "2": "none" };
 const ACTIONS = REMOTE_ACTIONS;
 let dialog, state, selected, draft, timer, devicesSignature, busy = false, promptId, dirty = false;
-const t = (key) => WORDS[typeof LANG !== "undefined" && LANG === "ko" ? "ko" : "en"][key] || key;
+const t = (key) => WORDS[typeof LANG !== "undefined" && Object.hasOwn(WORDS, LANG) ? LANG : "zh"][key] || key;
 const actionLabel = (action) => t(action === "cancel" ? "cancelCruise" : action);
 const tokenLabel = (token) => { const [base, gesture] = splitGesture(token); return `${t(base)} · ${t(gesture)}`; };
 let seenEvents = new Set();

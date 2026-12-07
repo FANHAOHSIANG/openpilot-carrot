@@ -134,6 +134,7 @@ def preview(monkeypatch, request):
     'openpilot.selfdrive.ui.ui_state': {'ui_state': ui},
     'openpilot.system.ui.widgets': {'Widget': Widget},
     'openpilot.system.ui.lib.application': {'FontWeight': NS(BOLD=1), 'gui_app': NS(font=lambda _: None)},
+    'openpilot.system.ui.lib.multilang': {'tr': lambda text: text},
     'openpilot.system.ui.lib.text_measure': {'measure_text_cached': lambda font, text, size: NS(x=len(text) * size * 0.6)},
   }.items():
     module = ModuleType(name)

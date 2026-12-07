@@ -61,7 +61,7 @@ def synthetic_state(gear: str, camera_mode: int = 0):
     )
 
 
-def render_review(output: Path, baseline_ref: str | None) -> None:
+def render_review(output: Path, baseline_ref: str | None, language: str = "ko") -> None:
     if sys.platform != "linux":
         raise RuntimeError("Run this review in the repository's Linux Python environment")
     output.mkdir(parents=True, exist_ok=True)
@@ -71,13 +71,19 @@ def render_review(output: Path, baseline_ref: str | None) -> None:
                             localtime=lambda *args: fixed_time, strftime=time.strftime)
     comparisons = []
     previews = []
+    transitions = []
+    warning = {"ko": ("주변을 확인하세요", "합성 경고"), "en": ("Check surroundings", "Synthetic warning"),
+               "zh-TW": ("請確認周圍環境", "模擬警告")}[language]
 
     def capture(renderer, name, state):
         renderer.render_to_png_bytes(state)  # Warm the normal font/texture caches.
         data = renderer.render_to_png_bytes(state)
         (output / f"{name}.png").write_bytes(data)
         with Image.open(io.BytesIO(data)) as frame:
-            return np.array(frame.convert("RGBA"))
+            pixels = np.array(frame.convert("RGBA"))
+            if not np.any(pixels[:, :, :3] != pixels[0, 0, :3]):
+                raise AssertionError(f"Blank screenshot: {name}")
+            return pixels
 
     def compare(name, current, reference):
         changed = int(np.count_nonzero(np.any(current != reference, axis=2)))
@@ -100,7 +106,7 @@ def render_review(output: Path, baseline_ref: str | None) -> None:
                        ("N-3d", synthetic_state("N"))]
             references = {}
             if baseline:
-                renderer = baseline.ClusterUiRenderer(language="ko", theme_mode=theme)
+                renderer = baseline.ClusterUiRenderer(language=language, theme_mode=theme)
                 try:
                     renderer.open(hidden=True)
                     for name, state in driving:
@@ -108,11 +114,13 @@ def render_review(output: Path, baseline_ref: str | None) -> None:
                 finally:
                     renderer.close()
 
-            renderer = cluster_renderer.ClusterUiRenderer(language="ko", theme_mode=theme)
+            renderer = cluster_renderer.ClusterUiRenderer(language=language, theme_mode=theme)
+            before = {}
             try:
                 renderer.open(hidden=True)
                 for name, state in driving:
                     frame = capture(renderer, f"{theme}-{name}-before", state)
+                    before[name] = frame
                     if baseline:
                         compare(f"{theme}-{name}-before", frame, references[name])
                 assert renderer._park_vehicle_model is None, "D/N loaded P/R resources"
@@ -123,15 +131,21 @@ def render_review(output: Path, baseline_ref: str | None) -> None:
                     ("R-left", replace(reverse, steering_angle_deg=160.0, left_blindspot=True)),
                     ("R-right", replace(reverse, steering_angle_deg=-160.0, right_blindspot=True)),
                     ("P-ioniq5", replace(park, car_fingerprint="HYUNDAI_IONIQ_5")),
-                    ("R-alert", replace(reverse, alert=ClusterAlert("주변을 확인하세요", "합성 경고", size=2, status=1))),
+                    ("R-alert", replace(reverse, alert=ClusterAlert(*warning, size=2, status=1))),
                 ):
                     capture(renderer, f"{theme}-{name}", state)
                     previews.append(f"{theme}-{name}")
+                with patch.object(cluster_renderer.EV6_WEATHER, "snapshot", lambda: {
+                    "kind": "clear", "temp": 21.0, "label": "맑음", "max": 24.0, "min": 16.0, "dust": 0,
+                }):
+                    capture(renderer, f"{theme}-P-weather", park)
+                    previews.append(f"{theme}-P-weather")
                 assert renderer._park_vehicle_model is not None, "EV6 model failed to load"
                 assert renderer._park_model_texture is not None, "P texture failed to render"
                 assert renderer._ev6_reverse_sprite, "R sprite failed to render"
                 for name, state in driving:
                     frame = capture(renderer, f"{theme}-{name}-after", state)
+                    transitions.append({"case": f"{theme}-{name}", "changed_pixels": int(np.count_nonzero(np.any(frame != before[name], axis=2)))})
                     if baseline:
                         compare(f"{theme}-{name}-after", frame, references[name])
             finally:
@@ -154,9 +168,9 @@ def render_review(output: Path, baseline_ref: str | None) -> None:
             sheet.paste(frame, (0, top + 28))
     sheet.save(output / "gear-screens.png")
     report = {"platform": sys.platform, "raylib_gl_version": int(cluster_renderer.rl.rl_get_version()),
-              "baseline": baseline_ref, "previews": previews, "comparisons": comparisons}
+              "baseline": baseline_ref, "language": language, "previews": previews, "comparisons": comparisons, "transitions": transitions}
     (output / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    if any(case["changed_pixels"] for case in comparisons):
+    if any(case["changed_pixels"] for case in comparisons + transitions):
         raise AssertionError(f"Driving render differs from baseline; inspect {output / 'report.json'}")
     print(f"Rendered {len(previews)} P/R previews; {len(comparisons)} driving comparisons match exactly: {output}")
 
@@ -165,5 +179,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=Path("build/cluster_gear_screens"))
     parser.add_argument("--baseline-ref", help="local Git ref used for unchanged-driving pixel comparison")
+    parser.add_argument("--language", choices=("ko", "en", "zh-TW"), default="ko")
     args = parser.parse_args()
-    render_review(args.output, args.baseline_ref)
+    render_review(args.output, args.baseline_ref, args.language)
