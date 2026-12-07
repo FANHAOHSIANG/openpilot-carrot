@@ -42,7 +42,7 @@ jobs:
             openpilot/selfdrive/carrot/server/tests/test_params_compat.py \
             openpilot/selfdrive/carrot/server/tests/test_params_int_coercion.py \
             openpilot/selfdrive/carrot/server/tests/test_param_type_resolution.py \
-            tools/docs/wiki_settings/tests/test_generate.py \
+            tools/docs/wiki_settings/tests \
             tools/jetlink/test_hud.py | tee hud-web-evidence/python-tests.txt
           python tools/hud_web_settings/check_snapshot.py hud-web-evidence/producer-snapshot.json
       - name: Build and test actual Web assets
