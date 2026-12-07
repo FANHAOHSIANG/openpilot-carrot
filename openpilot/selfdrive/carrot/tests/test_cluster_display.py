@@ -485,3 +485,26 @@ def test_zh_tw_hud_default_and_explicit_languages():
   assert ClusterUiRenderer().language == "zh-TW"
   assert ClusterUiRenderer(language="ko").language == "ko"
   assert ClusterUiRenderer(language="en").language == "en"
+
+
+def test_photo_navigation_labels_and_gauge_fonts():
+  from cluster_display import (
+    localize_hud_text, localize_navi_debug_line, localize_navi_debug_severity,
+    NAVI_DEBUG_ZH_TW_GLYPHS,
+  )
+  from openpilot.common.indicator_display import ZH_TW_GLYPHS
+  for raw, expected in (
+    ("accel", "加減速"), ("steer", "轉向"), ("NAVI receiver", "導航接收器"),
+    ("3D GUIDE", "3D 導引"), ("waiting for data", "等待資料"),
+  ):
+    assert localize_hud_text("zh-TW", raw) == expected
+    assert localize_hud_text("ko", raw) == raw
+    assert localize_hud_text("en", raw) == raw
+  assert localize_navi_debug_line("zh-TW", "Route points: 123") == "路線點數：123"
+  assert localize_navi_debug_line("zh-TW", "Waiting for POST /api/navi/{appVersion}") == "等待 POST /api/navi/{appVersion}"
+  assert localize_navi_debug_line("zh-TW", "Road: ATC: 우회전로") == "道路：ATC: 우회전로"
+  assert localize_navi_debug_line("zh-TW", "URL: https://example.invalid/a") == "URL：https://example.invalid/a"
+  assert localize_navi_debug_line("en", "Route points: 123") == "Route points: 123"
+  assert localize_navi_debug_severity("zh-TW", "warning") == "警告"
+  assert localize_navi_debug_severity("en", "warning") == "WARNING"
+  assert ZH_TW_GLYPHS | NAVI_DEBUG_ZH_TW_GLYPHS <= set(ClusterUiRenderer._navi_font_codepoints())

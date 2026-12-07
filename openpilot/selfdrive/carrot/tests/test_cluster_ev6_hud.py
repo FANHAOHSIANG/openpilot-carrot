@@ -67,7 +67,7 @@ def test_gear_transitions_restore_selected_mode_and_keep_alerts(monkeypatch, scr
   for method, label in (("_ev6_draw_park_screen", "P"), ("_ev6_draw_reverse_screen", "R"),
                         ("_render_world", "world"), ("_clear_world", "clear"), ("_draw_hud", "hud")):
     monkeypatch.setattr(renderer, method, lambda *_, label=label: calls.append(label))
-  monkeypatch.setattr(indicator_display, "draw", lambda *_: calls.append("indicator"))
+  monkeypatch.setattr(indicator_display, "draw", lambda *_, **__: calls.append("indicator"))
   alert = object()
   monkeypatch.setattr(renderer, "_draw_alert_overlay", lambda value: calls.append(value))
   world = "clear" if screen_mode in (renderer_module.CLUSTER_SCREEN_MODE_DEBUG_GRAPH,
