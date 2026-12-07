@@ -26,3 +26,7 @@
 設定目錄 238 項；本輪轉換／校訂 732 筆以上中文顯示字串，結構化比對確認除 zh/cgroup/ctitle/cdescr/tgroup/ttitle/tdescr 外資料完全相同。Web 892/892、設定 schema 60/60（3 個既有 pytest 設定警告）。僅更新兩個原本寫死簡體中文的測試字串，保留數值及安全斷言。所有測試使用模擬資料，無實車驗證。
 
 ![手機 Web 與迷你 HUD](web-mobile.jpg)
+
+## 管理者最新顯示規範（run11）
+
+行車功能來源短標籤保留英文：vTurn、PRE、GAS、ROUTE、ATC、ATC2、OSM、NOO、TBT。一般設定說明、警告及其他文字維持繁體中文。原有來源分類、一般 turn 與 ATC 的映射、控制與安全機制不變。此前中文減速標籤截圖為歷史驗證，非目前標籤規範。C4 模擬渲染 vTurn/PRE/GAS/ROUTE/OSM/NOO 及繁中接管警告，69 項指定 Python 測試、892 項 Web 測試通過。Mac 更新補丁已在隔離 fixture 與協作者複本驗證可套用、還原及保留九種縮寫；待新版本實際渲染與遠端 CI。未部署實車。

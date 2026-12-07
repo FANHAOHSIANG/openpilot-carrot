@@ -438,8 +438,8 @@ def test_traditional_chinese_labels_have_loaded_glyphs():
 def test_hud_translation_preserves_unknown_road_names_and_protocol_text():
   from cluster_display import localize_hud_text
   assert localize_hud_text("zh-TW", "좌회전 합니다") == "正在左轉"
-  assert localize_hud_text("zh-TW", "ATC: 좌회전") == "自動轉彎：左轉"
-  assert localize_hud_text("zh-TW", "TBT: 우회전") == "轉向提示：右轉"
+  assert localize_hud_text("zh-TW", "ATC: 좌회전") == "ATC：左轉"
+  assert localize_hud_text("zh-TW", "TBT: 우회전") == "TBT：右轉"
   assert localize_hud_text("zh-TW", "pull 확인 실패") == "更新檢查失敗"
   for text in ("東海一街", "우회전로", "ATC: unknown", "test/carrot-wip-upstream-20261104"):
     assert localize_hud_text("zh-TW", text) == text
@@ -468,10 +468,15 @@ def test_chinese_road_name_uses_bounded_font_cache(monkeypatch):
 
 
 def test_zh_tw_hud_source_labels_and_signal_caption():
-  assert slowdown_label_zh_tw("vturn") == "彎道減速"
-  assert slowdown_label_zh_tw("PRE") == "預減速"
-  assert slowdown_label_zh_tw("OSM") == "地圖減速"
-  assert slowdown_label_zh_tw("NOO") == "導航輔助"
+  from cluster_display import localize_hud_text
+  assert slowdown_label_zh_tw("vturn") == "vTurn"
+  assert slowdown_label_zh_tw("PRE") == "PRE"
+  assert slowdown_label_zh_tw("OSM") == "OSM"
+  assert slowdown_label_zh_tw("NOO") == "NOO"
+  for raw, expected in (("gas", "GAS"), ("route", "ROUTE"), ("atc", "ATC"), ("atc2", "ATC2"), ("tbt", "TBT")):
+    assert slowdown_label_zh_tw(raw) == expected
+    assert localize_hud_text("zh-TW", raw) == expected
+  assert slowdown_label_zh_tw("turn") == "轉彎"
   assert slowdown_label_zh_tw("unknown") == "unknown"
   assert signal_caption_zh_tw(2, True, False, "R", True, True, "candidate") == "號誌候選 2 · ~ 上次辨識 | R 上次辨識 | 煞車燈?"
   assert signal_caption_zh_tw(0, False, True, "?", False, False, None) == "號誌辨識：僅道路攝影機 | ? 等待資料"

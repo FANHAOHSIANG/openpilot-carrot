@@ -1561,7 +1561,7 @@ msgid "CAM"
 msgstr "測速"
 
 msgid "ROUTE"
-msgstr "路線"
+msgstr "ROUTE"
 
 msgid "ramp"
 msgstr "匝道"
@@ -1589,35 +1589,35 @@ msgstr "eGPU 異常"
 
 #: openpilot/selfdrive/ui/onroad/hud_renderer.py
 msgid "vturn"
-msgstr "彎道減速"
+msgstr "vTurn"
 
 #: openpilot/selfdrive/ui/onroad/hud_renderer.py
 msgid "vTurn"
-msgstr "彎道減速"
+msgstr "vTurn"
 
 #: openpilot/selfdrive/ui/onroad/hud_renderer.py
 msgid "pre"
-msgstr "預減速"
+msgstr "PRE"
 
 #: openpilot/selfdrive/ui/onroad/hud_renderer.py
 msgid "PRE"
-msgstr "預減速"
+msgstr "PRE"
 
 #: openpilot/selfdrive/ui/onroad/hud_renderer.py
 msgid "osm"
-msgstr "地圖減速"
+msgstr "OSM"
 
 #: openpilot/selfdrive/ui/onroad/hud_renderer.py
 msgid "OSM"
-msgstr "地圖減速"
+msgstr "OSM"
 
 #: openpilot/selfdrive/ui/onroad/hud_renderer.py
 msgid "noo"
-msgstr "導航輔助"
+msgstr "NOO"
 
 #: openpilot/selfdrive/ui/onroad/hud_renderer.py
 msgid "NOO"
-msgstr "導航輔助"
+msgstr "NOO"
 
 #: openpilot/selfdrive/ui/onroad/hud_renderer.py
 msgid "cam"
@@ -1645,7 +1645,7 @@ msgstr "道路速限"
 
 #: openpilot/selfdrive/ui/onroad/hud_renderer.py
 msgid "route"
-msgstr "路線"
+msgstr "ROUTE"
 
 #: openpilot/selfdrive/ui/onroad/hud_renderer.py
 msgid "model"
@@ -1653,7 +1653,7 @@ msgstr "模型"
 
 #: openpilot/selfdrive/ui/onroad/hud_renderer.py
 msgid "gas"
-msgstr "加速"
+msgstr "GAS"
 
 #: openpilot/selfdrive/ui/onroad/hud_renderer.py
 msgid "turn"
@@ -1687,3 +1687,12 @@ msgstr "臉部辨識中"
 
 msgid "DM EYES?"
 msgstr "眼部未確認"
+
+msgid "atc"
+msgstr "ATC"
+
+msgid "atc2"
+msgstr "ATC2"
+
+msgid "tbt"
+msgstr "TBT"

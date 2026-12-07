@@ -136,9 +136,9 @@
 
   // Presentation only: keep model source IDs, numeric values and color decisions intact.
   const ZH_SOURCE_LABELS = Object.freeze({
-    vturn: "彎道減速", pre: "預減速", osm: "地圖減速", noo: "導航輔助",
+    vturn: "vTurn", atc: "ATC", atc2: "ATC2", tbt: "TBT", pre: "PRE", osm: "OSM", noo: "NOO",
     cam: "測速", section: "區間測速", bump: "減速丘", police: "警察",
-    road: "道路速限", route: "路線", curve: "彎道", ramp: "匝道",
+    road: "道路速限", route: "ROUTE", curve: "彎道", ramp: "匝道",
     turn: "轉彎", eco: "節能", model: "模型", nav: "導航",
     tmp: "目標", src: "來源", alert: "警示", apply: "減速",
     stock: "原車", school: "學校區域",

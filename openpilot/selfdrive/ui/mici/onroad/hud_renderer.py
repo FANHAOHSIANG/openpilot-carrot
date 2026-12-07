@@ -856,6 +856,8 @@ class HudRenderer(Widget):
         set_x = int(panel_x + panel_w * 0.90 - set_size.x * 0.5 + 50)
         set_y = int(panel_y + panel_h * 0.25 - set_size.y * 0.5)
         draw_text_ui_style(set_text, set_x, set_y, set_font, set_color, font=self._font_display, border_width=1.0, shadow_offset=3.0, align="left_top", y_offset=0.0)
+        if multilang.language == "zh-CHT" and set_label_text.lower() in ("vturn", "pre", "gas", "route", "atc", "atc2", "osm", "noo", "tbt"):
+          set_label_text = {"vturn": "vTurn"}.get(set_label_text.lower(), set_label_text.upper())
         set_font = 30
         set_size = measure_text_cached(self._font_display, set_label_text, set_font)
         set_x = int(panel_x + panel_w * 0.90 - set_size.x * 0.5 + 50)

@@ -96,7 +96,7 @@ test("compact HUD translates known slowdown sources without altering unknown sou
   const document = {documentElement:{lang:"zh-Hant-TW"}};
   const ctx = vm.createContext({ document, DETAIL_LABEL_LENGTH: 3 });
   vm.runInContext(selector, ctx);
-  for (const [raw, label] of [["vTurn","彎道減速"],["PRE","預減速"],["OSM","地圖減速"],["NOO","導航輔助"],["unknown","UNK"]]) {
+  for (const [raw, label] of [["vTurn","vTurn"],["PRE","PRE"],["OSM","OSM"],["NOO","NOO"],["gas","GAS"],["route","ROUTE"],["atc","ATC"],["atc2","ATC2"],["tbt","TBT"],["unknown","UNK"]]) {
     assert.equal(vm.runInContext("localizedSource("+JSON.stringify(raw)+")", ctx), label);
   }
   document.documentElement.lang = "en";
