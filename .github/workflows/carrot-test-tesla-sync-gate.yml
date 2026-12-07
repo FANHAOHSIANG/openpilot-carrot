@@ -8,6 +8,7 @@ on:
       - 'opendbc_repo/opendbc/car/tesla/**'
       - 'openpilot/common/params_keys.h'
       - 'openpilot/selfdrive/carrot_settings.json'
+      - 'tools/docs/wiki_settings/tests/**'
       - 'openpilot/selfdrive/carrot/server/tests/test_settings_schema.py'
       - '.github/workflows/carrot-test-tesla-sync-gate.yml'
   pull_request:
@@ -17,6 +18,7 @@ on:
       - 'opendbc_repo/opendbc/car/tesla/**'
       - 'openpilot/common/params_keys.h'
       - 'openpilot/selfdrive/carrot_settings.json'
+      - 'tools/docs/wiki_settings/tests/**'
       - 'openpilot/selfdrive/carrot/server/tests/test_settings_schema.py'
       - '.github/workflows/carrot-test-tesla-sync-gate.yml'
   workflow_dispatch:

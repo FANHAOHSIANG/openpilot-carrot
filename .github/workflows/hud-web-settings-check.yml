@@ -53,6 +53,12 @@ jobs:
           git diff --exit-code -- generated js/generated css/generated
       - name: Actual mobile and desktop Web screenshots (synthetic read-only API)
         run: |
+          # Browser screenshots need real CJK coverage, not just translated DOM.
+          if ! fc-list :lang=zh-tw | grep -q .; then
+            sudo timeout 90s apt-get -o Acquire::Retries=0 -o Acquire::http::Timeout=20 update -qq
+            sudo timeout 120s apt-get -o Acquire::Retries=0 -o Acquire::http::Timeout=20 install -y --no-install-recommends fonts-noto-cjk
+          fi
+          fc-match -f '%{family}\n' ':lang=zh-tw' | tee hud-web-evidence/cjk-font-family.txt
           python tools/hud_web_settings/preview.py > hud-web-evidence/http.log 2>&1 &
           SERVER=$!
           google-chrome --headless=new --no-sandbox --disable-gpu --disable-dev-shm-usage \
