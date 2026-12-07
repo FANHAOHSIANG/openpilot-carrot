@@ -336,7 +336,51 @@ HUD_ZH_LABELS.update({
     "MAP STREAM WAITING": "等待地圖畫面",
     "MAP STREAM STALLED": "地圖畫面中斷",
     "WAITING FOR NEXT FRAME": "等待下一張畫面",
+    "accel": "加減速",
+    "steer": "轉向",
+    "3D GUIDE": "3D 導引",
+    "NAVI receiver": "導航接收器",
+    "waiting for data": "等待資料",
+    "no navi event": "尚無導航事件",
+    "Waiting for POST /api/navi/{appVersion}": "等待 POST /api/navi/{appVersion}",
+    "NAVI rgdata": "導航資訊",
+    "NAVI route": "導航路線",
+    "Traffic light": "交通號誌",
+    "Traffic light detail": "交通號誌詳情",
+    "Complex crossroad": "複雜路口",
 })
+
+
+# Navigation diagnostics carry structured-looking display lines; translate only
+# the known label, not the road name, coordinates, protocol field or payload.
+_NAVI_DEBUG_LABELS_ZH_TW = {
+    "Route points": "路線點數", "Road": "道路", "Speed": "車速", "TBT": "TBT",
+    "SDI": "SDI", "SDI+": "SDI+", "Lane": "車道", "First": "起點",
+    "Last": "終點", "Distance": "距離", "Red": "紅燈", "Green": "綠燈",
+    "Left": "左轉", "Straight": "直行", "Right": "右轉", "Show": "顯示",
+    "Image": "影像", "Progress": "進度", "URL": "URL", "Keys": "欄位",
+}
+_NAVI_DEBUG_SEVERITY_ZH_TW = {"stop": "紅燈", "go": "綠燈", "warning": "警告", "caution": "注意"}
+
+
+def localize_navi_debug_line(language: str, text: str) -> str:
+    if normalize_cluster_language(language) != CLUSTER_LANGUAGE_ZH_TW:
+        return text
+    label, sep, value = text.partition(": ")
+    if sep and label in _NAVI_DEBUG_LABELS_ZH_TW:
+        return _NAVI_DEBUG_LABELS_ZH_TW[label] + "：" + value
+    return localize_hud_text(language, text)
+
+
+def localize_navi_debug_severity(language: str, severity: str) -> str:
+    if normalize_cluster_language(language) == CLUSTER_LANGUAGE_ZH_TW:
+        return _NAVI_DEBUG_SEVERITY_ZH_TW.get(severity, severity.upper())
+    return severity.upper()
+
+
+NAVI_DEBUG_ZH_TW_GLYPHS = frozenset(ord(c) for text in (
+    *_NAVI_DEBUG_LABELS_ZH_TW.values(), *_NAVI_DEBUG_SEVERITY_ZH_TW.values(), "：",
+) for c in text)
 
 
 # Only used at the display boundary; source IDs and telemetry remain unchanged.

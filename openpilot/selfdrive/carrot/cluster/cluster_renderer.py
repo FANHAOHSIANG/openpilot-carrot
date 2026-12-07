@@ -18,6 +18,7 @@ from pathlib import Path
 import numpy as np
 import pyray as rl
 
+from openpilot.common.indicator_display import ZH_TW_GLYPHS as INDICATOR_ZH_TW_GLYPHS
 from openpilot.common.transformations.camera import DEVICE_CAMERAS, view_frame_from_device_frame
 from openpilot.common.transformations.orientation import rot_from_euler
 from openpilot.selfdrive.carrot.deceleration_source import navigation_status_presentation
@@ -31,6 +32,9 @@ from cluster_display import (
     CLUSTER_LANGUAGE_ZH_TW,
     cluster_text,
     localize_hud_text,
+    localize_navi_debug_line,
+    localize_navi_debug_severity,
+    NAVI_DEBUG_ZH_TW_GLYPHS,
     HUD_ZH_LABELS,
     ZH_TW_SLOWDOWN_LABELS,
     slowdown_label_zh_tw,
@@ -1884,7 +1888,7 @@ class ClusterUiRenderer:
             self._profile_add("render.hud", profile_stage)
         profile_stage = self._profile_start()
         from openpilot.common.indicator_display import draw as draw_indicator
-        draw_indicator(530, 78, 460, self._korean_font or self._font, 24)
+        draw_indicator(530, 78, 460, self._korean_font or self._font, 24, language=self.language)
         self._draw_alert_overlay(getattr(state, "alert", None))
         self._profile_add("render.alert", profile_stage)
 
@@ -3830,6 +3834,7 @@ class ClusterUiRenderer:
             *sorted({ord(c) for value in HUD_ZH_LABELS.values() for c in value}),
             *map(ord, "檢查更新可號誌候選前次辨識即時等待資料：上次辨識煞車燈僅道路攝影機標準動態"),
             *sorted({ord(c) for value in ZH_TW_SLOWDOWN_LABELS.values() for c in value}),
+            *sorted(INDICATOR_ZH_TW_GLYPHS | NAVI_DEBUG_ZH_TW_GLYPHS),
             0x20A9,
             *range(0x3131, 0x3190),
             *range(0xAC00, 0xD7A4),
@@ -7068,14 +7073,14 @@ class ClusterUiRenderer:
             badge_x = panel_x + panel_w - badge_w - 24.0
             badge_y = panel_y + 23.0
             self._rounded_rect(badge_x, badge_y, badge_w, badge_h, 10, title_color, None, 0.0)
-            self._draw_text(severity.upper(), badge_x + badge_w * 0.5, badge_y + 6.0, 15, WHITE, anchor="center")
+            self._draw_text(localize_navi_debug_severity(self.language, severity), badge_x + badge_w * 0.5, badge_y + 6.0, 15, WHITE, anchor="center")
 
         y = panel_y + 82.0
         line_size = 19
         max_w = panel_w - 48.0
         lines = info.lines or ("no navi event",)
         for index, line in enumerate(lines[:4]):
-            text = self._ellipsize_text(str(line), line_size, max_w)
+            text = self._ellipsize_text(localize_navi_debug_line(self.language, str(line)), line_size, max_w)
             color = theme.text if index < 4 else theme.muted
             self._draw_text(text, panel_x + 24, y, line_size, color)
             y += 31.0
