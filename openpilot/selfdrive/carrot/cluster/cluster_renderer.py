@@ -18,6 +18,7 @@ from pathlib import Path
 import numpy as np
 import pyray as rl
 
+from openpilot.common.hud_locale_zh_tw import ALERT_TRANSLATIONS, localize_alert_zh_tw
 from openpilot.common.indicator_display import ZH_TW_GLYPHS as INDICATOR_ZH_TW_GLYPHS
 from openpilot.common.transformations.camera import DEVICE_CAMERAS, view_frame_from_device_frame
 from openpilot.common.transformations.orientation import rot_from_euler
@@ -3837,6 +3838,7 @@ class ClusterUiRenderer:
             *map(ord, "檢查更新可號誌候選前次辨識即時等待資料：上次辨識煞車燈僅道路攝影機標準動態"),
             *sorted({ord(c) for value in ZH_TW_SLOWDOWN_LABELS.values() for c in value}),
             *sorted(INDICATOR_ZH_TW_GLYPHS | NAVI_DEBUG_ZH_TW_GLYPHS),
+            *sorted({ord(c) for label in ALERT_TRANSLATIONS.values() for c in label if ord(c) > 0x2070}),
             0x20A9,
             *range(0x3131, 0x3190),
             *range(0xAC00, 0xD7A4),
@@ -5296,7 +5298,10 @@ class ClusterUiRenderer:
         keys = CLUSTER_SYNTHETIC_ALERT_TEXT_KEYS.get(alert.alert_type)
         if keys is not None:
             return self._text(keys[0]), self._text(keys[1])
-        return " ".join(alert.text1.split()), " ".join(alert.text2.split())
+        title, detail = alert.text1, alert.text2
+        if self.language == CLUSTER_LANGUAGE_ZH_TW:
+            title, detail = localize_alert_zh_tw(title), localize_alert_zh_tw(detail)
+        return " ".join(title.split()), " ".join(detail.split())
 
     def _fit_alert_text(
         self,
@@ -5666,7 +5671,9 @@ class ClusterUiRenderer:
         title = self._ellipsize_text(title, title_size, title_max_w)
         self._draw_text(title, panel_x + pad, title_y, title_size, theme.text)
         self._draw_text(
-            f"min {self._debug_plot_min:.2f}  max {self._debug_plot_max:.2f}",
+            (f"最小 {self._debug_plot_min:.2f}  最大 {self._debug_plot_max:.2f}"
+             if self.language == CLUSTER_LANGUAGE_ZH_TW
+             else f"min {self._debug_plot_min:.2f}  max {self._debug_plot_max:.2f}"),
             panel_x + panel_w - pad,
             title_y,
             13 if compact else 17,

@@ -47,7 +47,7 @@ See [Carrot Web](https://github.com/ajouatom/openpilot/wiki/Guide-Carrot-Web) fo
 
 ### Traditional Chinese display (custom Test branch)
 
-On the custom Test branch, a new installation defaults to Traditional Chinese (繁體中文). An existing explicit device or Web language selection is retained; English and Korean remain selectable. Change the Web language under **Tools → Language**. The settings catalog uses Traditional Chinese titles and descriptions, with the same parameter identifiers, ranges, defaults, options and activation conditions.
+On the custom Test branch, a new installation defaults to Traditional Chinese (繁體中文). An existing explicit device or Web language selection is retained; English and Korean remain selectable. Change the Web language under **Tools → Language**. The settings catalog uses Traditional Chinese titles and descriptions, with the same parameter identifiers, ranges, defaults, options and activation conditions. The signal-stop distance adjustment also has a localized description; the setting and its application are unchanged.
 
 The compact driving displays keep familiar English source labels, including vTurn, PRE, GAS, ROUTE, ATC, OSM, NOO and TBT. General interface text and safety warnings are translated; these labels describe the existing functionality, not a change to control or safety logic. Parking and reversing graphics are supplementary displays and do not replace direct observation.
 

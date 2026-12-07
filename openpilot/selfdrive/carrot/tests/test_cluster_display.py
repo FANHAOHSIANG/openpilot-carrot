@@ -530,3 +530,14 @@ def test_optional_indicator_info_switch_preserves_alert_overlay(monkeypatch):
     calls.clear()
     renderer.render(state, (False, False))
     assert calls == expected
+
+
+def test_alert_fallback_is_display_only_and_handles_pretranslated_c4_packets():
+  from cluster_models import ClusterAlert
+  alert = ClusterAlert("TAKE CONTROL IMMEDIATELY", "CAN Bus Disconnected: Check Connections", 3, 2)
+  zh = ClusterUiRenderer(language="zh-TW")
+  translated = zh._cluster_alert_text(alert)
+  assert translated == ("請立刻接手控制", "CAN 匯流排中斷：請檢查連線")
+  assert zh._cluster_alert_text(ClusterAlert(*translated, 3, 2)) == translated
+  assert alert.text1 == "TAKE CONTROL IMMEDIATELY" and alert.status == 2 and alert.size == 3
+  assert ClusterUiRenderer(language="en")._cluster_alert_text(alert) == (alert.text1, alert.text2)

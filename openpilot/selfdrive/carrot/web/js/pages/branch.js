@@ -221,7 +221,7 @@ function isBranchGroupOpen(group) {
 }
 
 function branchCountLabel(count) {
-  return count === 1 ? "1 branch" : `${count} branches`;
+  return getUIText(count === 1 ? "branch_count_one" : "branch_count_many", count === 1 ? "{count} branch" : "{count} branches", {count});
 }
 
 async function loadBranchesAndShow() {
@@ -248,7 +248,7 @@ async function loadBranchesAndShow() {
     syncBranchRemoteContext(j);
     BRANCHES = normalizeBranchItems(j);
     CURRENT_BRANCH_NAME = (j.current_branch || "").trim();
-    appBranchPickerMeta.textContent = `${BRANCHES.length} branches`;
+    appBranchPickerMeta.textContent = branchCountLabel(BRANCHES.length);
 
     renderBranchList();
   } catch (e) {

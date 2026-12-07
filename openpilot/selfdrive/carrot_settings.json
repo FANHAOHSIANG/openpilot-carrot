@@ -1455,7 +1455,7 @@
       "edescr": "Adjusts signal-stop position. A confirmed stationary vehicle just ahead of the stop endpoint is corrected automatically to vehicle-relative spacing.",
       "cgroup": "縱向控制",
       "ctitle": "交通訊號停止距離調整",
-      "cdescr": "",
+      "cdescr": "調整交通號誌的停車位置。若確認停止點正前方有靜止車輛，將自動改以相對該車的間距修正停車位置。",
       "min": -600,
       "max": 600,
       "default": -150,

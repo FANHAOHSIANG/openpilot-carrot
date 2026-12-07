@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 from itertools import chain
 import os
+import json
 from openpilot.common.basedir import BASEDIR
 from openpilot.system.ui.lib.multilang import SYSTEM_UI_DIR, UI_DIR, TRANSLATIONS_DIR, multilang
-from openpilot.selfdrive.ui.translations.potools import extract_strings, generate_pot, merge_po, init_po
+from openpilot.selfdrive.ui.translations.potools import POEntry, extract_strings, generate_pot, merge_po, init_po
 
 LANGUAGES_FILE = os.path.join(str(TRANSLATIONS_DIR), "languages.json")
 POT_FILE = os.path.join(str(TRANSLATIONS_DIR), "app.pot")
@@ -26,12 +27,10 @@ ALERT_TRANSLATION_CALL_ARGS = {
 
 def update_translations():
   files = []
-  for root, _, filenames in chain(os.walk(SYSTEM_UI_DIR),
-                                  os.walk(os.path.join(UI_DIR, "widgets")),
-                                  os.walk(os.path.join(UI_DIR, "layouts")),
-                                  os.walk(os.path.join(UI_DIR, "onroad"))):
+  for root, dirs, filenames in chain(os.walk(SYSTEM_UI_DIR), os.walk(UI_DIR)):
+    dirs[:] = [name for name in dirs if name not in ("tests", "translations", "__pycache__")]
     for filename in filenames:
-      if filename.endswith(".py"):
+      if filename.endswith(".py") and not filename.startswith("test_"):
         files.append(os.path.relpath(os.path.join(root, filename), BASEDIR))
   # Extract translatable strings and generate .pot template
   entries_by_msgid = {entry.msgid: entry for entry in extract_strings(files, BASEDIR)}
@@ -41,6 +40,13 @@ def update_translations():
       current.source_refs = sorted(set(current.source_refs + entry.source_refs))
     else:
       entries_by_msgid[entry.msgid] = entry
+  # Offroad alerts are loaded from JSON, not literal tr() callsites.
+  offroad_file = "openpilot/selfdrive/selfdrived/alerts_offroad.json"
+  with open(os.path.join(BASEDIR, offroad_file), encoding="utf-8") as f:
+    for alert in json.load(f).values():
+      text = alert["text"]
+      if text not in entries_by_msgid:
+        entries_by_msgid[text] = POEntry(msgid=text, source_refs=[offroad_file])
   entries = list(entries_by_msgid.values())
   generate_pot(entries, POT_FILE)
 

@@ -115,3 +115,18 @@ test("settings catalog includes Traditional Chinese menu, JetLink and HUD option
   assert.match(byName.ClusterHudCameraViewMode.ctitle, /攝影機視角/);
   assert.equal(byName.ClusterHudPanelLayout.options.zh.length, byName.ClusterHudPanelLayout.options.en.length);
 });
+
+test("audited runtime fallbacks and settings description are localized", () => {
+  const ctx = vm.createContext({ window: {} });
+  for (const name of ["registry", "en", "ko", "zh"]) {
+    vm.runInContext(readFileSync(new URL("../js/translations/" + name + ".js", import.meta.url), "utf8"), ctx);
+  }
+  const {packs} = ctx.window.CarrotTranslations;
+  for (const key of ["playback_failed", "replay_playback_controls", "setting_not_found", "setting_value_previous", "setting_value_next",
+      "branch_count_many", "vehicle_model_count", "display_load_failed", "model_library_hidden", "model_library_pending",
+      "model_library_unknown", "model_library_protected", "model_library_confirm"]) {
+    assert.match(packs.zh.strings[key], /[\u3400-\u9fff]/, key);
+  }
+  const catalog = JSON.parse(readFileSync(new URL("../../../carrot_settings.json", import.meta.url), "utf8"));
+  assert.match(catalog.params.find(p => p.name === "TrafficStopDistanceAdjust").cdescr, /靜止車輛/);
+});
