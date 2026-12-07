@@ -94,14 +94,19 @@ def audit(rows):
     prev = r
   for flag in FLAGS:
     runs = []
-    start = end = None
+    start = end = prev_t = None
     for r in car:
       t = r['t']
-      if r.get('valid') is not True or (end is not None and t - end > .25):
+      # A known False may be a brief release within a burst; missing/unknown
+      # samples and invalid telemetry must never bridge two observed presses.
+      observed = r.get('valid') is True and type(r.get(flag)) is bool
+      gap = prev_t is not None and t - prev_t > .10
+      prev_t = t
+      if not observed or gap or (end is not None and t - end > .25):
         if start is not None:
           runs.append((start, end))
         start = end = None
-      if r.get('valid') is True and r.get(flag) is True:
+      if observed and r.get(flag) is True:
         if start is None:
           start = t
         end = t
@@ -165,7 +170,20 @@ def self_test():
   assert not audit([r for r in rows if r['kind'] != 'car' or r['t'] >= .8])['events']
   assert parse_speed_debug('pre_gate=session_latchedroute=250.0 rc=osm/road_matched/no_route:0m/250kph/e0.0') == {'pre_gate': 'session_latched', 'geometry': 'osm', 'reason': 'no_route'}
   assert parse_speed_debug(' pre_gate=session_latched route=250.0 rc=osm/road_matched/no_route:0m/250kph/e0.0')['pre_gate'] == 'session_latched'
-  print('13 synthetic assertions passed; offline only')
+  # No evidence from the future, stale controls or invalid controls.
+  for predicate in (lambda r: r['t'] >= 1.0, lambda r: r['t'] < .8):
+    assert not audit([r for r in rows if r['kind'] != 'control' or predicate(r)])['events']
+  assert not audit([dict(r, valid=False) if r['kind'] == 'control' else r for r in rows])['events']
+  assert not audit([dict(r, long=False) if r['kind'] == 'control' else r for r in rows])['events']
+  assert not audit([r for r in rows if r['kind'] != 'car' or not .65 <= r['t'] <= .8])['events']
+  assert not audit([dict(r, gas=None) if r['kind'] == 'car' and .9 <= r['t'] < 1 else r for r in rows])['events']
+  # Two short true intervals separated by unknown or missing telemetry must
+  # not fabricate a continuous qualifying intervention.
+  assert not audit([dict(r, gas=None) if r['kind'] == 'car' and 1.1 <= r['t'] < 1.2 else r for r in rows])['events']
+  assert not audit([r for r in rows if r['kind'] != 'car' or not 1.1 <= r['t'] < 1.2])['events']
+  # A short, actually observed release is still a single burst.
+  assert len(audit([dict(r, gas=False) if r['kind'] == 'car' and 1.1 <= r['t'] < 1.2 else r for r in rows])['events']) == 1
+  print('22 synthetic assertions passed; offline only')
 
 
 def interpolate5(line):
