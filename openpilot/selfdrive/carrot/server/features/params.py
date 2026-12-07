@@ -99,6 +99,13 @@ async def api_param_set(request: web.Request) -> web.Response:
   except Exception:
     pass
 
+  # HUD-only relational validation must precede the generic numeric clamp.
+  from ..services.hud_effect_settings import validate_hud_effect_update
+  try:
+    validate_hud_effect_update(name, value, get_param_values)
+  except ValueError as exc:
+    return web.json_response({"ok": False, "error": str(exc)}, status=400)
+
   # Read the old value before writing so the history can show what it replaced.
   previous = None
   try:

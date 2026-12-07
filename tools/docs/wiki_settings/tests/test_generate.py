@@ -85,7 +85,7 @@ class WikiSettingsGeneratorTest(unittest.TestCase):
       catalog_commit=COMMIT,
       generated_at=STAMP,
     )
-    self.assertEqual(len(result.generated_settings), 245)
+    self.assertEqual(len(result.generated_settings), 250)
     # JetLink Wi-Fi is already in the baseline catalog; verify it is not dropped.
     self.assertIn("JetlinkWifiEnabled", result.index["settings"])
     self.assertIn("TeslaAutoSpeedLimit", result.index["settings"])
@@ -93,7 +93,9 @@ class WikiSettingsGeneratorTest(unittest.TestCase):
     self.assertIn("NNFF", result.index["settings"])
     for name in ("ClusterMacHudStyle", "ClusterMacHudPanel", "ClusterMacHudPhoto", "ClusterMacHudPhotoOpacity",
                  "ClusterHudLanguage", "ClusterHudIndicatorInfo", "ClusterMacHudEnabled", "ClusterMacHudLanguage",
-                 "ClusterMacHudWarp", "ClusterHudMotionLevel", "ClusterHudMotionAccel"):
+                 "ClusterMacHudWarp", "ClusterHudMotionLevel", "ClusterHudMotionAccel",
+                 "ClusterMacHudWarpStyle", "ClusterMacHudWarpThresholdSource", "ClusterMacHudWarpOnAccel",
+                 "ClusterMacHudWarpOffAccel", "ClusterMacHudWarpDwellMs"):
       self.assertIn(name, result.index["settings"])
     self.assertIn("OsmCurveSpeedEnabled", result.index["settings"])
     self.assertIn("ModelCurveCentering", result.index["settings"])
@@ -123,15 +125,15 @@ class WikiSettingsGeneratorTest(unittest.TestCase):
     for retired in ("ClusterHudPriority", "ClusterHudCoreMode", "ClusterHudLiveFps", "CanfdStopRetry", "DisableDM",
                     "CarrotYouTubeLive", "CarrotYouTubeQuality", "CarrotYouTubeTimestamp"):
       self.assertNotIn(retired, result.index["settings"])
-    self.assertEqual(result.index["review"], {"current": 0, "needs_review": 245})
+    self.assertEqual(result.index["review"], {"current": 0, "needs_review": 250})
     self.assertEqual(result.index["locales"], ["ko", "en", "zh"])
-    self.assertEqual(len(result.pages), (245 * 3) + 2)
+    self.assertEqual(len(result.pages), (250 * 3) + 2)
     setting_pages = {
       name: text
       for name, text in result.pages.items()
       if GENERATOR.GENERATED_PAGE_RE.fullmatch(name)
     }
-    self.assertEqual(len(setting_pages), 245 * 3)
+    self.assertEqual(len(setting_pages), 250 * 3)
     self.assertTrue(all(text.count("<!-- CARROT:SETTING:BEGIN ") == 1 for text in setting_pages.values()))
     for name, text in result.pages.items():
       if name.endswith(".md"):

@@ -593,7 +593,9 @@ def test_external_hud_brightness_and_orientation_use_catalog_controls(settings, 
   assert direct["params"] == ["ClusterHud", "ClusterHudLanguage", "ClusterHudIndicatorInfo"]
   assert mac["params"] == ["ClusterMacHudEnabled", "ClusterMacHudLanguage", "ClusterMacHudStyle",
                            "ClusterMacHudPanel", "ClusterMacHudPhoto", "ClusterMacHudPhotoOpacity",
-                           "ClusterHudMotionLevel", "ClusterHudMotionAccel", "ClusterMacHudWarp"]
+                           "ClusterHudMotionLevel", "ClusterHudMotionAccel", "ClusterMacHudWarp",
+                           "ClusterMacHudWarpStyle", "ClusterMacHudWarpThresholdSource",
+                           "ClusterMacHudWarpOnAccel", "ClusterMacHudWarpOffAccel", "ClusterMacHudWarpDwellMs"]
   for name, maximum, default in (
     ("ClusterHudLanguage", 3, 0), ("ClusterHudIndicatorInfo", 1, 1),
     ("ClusterMacHudEnabled", 1, 1), ("ClusterMacHudLanguage", 3, 0),

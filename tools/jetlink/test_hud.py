@@ -106,3 +106,13 @@ def test_independent_hud_preferences_are_display_only_allowlist():
           "ClusterHudMotionLevel", "ClusterHudMotionAccel"} <= set(p.PARAMS)
   assert not {"ClusterHudLanguage", "ClusterHudIndicatorInfo"} & set(p.PARAMS)
   assert len(p.PARAMS) == len(set(p.PARAMS))
+
+
+def test_warp_threshold_keys_use_only_existing_display_params():
+  keys = {'ClusterMacHudWarpStyle', 'ClusterMacHudWarpThresholdSource',
+          'ClusterMacHudWarpOnAccel', 'ClusterMacHudWarpOffAccel', 'ClusterMacHudWarpDwellMs'}
+  assert keys <= set(p.PARAMS)
+  assert len(p.PARAMS) == len(set(p.PARAMS))
+  assert p.HUD_MESSAGE == 0x4000
+  assert p.HUD_CAPABILITY == 'carrot_hud_v1'
+  assert p.MAX_HUD_BYTES == 512 * 1024

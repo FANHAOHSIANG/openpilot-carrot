@@ -405,6 +405,8 @@ def shadow_setting_writable(params) -> bool:
 
 
 def set_param_value(name: str, value: Any, p: Optional[Dict[str, Any]] = None) -> None:
+  from .hud_effect_settings import validate_hud_effect_update
+  validate_hud_effect_update(name, value, get_param_values)
   if name in INTERNAL_SESSION_PARAMS:
     raise ValueError(f"{name} is controlled internally")
   if not HAS_PARAMS:

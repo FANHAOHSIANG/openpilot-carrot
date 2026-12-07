@@ -22,6 +22,8 @@ PARAMS = ('ClusterHud', 'ClusterHudDebug', 'ClusterHudBrightness', 'ClusterHudOr
           'ClusterHudMirror', 'ClusterHudTheme', 'ClusterHudRadarInfo', 'ClusterHudRadarDisplay',
           'ClusterMacHudStyle', 'ClusterMacHudPanel', 'ClusterMacHudPhoto', 'ClusterMacHudPhotoOpacity',
           'ClusterMacHudEnabled', 'ClusterMacHudLanguage', 'ClusterMacHudWarp',
+          'ClusterMacHudWarpStyle', 'ClusterMacHudWarpThresholdSource',
+          'ClusterMacHudWarpOnAccel', 'ClusterMacHudWarpOffAccel', 'ClusterMacHudWarpDwellMs',
           'ClusterHudMotionLevel', 'ClusterHudMotionAccel',
           'ClusterHudRadarSourceColor', 'ClusterHudCameraViewMode', 'ClusterHudPanelLayout',
           'ClusterHudScreenMode', 'ShowPlotMode', 'LanguageSetting', 'IsMetric', 'ShowDateTime',
