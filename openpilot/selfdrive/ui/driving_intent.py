@@ -140,6 +140,18 @@ def corner_points(data, now):
   return corner_observations(data, now)[0]
 
 
+def parking_sectors(points, clipped_sides):
+  observed = {side for side, present in zip(('left', 'right'), clipped_sides, strict=True) if present}
+  for x, y in points:
+    if not isfinite(x) or not isfinite(y) or x*x + y*y > 36 or (x == 0 and y == 0):
+      continue
+    if abs(y) > abs(x):
+      observed.add('left' if y < 0 else 'right')
+    else:
+      observed.add('rear' if x < 0 else 'ahead')
+  return tuple(side for side in ('ahead', 'left', 'right', 'rear') if side in observed)
+
+
 def driving_intent(sm, now, started_frame=None):
   def sample(service, age=.5):
     if fresh(sm, service, age, now) and (started_frame is None or sm.recv_frame[service] >= started_frame):
@@ -166,7 +178,11 @@ def driving_intent(sm, now, started_frame=None):
       event in ('preLaneChangeLeft', 'preLaneChangeRight', 'laneChangeBlocked', 'laneChange')):
     navigation = _navigation(instruction, now)
     lane = _lane(model.meta if model else None, car, control, event)
-    if speed is not None and ceiling is not None and round(speed) < round(ceiling) and str(car.gearShifter) == 'drive':
-      reason = _speed_reason(plan, car, control)
+    if speed is not None and str(car.gearShifter) == 'drive':
+      if (car.standstill and car.brakeHoldActive and control is not None and
+          not control.enabled and not control.longActive and not car.cruiseState.enabled):
+        reason = 'Auto Hold active · Cruise off'
+      elif ceiling is not None and round(speed) < round(ceiling):
+        reason = _speed_reason(plan, car, control)
   return {'speedKph': speed, 'cruiseKph': ceiling, 'limitKph': _road_limit(sample('carrotNavi', 2), instruction, sample('navInstruction', 2), now),
           'navigation': navigation, 'lane': lane, 'reason': reason}

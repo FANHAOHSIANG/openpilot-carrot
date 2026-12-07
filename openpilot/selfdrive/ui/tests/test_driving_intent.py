@@ -6,13 +6,19 @@ from openpilot.cereal import log
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX
 from openpilot.selfdrive.carrot.server.features import ws
 from openpilot.selfdrive.controls.lib.desire_helper import DesireHelper
-from openpilot.selfdrive.ui.driving_intent import corner_observations, corner_points, driving_intent
+from openpilot.selfdrive.ui.driving_intent import corner_observations, corner_points, driving_intent, parking_sectors
 from openpilot.selfdrive.ui.layout_profile import defaults
 from openpilot.selfdrive.ui.onroad import reality_scene
 
 
 NOW = 100.
 STAMP = int(NOW * 1e9)
+
+
+def test_parking_sectors_require_observations_and_keep_clipped_returns_side_only():
+  assert parking_sectors([], (True, False)) == ('left',)
+  assert parking_sectors([(-3, 0), (4, 0), (0, -3), (0, 3)], (False, True)) == ('ahead', 'left', 'right', 'rear')
+  assert not parking_sectors([(7, 0), (float('nan'), 0), (0, 0)], (False, False))
 
 
 class Samples(dict):
@@ -120,6 +126,30 @@ def test_speed_sources_units_ceiling_and_expiry(sm):
   assert driving_intent(sm, NOW + .51)['speedKph'] is None
 
 
+def test_auto_hold_after_braking_shows_cruise_off_even_without_ceiling(sm, monkeypatch):
+  cs, cc, sd = sm['carState'], sm['carControl'], sm['selfdriveState']
+  cs.standstill, cs.vEgo, cs.vEgoCluster, cs.vCruise = True, 0., 0., 255.
+  cs.brakeHoldActive, cc.longActive = True, False
+  assert driving_intent(sm, NOW)['reason'] == 'Auto Hold active · Cruise off'
+  monkeypatch.setattr(ws.time, 'monotonic', lambda: NOW)
+  assert ws._scene_status({'scene_sm': sm})['reason'] == 'Auto Hold 作用中，巡航未啟用'
+
+  sd.alertType, sd.alertSize = 'brakeHold/noEntry', 'mid'
+  assert driving_intent(sm, NOW)['reason'] == ''
+  sd.alertSize = 'none'
+  cc.longActive = True
+  assert driving_intent(sm, NOW)['reason'] == ''
+  cc.longActive, cc.enabled = False, True
+  assert driving_intent(sm, NOW)['reason'] == ''
+  cc.enabled, cs.cruiseState.enabled = False, True
+  assert driving_intent(sm, NOW)['reason'] == ''
+  cs.cruiseState.enabled, cs.brakeHoldActive = False, False
+  assert driving_intent(sm, NOW)['reason'] == ''
+  cs.brakeHoldActive = True
+  sm.valid['carControl'] = False
+  assert driving_intent(sm, NOW)['reason'] == ''
+
+
 def test_speed_limit_requires_a_current_source(sm):
   native = sm.publish('navInstruction', speedLimit=25.)
   assert driving_intent(sm, NOW)['limitKph'] == 90
@@ -171,9 +201,11 @@ def test_corner_geometry_and_cockpit_use_the_same_observations(sm, monkeypatch):
   monkeypatch.setattr(ws.time, 'monotonic', lambda: NOW)
   status = ws._scene_status({'scene_sm': sm})
   assert status['corners'] == expected and 349 <= status['cornerTtlMs'] <= 350
+  assert status['parkingSectors'] == ('left',)
   assert status['reason'] == '正加速回到巡航上限'
   tracks.errors.canError = True
   assert not ws._scene_status({'scene_sm': sm})['corners']
+  assert not ws._scene_status({'scene_sm': sm})['parkingSectors']
   tracks.errors.canError = False
   tracks.hasDisplayData = True
   assert not corner_points(tracks, NOW)

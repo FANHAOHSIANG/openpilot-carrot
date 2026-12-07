@@ -115,6 +115,7 @@
               "params": [
                 "CruiseSpeedUnit",
                 "CruiseSpeedUnitBasic",
+                "CruiseResLongPressStep",
                 "CruiseButtonLongDelay"
               ],
               "zh-tw": "速度單位"
@@ -302,6 +303,7 @@
           "params": [
             "HyundaiCameraSCC",
             "HyundaiShowStockSigns",
+            "KiaClusterSceneObjects",
             "IsLdwsCar",
             "HapticFeedbackWhenSpeedCamera"
           ],
@@ -1494,6 +1496,26 @@
       "tgroup": "按鍵設定",
       "ttitle": "巡航速度單位擴充套件(10)",
       "tdescr": "SET/DECEL 加減速單位 (模式 1,2,3, GasTok)"
+    },
+    {
+      "group": "버튼설정",
+      "name": "CruiseResLongPressStep",
+      "title": "크루즈 길게 누르기 속도 단위",
+      "descr": "openpilot 크루즈에서 RES/+ 또는 SET/−를 누르고 있으면 0.5초마다 설정속도가 선택한 값만큼 올라가거나 내려갑니다. 바뀐 값은 즉시 표시됩니다. 순정 크루즈의 조절 단위는 차량 설정을 따릅니다.",
+      "egroup": "Button Settings",
+      "etitle": "Cruise long-press speed step",
+      "edescr": "When openpilot manages cruise, hold RES/+ or SET/− to raise or lower the displayed set speed by this step every 0.5 seconds. Factory cruise uses the vehicle’s own steps.",
+      "cgroup": "按键设置",
+      "ctitle": "巡航长按调速步幅",
+      "cdescr": "由 openpilot 管理巡航时，按住 RES/+ 上调或 SET/− 下调，每 0.5 秒按所选步幅更新显示的巡航上限。原车巡航使用车辆自身的步幅。",
+      "min": 1,
+      "max": 10,
+      "default": 5,
+      "unit": 1,
+      "display_unit": "speedKph",
+      "tgroup": "按鍵設定",
+      "ttitle": "巡航長撥調速步幅",
+      "tdescr": "由 openpilot 管理巡航時，長撥 RES/+ 上調或 SET/− 下調，每 0.5 秒依設定步幅更新畫面的巡航上限。原車巡航使用車輛本身的步幅。"
     },
     {
       "group": "버튼설정",
@@ -2924,6 +2946,27 @@
       "tgroup": "啟動設定",
       "ttitle": "最大角度幀數 (89)",
       "tdescr": "建議保留 89。2024 Sorento 使用鏡頭 SCC 與扭力轉向時，控制器會依鏡頭更新頻率的特性，自動將有效設定限制在 92 至 94 幀。 使用 ADAS ECU 的 EV6 HDA2 扭矩轉向在左右持續達到 85 度時，固定送出 89 幀轉向請求，再暫停 2 幀。"
+    },
+    {
+      "group": "시작",
+      "name": "KiaClusterSceneObjects",
+      "brands": ["hyundai"],
+      "title": "기아 계기판에 주변 물체 표시",
+      "descr": "지원되는 기아 계기판의 빈 위치에 카메라와 레이더가 감지한 물체를 표시합니다. 다음 시동부터 적용됩니다.",
+      "egroup": "START",
+      "etitle": "Show nearby objects on the Kia cluster",
+      "edescr": "Fill available positions on compatible Kia clusters with camera and radar observations. Applies on the next drive.",
+      "cgroup": "启动设置",
+      "ctitle": "在起亚原厂仪表显示周围物体",
+      "cdescr": "将摄像头与雷达已定位的物体显示在兼容仪表的空位。下次点火时生效。",
+      "tgroup": "啟動設定",
+      "ttitle": "在 Kia 原廠儀表顯示周遭物件",
+      "tdescr": "將鏡頭與雷達已定位的物件顯示在相容儀表的空位，下次點火時生效。",
+      "min": 0,
+      "max": 1,
+      "default": 1,
+      "unit": 1,
+      "control": "toggle"
     },
     {
       "group": "시작",

@@ -16,8 +16,8 @@ from urllib.request import Request, urlopen
 
 from openpilot.selfdrive.modeld.big_model import active_manifest, model_cache_dir, model_path
 from openpilot.selfdrive.modeld.precompiled_artifact import SERIALIZATIONS
-from openpilot.selfdrive.modeld.egpu_usb_wait import RUNTIME_SHA, VERIFIED_USB_RUNTIMES, usb_link_error
-from openpilot.selfdrive.modeld.egpu_events import error_summary, log_event
+from openpilot.selfdrive.modeld.egpu_usb_wait import RUNTIME_SHA, VERIFIED_USB_RUNTIMES, usb_link_error, usb_transfer_timeout
+from openpilot.selfdrive.modeld.egpu_events import error_summary, log_event, terminal_error_line
 
 PROTOCOL = 1
 MAX_CATALOG = 64 * 1024
@@ -170,20 +170,28 @@ def gpu_restart_failure(detail: str, manifest: dict, phase: str = '') -> bool:
   runtime = manifest.get('runtime')
   if not isinstance(runtime, dict) or runtime.get('sha256') not in VERIFIED_USB_RUNTIMES:
     return False
-  if re.search(r'^(?:RuntimeError: )?(?:AMD(?::[0-9]+)? failed with -7|Device hang detected)\Z', detail.rstrip(), re.MULTILINE):
+  terminal = terminal_error_line(detail)
+  if usb_transfer_timeout(terminal, runtime['sha256']) or terminal in ('Device hang detected', 'RuntimeError: Device hang detected'):
     return True
   # In the pinned N16 USB runtime the AMD error word can carry libusb's
   # NO_DEVICE (-4). A disconnected device needs a fresh boot validation.
-  if runtime['sha256'] == RUNTIME_SHA and re.search(
-      r'^(?:RuntimeError: )?AMD(?::[0-9]+)? failed with -4\Z', detail.rstrip(), re.MULTILINE):
+  if runtime['sha256'] == RUNTIME_SHA and re.fullmatch(r'(?:RuntimeError: )?AMD(?::[0-9]+)? failed with -4', terminal):
     return True
   # The N16 USB runtime can receive an unsupported completion while setting up
   # the bridge's primary bus. An identical completion during inference is unrelated.
   if runtime['sha256'] != RUNTIME_SHA or phase not in ('load', 'boot_validation'):
     return False
   trace = detail.rsplit('Traceback (most recent call last):', 1)[-1].rstrip()
+  # An older worker may have quarantined a valid model when its 150 W request failed.
+  # Only retry via the existing next-boot validation if the replacement profile omits that request.
+  if (manifest.get('gpu_arch') == 'gfx1200' and
+      re.fullmatch(r'TimeoutError: SMU msg 0x32 timeout\. Timed out after 10000 ms, condition not met: [0-9]+ != 1', terminal) and
+      re.search(r'^  File "[^"\n]*/tinygrad/runtime/support/am/ip\.py", line [0-9]+, in set_power_limit\n' +
+                r' +self\._send_msg\(self\.smu_mod\.PPSMC_MSG_SetPptLimit, ppt_limit\)', trace, re.MULTILINE)):
+    from openpilot.selfdrive.modeld.egpu_power import chestnut_power_env
+    return 'AM_POWER_LIMIT' not in chestnut_power_env()
   return (trace.endswith('\nRuntimeError: TLP completion status: Unsupported Request: 0x1000018') and
-          re.search(r'^  File "[^"\n]*/tinygrad/runtime/support/system\.py", line [0-9]+, in pci_setup_usb_bars\n'
+          re.search(r'^  File "[^"\n]*/tinygrad/runtime/support/system\.py", line [0-9]+, in pci_setup_usb_bars\n' +
                     r' +usb\.pcie_cfg_req\(pci\.PCI_PRIMARY_BUS,', trace, re.MULTILINE) is not None)
 
 
@@ -210,6 +218,8 @@ def retry_usb_rejection(root: Path, pickle_sha256: str) -> bool:
     manifest = json.loads((root / 'installed.json').read_text())
     return (isinstance(manifest, dict) and isinstance(manifest.get('pickle'), dict) and
             manifest['pickle'].get('sha256') == pickle_sha256 and
+            ('runtime_sha256' not in failure or isinstance(manifest.get('runtime'), dict) and
+             failure['runtime_sha256'] == manifest['runtime'].get('sha256')) and
             (gpu_usb_link_failure(failure['error'], manifest) or gpu_restart_failure(failure['error'], manifest, failure['phase']) or
              re.search(r'^(?:RuntimeError: )?PCIe link not up \(LTSSM=0x[0-9a-fA-F]+\)\Z',
                        failure['error'].rstrip(), re.MULTILINE) is not None))
@@ -238,6 +248,24 @@ def retry_output_rejection(root: Path, pickle_sha256: str) -> bool:
     return False
 
 
+def _cached_usb_retry_catalog(root, model, catalog_url):
+  # A reboot after a transport failure must also work away from Wi-Fi. Only
+  # reuse a registered generic model and a runtime identified by this release.
+  try:
+    if (root / 'rejected').read_text() != model.sha256 or not retry_usb_rejection(root, model.sha256):
+      return None
+    with (root / 'installed.json').open('rb') as f:
+      raw = f.read(MAX_CATALOG + 1)
+    if len(raw) <= MAX_CATALOG:
+      value = validate_catalog(json.loads(raw), model.sha256, catalog_url)
+      if (value.get('catalog_url') == catalog_url and value['format'] == 'comma-generic-onnx' and
+          value['pickle']['url'] == model.url and value['runtime']['sha256'] in VERIFIED_USB_RUNTIMES):
+        return value
+  except (OSError, ValueError, KeyError, TypeError):
+    pass
+  return None
+
+
 def ensure_precompiled(model=None, cache_dir: Path | None = None, progress=None) -> Path | None:
   model = model or active_manifest()
   if model is None:
@@ -249,11 +277,13 @@ def ensure_precompiled(model=None, cache_dir: Path | None = None, progress=None)
     if sha256(existing) == value['pickle']['sha256'] and sha256(root / 'runtime.tar.gz') == value['runtime']['sha256']:
       return existing
   catalog_url = urljoin(model.url, 'precompiled.json')
-  with urlopen(Request(catalog_url, headers={'User-Agent': 'carrot-precompiled/1'}), timeout=8) as response:
-    data = response.read(MAX_CATALOG + 1)
-  if len(data) > MAX_CATALOG:
-    raise ValueError('precompiled catalog too large')
-  value = validate_catalog(json.loads(data), model.sha256, catalog_url)
+  value = _cached_usb_retry_catalog(root, model, catalog_url)
+  if value is None:
+    with urlopen(Request(catalog_url, headers={'User-Agent': 'carrot-precompiled/1'}), timeout=8) as response:
+      data = response.read(MAX_CATALOG + 1)
+    if len(data) > MAX_CATALOG:
+      raise ValueError('precompiled catalog too large')
+    value = validate_catalog(json.loads(data), model.sha256, catalog_url)
   # Runtime numerical errors block this boot, not every future ignition cycle.
   # Other failures require an explicit request; verification is never bypassed.
   if (root / 'rejected').exists() and (root / 'rejected').read_text() == value['pickle']['sha256']:
@@ -309,13 +339,15 @@ def reject(path: Path) -> None:
   (path.parent / 'rejected').write_text(value['pickle']['sha256'])
 
 
-def record_failure(path: Path, error: BaseException | str, phase: str) -> bool:
+def record_failure(path: Path, error: BaseException | str, phase: str, *, validation_probe: bool = False) -> bool:
   """Keep transient device failures retryable; persist why an artifact was rejected."""
   (path.parent / 'boot_validation.json').unlink(missing_ok=True)
   from openpilot.selfdrive.modeld.helpers import usbgpu_pcie_not_ready
   detail = str(error)
   value = json.loads((path.parent / 'installed.json').read_text())
-  transient = (usbgpu_pcie_not_ready(error) or isinstance(error, (TimeoutError, BrokenPipeError)) or
+  runtime_sha = value['runtime'].get('sha256') if isinstance(value.get('runtime'), dict) else None
+  probe_timeout = validation_probe and usb_transfer_timeout(detail, runtime_sha)
+  transient = (probe_timeout or usbgpu_pcie_not_ready(error) or isinstance(error, (TimeoutError, BrokenPipeError)) or
                gpu_worker_busy(detail) or
                gpu_transport_failure(detail) or
                gpu_usb_link_failure(detail, value) or
@@ -323,9 +355,15 @@ def record_failure(path: Path, error: BaseException | str, phase: str) -> bool:
                'precompiled eGPU worker timed out' in detail or 'precompiled eGPU worker exited' in detail)
   from openpilot.selfdrive.modeld.egpu_worker_progress import boot_identity
   classification = 'transient_device' if transient else 'device_restart_required' if gpu_restart_failure(detail, value, phase) else 'artifact_blocked'
-  runtime_sha = value['runtime'].get('sha256') if isinstance(value.get('runtime'), dict) else None
   failure = {'time': time.time(), 'phase': phase, 'rejected': not transient, 'classification': classification,  # noqa: TID251
              'pickle_sha256': value['pickle']['sha256'], 'runtime_sha256': runtime_sha, 'error': detail[-16384:], 'boot_id': boot_identity()}
+  if phase == 'boot_validation' and (gpu_usb_link_failure(detail, value) or usb_transfer_timeout(detail, runtime_sha)):
+    try:
+      from openpilot.system.hardware.usbgpu import usbgpu_power_snapshot
+      problem, sample = usbgpu_power_snapshot()
+      failure['usb_after_failure'] = {**sample, 'status': problem or 'ready'}
+    except Exception as exc:
+      failure['usb_after_failure'] = {'status': f'bridge check unavailable: {exc}'[:200]}
   if isinstance(worker := getattr(error, 'worker_diagnostics', None), dict):
     failure['worker'] = worker
   target = path.parent / 'last_failure.json'

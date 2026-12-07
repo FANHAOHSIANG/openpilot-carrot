@@ -12,17 +12,18 @@ CPU_THRESHOLD = .25
 GPU_THRESHOLD = .35
 QUALITY_MODEL = MODEL.with_name("yolox_s.onnx")
 QUALITY_SHA256 = "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063"
-NAMES = {0: "person", 1: "bicycle", 2: "car", 3: "motorcycle", 5: "bus", 7: "truck"}
+NAMES = {0: "person", 1: "bicycle", 2: "car", 3: "motorcycle", 5: "bus", 7: "truck", 9: "traffic light"}
 VEHICLES = frozenset((2, 5, 7))
 
 
-def decode(output, grids, strides, threshold=.5):
+def decode(output, grids, strides, threshold=.5, *, include_signals=False):
   predictions = output[0]
   if predictions.shape != (len(grids), 85):
     raise ValueError("unexpected YOLOX output")
   labels = predictions[:, 5:].argmax(axis=1)
   scores = predictions[:, 4] * predictions[np.arange(len(labels)), 5 + labels]
-  return decode_candidates(predictions[:, :4], scores, labels, grids, strides, threshold)
+  result = decode_candidates(predictions[:, :4], scores, labels, grids, strides, threshold)
+  return result if include_signals else [d for d in result if d['kind'] != 'traffic light']
 
 
 def decode_candidates(boxes, scores, labels, grids, strides, threshold):
@@ -32,10 +33,13 @@ def decode_candidates(boxes, scores, labels, grids, strides, threshold):
   sizes = np.exp(np.clip(boxes[indices, 2:4], -12, 8)) * strides[indices]
   mins, maxs = centers - sizes / 2, centers + sizes / 2
   keep, result = [], []
+  heads = 0
   for i, index in enumerate(indices):
     if not np.isfinite(mins[i]).all() or not np.isfinite(maxs[i]).all():
       continue
     kind = labels[index]
+    if (kind == 9 and heads == 12) or (kind != 9 and len(result)-heads == 24):
+      continue
     related = [k for k in keep if labels[indices[k]] == kind or kind in VEHICLES and labels[indices[k]] in VEHICLES]
     if related:
       overlap = np.maximum(0, np.minimum(maxs[i], maxs[related]) - np.maximum(mins[i], mins[related])).prod(axis=1)
@@ -46,9 +50,10 @@ def decode_candidates(boxes, scores, labels, grids, strides, threshold):
       if np.any((same & (overlap > .45 * union)) | (~same & (overlap >= .82 * union))):
         continue
     keep.append(i)
+    heads += int(kind == 9)
     result.append({"kind": NAMES[labels[index]], "score": float(scores[index]),
                    "box": [float(v) for v in (*mins[i], *maxs[i])]})
-    if len(result) == 24:
+    if len(result) == 36:
       break
   return result
 
@@ -83,6 +88,69 @@ def source_boxes(detections, viewport):
   return result
 
 
+def box_overlap(a, b):
+  """Return IoU and the fraction of a covered by b (detector pixel coordinates)."""
+  area = (a[2] - a[0]) * (a[3] - a[1])
+  overlap = max(0., min(a[2], b[2]) - max(a[0], b[0])) * max(0., min(a[3], b[3]) - max(a[1], b[1]))
+  union = area + (b[2] - b[0]) * (b[3] - b[1]) - overlap
+  return (overlap / union, overlap / area) if area > 0 and union > 0 else (0., 0.)
+
+
+def add_detail_strip(image, viewport, bgr):
+  """Use the Nano input's lower letterbox for a larger view around the road horizon."""
+  import cv2
+  width, height = viewport
+  side = image.shape[0]
+  top = height + 12  # leave padding between independent views
+  strip_height = side - top
+  src_h, src_w = bgr.shape[:2]
+  if width != side or strip_height < 72 or src_w <= side:
+    return None
+  crop_w = round(src_w * .55)
+  crop_h = round(crop_w * strip_height / side)
+  left = (src_w - crop_w) // 2
+  upper = min(src_h - crop_h, max(0, round(src_h * .52) - crop_h // 2))
+  if not 0 < crop_h <= src_h:
+    return None
+  crop = bgr[upper:upper + crop_h, left:left + crop_w]
+  image[top:] = cv2.resize(crop, (side, strip_height), interpolation=cv2.INTER_LINEAR)
+  return top, left * width / src_w, upper * height / src_h, crop_w / src_w, crop_h * height / (src_h * strip_height)
+
+
+def merge_detail_strip(boxes, viewport, transform):
+  top, offset_x, offset_y, scale_x, scale_y = transform
+  width, height = viewport
+  candidates = []
+  for det in boxes:
+    x1, y1, x2, y2 = det['box']
+    if y1 < height and y2 < top:
+      candidates.append((det, False))
+    elif det['kind'] in ('motorcycle', 'bicycle') and 1 < x1 < x2 < width-1 and top+1 < y1 < y2 < width-1:
+      mapped = [offset_x + scale_x*x1, offset_y + scale_y*(y1-top),
+                offset_x + scale_x*x2, offset_y + scale_y*(y2-top)]
+      candidates.append(({**det, 'box': mapped}, True))
+
+  # Resolve duplicates across views in original-image pixels. A tiny scooter
+  # can be labelled as a car in the full view. Keep the stronger class only
+  # when the boxes also agree on ground contact. Riders remain distinct.
+  merged = []
+  for det, detail in sorted(candidates, key=lambda pair: -pair[0]['score']):
+    box = det['box']
+    for kept, kept_detail in merged:
+      if detail == kept_detail:
+        continue
+      other = kept['box']
+      overlap = box_overlap(box, other)[0]
+      if det['kind'] == kept['kind'] and overlap > .45:
+        break
+      if ('person' not in (det['kind'], kept['kind']) and overlap > .5
+          and abs(box[3] - other[3]) < .15 * min(box[3]-box[1], other[3]-other[1])):
+        break
+    else:
+      merged.append((det, detail))
+  return [det for det, _ in merged]
+
+
 def model_spec(side):
   return {INPUT: (MODEL, MODEL_SHA256), QUALITY_INPUT: (QUALITY_MODEL, QUALITY_SHA256)}[side]
 
@@ -107,11 +175,45 @@ class YoloDetector:
     self.grid, self.strides = output_grid(side)
     self.threshold = threshold
     self.side = side
+    self.confirmed = {}
 
-  def infer(self, image):
+  def infer(self, image, threshold=None):
     batch = np.ascontiguousarray(image.transpose(2, 0, 1)[None], dtype=np.float32)
     out, = self.session.run(None, {"images": batch})
-    return decode(out, self.grid, self.strides, self.threshold)
+    return decode(out, self.grid, self.strides, self.threshold if threshold is None else threshold, include_signals=True)
+
+  def detect_frame(self, frame):
+    image, viewport = padded_input(frame.image, self.side)
+    strip = add_detail_strip(image, viewport, frame.image) if self.side == INPUT else None
+    boxes = self.infer(image, min(.15, self.threshold))
+    if strip is not None:
+      boxes = merge_detail_strip(boxes, viewport, strip)
+    return self.confirm_frame(frame, boxes, viewport, self.threshold)
+
+  def confirm_frame(self, frame, boxes, viewport, threshold):
+    # A weak current box can bridge a brief contrast loss only after a strong
+    # observation from this same camera. Never carry a box across an empty frame.
+    stamp = frame.boot_eof
+    geometry = (frame.size, viewport, threshold)
+    last, previous_geometry, anchors = self.confirmed.get(frame.name, (0, None, []))
+    if previous_geometry != geometry or not 0 < stamp - last <= 650_000_000:
+      anchors = []
+    anchors = [(box, t) for box, t in anchors if stamp - t <= 650_000_000]
+    confirmed, visible = [], []
+    for box in boxes:  # NMS returns highest confidence first.
+      strong = box['score'] >= threshold
+      # A small tail lamp or body fragment inside a detected vehicle must not become another car.
+      if not strong and any(other['kind'] == box['kind'] and box_overlap(box['box'], other['box'])[1] >= .8 for other in visible):
+        continue
+      matches = [i for i, (old, _) in enumerate(anchors)
+                 if old['kind'] == box['kind'] and box_overlap(old['box'], box['box'])[0] >= .5]
+      if strong or len(matches) == 1:
+        confirmed.append((box, stamp if strong else anchors[matches[0]][1]))
+        visible.append(box)
+      for i in reversed(matches):
+        anchors.pop(i)
+    self.confirmed[frame.name] = (stamp, geometry, confirmed)
+    return source_boxes(visible, viewport)
 
   def detect(self, bgr):
     image, viewport = padded_input(bgr, self.side)

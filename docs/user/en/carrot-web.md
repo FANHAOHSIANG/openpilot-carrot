@@ -4,6 +4,10 @@ For Android device discovery and the ChatGPT voice setting assistant, see the [C
 
 [한국어](../ko/carrot-web.md)
 
+### Learn from manual drives
+
+Open **Logs → Dashcam → 個人駕駛偏好回放** and enable learning for your own drives. The small model learns following time and the onset of deceleration on the device while both steering and speed are under manual control. It scores predictions before updating and saves progress across trips. Choose a separate route to compare braking predictions with recorded driver actions. The results are for feedback and replay. Turn learning off when another driver uses the car.
+
 Carrot Web is a local web interface for viewing and managing carrotpilot from a phone, tablet, or PC connected to the same network as the device. It provides driving status, settings, logs, updates, and diagnostic tools.
 
 > [!WARNING]
@@ -290,6 +294,9 @@ the official ONNX replaced on 2026-10-24; its hash differs from the historical M
 
 Choose a model in the dropdown to save it for the next reboot. Open **Downloaded models**
 in model management or on the device model selector to see the space used by each local download.
+The `lat2v-2(Nvidia)` choice uses ETCW Driving weights. The separate `lat2v (Nvidia)` choice uses the lat2v package.
+The USB eGPU card shows “running” when fresh predictions match its model. A Jetson preset applies to the separate host.
+If the selected sunnypilot weights are missing, park, turn the ignition off and select **Download and verify selected model**.
 While parked and offroad, choose **Delete download** and confirm the model name. Names sharing
 one set of weights appear together. This boot's model, the next selection and fallbacks are
 protected. Selecting a removed model again downloads it from the catalog. Catalog updates

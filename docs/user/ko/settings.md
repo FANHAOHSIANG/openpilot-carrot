@@ -227,14 +227,14 @@ Carrot Web 설정 화면에서는 다음 기능을 사용할 수 있습니다.
 - `TeslaAutoSpeedLimit`: 기본 꺼짐, 전체 재시작 필요. 켜면 추가 차량 CAN·alpha 종제어 조건에서 차량 DAS 제한속도에 맞춰 자동 휠 조절을 허용합니다. 끄면 자동 송신만 중지하며 수동 휠은 유지합니다. 기존 자동 활성화도 이제 직접 켜야 하며 내비·Carrot 속도 제어 중 일시 중지는 그대로입니다. [자동 설정속도 안내](tesla.md#automatic-cruise-speed)를 참고하세요.
 - `DisableMinSteerSpeed`: SMDPS 장착 차량의 저속 조향 제한과 관련된 차량별 설정입니다.
 
-### 버튼·프리셋 — 15개
+### 버튼·프리셋 — 16개
 
 아래 표의 **세부 구역 제목을 누르면** 실제 코드 기준의 버튼 상태기계, 속도 단위와 적용 조건을 설명한 페이지로 이동합니다.
 
 | 세부 구역 | 파라미터 | 용도 |
 |---|---|---|
 | [버튼 모드](buttons-presets.md#button-modes) | `CruiseButtonMode`, `CancelButtonMode`, `LfaButtonMode`, `PaddleMode` | 크루즈, 캔슬, LFA와 패들 버튼의 동작 지정 |
-| [속도 단위](buttons-presets.md#speed-units) | `CruiseSpeedUnit`, `CruiseSpeedUnitBasic`, `CruiseButtonLongDelay` | 짧게·길게 누를 때의 속도 변경 단위와 판정 시간 |
+| [속도 단위](buttons-presets.md#speed-units) | `CruiseSpeedUnit`, `CruiseSpeedUnitBasic`, `CruiseButtonLongDelay`, `CruiseResLongPressStep` | 짧게·길게 누를 때의 속도 변경 단위와 판정 시간 |
 | [버튼 테스트](buttons-presets.md#button-spam) | `CruiseButtonTest1`, `CruiseButtonTest2`, `CruiseButtonTest3` | 순정 SCC 목표속도 동기화용 버튼 메시지 값 |
 | [속도 프리셋](buttons-presets.md#speed-presets) | `CruiseSpeed1`, `CruiseSpeed2`, `CruiseSpeed3`, `CruiseSpeed4`, `CruiseSpeed5` | 사용자3 모드에서 사용하는 속도 테이블 |
 
@@ -324,7 +324,7 @@ VW MEB(ID.4 포함)에도 수동 조향비와 학습 비율이 적용됩니다. 
 
 | 중분류 | 파라미터 | 용도 |
 |---|---|---|
-| 현대·기아 | `HyundaiCameraSCC`, `IsLdwsCar`, `HapticFeedbackWhenSpeedCamera` | SCC 연결 방식, LDWS 차량과 카메라 구간 햅틱 |
+| 현대·기아 | `HyundaiCameraSCC`, `KiaClusterSceneObjects`, `IsLdwsCar`, `HapticFeedbackWhenSpeedCamera` | SCC 연결 방식, 지원되는 기아 계기판의 주변 물체 표시, LDWS 차량과 카메라 구간 햅틱 |
 | CANFD·HDA | `CanfdHDA2`, `HyundaiCanfdClusterDirectTx`, `CanfdDebug`, `HDPuse` | HDA2 차량, 계기판 직접 송신과 CAN FD 디버그·HDP 기능 |
 | 레이더 | `EnableRadarTracks`, `RadarTrackFlip`, `EnableCornerRadar`, `CarrotRadarMode`, `CarrotRadarCutInSensitivity` | SCC 레이더, 전방 트랙 좌우 보정, 코너 레이더와 당근레이더 처리·컷인 감도 |
 | 운전자 모니터링 | `DriverMonitoringEnabled`(검색 전용), `DriverMonitoringMode`, `CarrotVisionEnabled`, `MuteDoor`, `MuteSeatbelt` | 운전자 모니터링과 일부 차량 경고음 처리 |
@@ -640,7 +640,7 @@ GPU의 12 V 전원이 꺼져도 Chestnut USB 브리지는 연결된 상태일 �
 
 C4 부팅 전에 lat2v를 선택했다면 업데이트 후 패키지를 다시 준비하는 동안에도 선택이 유지됩니다. 준비가 끝나기 전에 주행을 시작하면 내장 모델이 동작합니다. 주차 중 준비가 끝나면 C4를 다시 재시작하지 않아도 다음 주행에서 lat2v를 시작할 수 있습니다.
 
-전원이 공급되는 5 Gbps Chestnut과 8 GiB 또는 16 GiB gfx1200 GPU가 연결되면 모델이 예열을 시작합니다. 실제 출력은 **현재 주행 예측을 출력하는 모델**에서 확인하세요. 주차 중 녹화 재생은 별도의 진단 기능입니다. [설치 및 검증 안내](../../../openpilot/selfdrive/alpamayo/README.md)
+전원이 공급되는 5 Gbps Chestnut과 8 GiB 또는 16 GiB gfx1200 GPU가 연결되면 모델이 예열을 시작합니다. 실제 출력은 내보낸 lat2v 진단 파일에서 확인할 수 있습니다. 주차 중 녹화 재생은 별도의 진단 기능입니다. [설치 및 검증 안내](../../../openpilot/selfdrive/alpamayo/README.md)
 
 LowSpeedRadarGuard의 저속 가속 및 자동 회전 제한은 [레이더 안내](radar.md)를 참고하세요.
 

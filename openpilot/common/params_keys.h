@@ -289,6 +289,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"CruiseButtonTest3", {PERSISTENT, INT, "1"}},
 
     {"CruiseSpeedUnit", {PERSISTENT, INT, "10"}},
+    {"CruiseResLongPressStep", {PERSISTENT, INT, "5"}},
     {"CruiseButtonLongDelay", {PERSISTENT, INT, "40"} },
     {"CruiseSpeedUnitBasic", {PERSISTENT, INT, "1"}},
     {"CruiseSpeed1", {PERSISTENT, INT, "30"}},
@@ -339,6 +340,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
 
     {"HyundaiCameraSCC", {PERSISTENT, INT, "0"}},
     {"HyundaiShowStockSigns", {PERSISTENT, BOOL, "1"}},
+    {"KiaClusterSceneObjects", {PERSISTENT, BOOL, "1"}},
     {"HyundaiCanfdClusterDirectTx", {PERSISTENT, BOOL, "0"}},
     {"FingerPrints", {PERSISTENT | CLEAR_ON_MANAGER_START, STRING}},
     {"IsLdwsCar", {PERSISTENT, INT, "0"}},

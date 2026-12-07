@@ -140,7 +140,9 @@ def test_cluster_objects_restore_corner_state_without_blinking_or_distance_clamp
 
 @pytest.mark.parametrize("age", [0, 150_000_000, 150_000_001, -1])
 @pytest.mark.parametrize("kind", [0, 1, 2, 3, 4])
-def test_ev6_adas_preserves_raw_corner_and_warning(age, kind):
+@pytest.mark.parametrize("candidate", [hyundaicanfd.CAR.KIA_EV6, hyundaicanfd.CAR.HYUNDAI_IONIQ_5, hyundaicanfd.CAR.HYUNDAI_IONIQ_5_N,
+                                       hyundaicanfd.CAR.HYUNDAI_IONIQ_6])
+def test_hda2_adas_preserves_raw_corner_and_warning(age, kind, candidate):
   name = "ADRV_0x1ea"
   stamp = 1_000_000_000
   packer = CANPacker("hyundai_canfd_generated")
@@ -152,7 +154,7 @@ def test_ev6_adas_preserves_raw_corner_and_warning(age, kind):
   data[16] = 0xa6  # Unnamed bits in this DBC.
   data[:2] = hyundaicanfd.hkg_can_fd_checksum(addr, None, data).to_bytes(2, "little")
   assert parser.update([stamp, [(addr, bytes(data), bus)]]) == {addr}
-  cp = SimpleNamespace(flags=HyundaiFlags.CANFD_HDA2, carFingerprint=hyundaicanfd.CAR.KIA_EV6)
+  cp = SimpleNamespace(flags=HyundaiFlags.CANFD_HDA2, carFingerprint=candidate)
   out = hyundaicanfd.create_adrv_messages(cp, packer, SimpleNamespace(ECAN=1), 5, parser, now_nanos=stamp+age)
   assert len(out) == 2
   address, payload, dest = out[0]
@@ -161,7 +163,8 @@ def test_ev6_adas_preserves_raw_corner_and_warning(age, kind):
     assert payload[3:] == data[3:]
   else:
     sigs = packer.dbc.addr_to_msg[addr].sigs
-    assert all(get_raw_value(payload, sigs[field]) == 0 for field in ("HDA_MODE2", "LANE_CHANGING", "LF_DETECT"))
+    assert get_raw_value(payload, sigs["HDA_MODE2"]) == int(candidate != hyundaicanfd.CAR.KIA_EV6)
+    assert all(get_raw_value(payload, sigs[field]) == 0 for field in ("LANE_CHANGING", "LF_DETECT"))
   assert int.from_bytes(payload[:2], "little") == hyundaicanfd.hkg_can_fd_checksum(addr, None, payload)
 
 
@@ -306,7 +309,7 @@ def sorento_cluster(monkeypatch):
   config = {"HDPuse": 0}
   monkeypatch.setattr(hyundaicanfd, "Params", lambda: SimpleNamespace(get_int=lambda key: 0, get=config.get))
 
-  def send(hud=None, scene=None, animation=None, *, lanes=None, lane_age=0, age=0, signs=True):
+  def send(hud=None, scene=None, animation=None, *, lanes=None, lane_age=0, age=0, signs=True, corners=0):
     for address, fields in ((0x1b5, lanes), (0x161, hud), (0x162, scene), (0x1ea, animation)):
       if fields is None:
         continue
@@ -321,15 +324,80 @@ def sorento_cluster(monkeypatch):
       setattr(state, name.lower(), cam.vl[name])
     frames = {}
     for a, data, bus in hyundaicanfd.create_ccnc_messages(
-        cp, packer, SimpleNamespace(ECAN=0, CAM=2), 5, control, state, control.hudControl, 0, False, False, 0, False, 0, 1,
+        cp, packer, SimpleNamespace(ECAN=0, CAM=2), 5, control, state, control.hudControl, 0, False, False, corners, False, 0, 1,
         now_nanos=now + age, show_stock_signs=signs):
       assert bus == 0
       assert int.from_bytes(data[:2], "little") == hyundaicanfd.hkg_can_fd_checksum(a, None, data)
-      if a == 0x161:
+      if a == 0x161 and cp.carFingerprint != hyundaicanfd.CAR.KIA_EV6:
         assert data[4] & 0x80
       frames[a] = {k: get_raw_value(data, sig) for k, sig in packer.dbc.addr_to_msg[a].sigs.items()}
     return frames
-  return SimpleNamespace(send=send, control=control, state=state, model=model, config=config, now=now)
+  return SimpleNamespace(cp=cp, send=send, control=control, state=state, model=model, config=config, now=now)
+
+
+def test_kia_positioned_objects_wire(sorento_cluster):
+  f = sorento_cluster
+  f.state.cluster_scene_slots = {"FF": (4., -.4, "person"), "LF": (5., 3., "motorcycle"), "RF": (5.2, 4., "car"),
+                                "LR": (2., 2.4, "box"), "RR": (3., 2.8, "box")}
+  # Stock's hidden left-rear ADRV slot and occupied right-rear ccNC slot win on both packets.
+  frames = f.send(scene={"RR_DETECT": 2, "RR_DETECT_DISTANCE": 9.}, animation={"LR_DETECT": 4, "LR_DETECT_DISTANCE": 12.})
+  ccnc, adrv = frames[0x162], frames[0x1ea]
+  assert (ccnc["FF_DETECT"], ccnc["FF_DISTANCE"], ccnc["FF_LATERAL"]) == (7, 40, 124)
+  assert (ccnc["LF_DETECT"], ccnc["RF_DETECT"], ccnc["LR_DETECT"], ccnc["RR_DETECT_DISTANCE"]) == (11, 3, 0, 90)
+  assert (adrv["LF_DETECT"], adrv["RF_DETECT"], adrv["RF_DETECT_DISTANCE"], adrv["RF_DETECT_LATERAL"]) == (0, 1, 52, 40)
+  assert (adrv["LR_DETECT"], adrv["LR_DETECT_DISTANCE"], adrv["RR_DETECT"]) == (4, 120, 0)
+  assert 0x162 not in f.send(age=150_000_001)
+  assert 0x1ea not in f.send(age=150_000_001)
+  f.state.cluster_scene_slots = {}
+  assert f.send(scene={}, animation={})[0x162]["LF_DETECT"] == 0
+
+
+def test_kia_nearer_object_replaces_only_a_host_side_box():
+  values = {"RF_DETECT": 1, "RF_DETECT_DISTANCE": 24., "RF_DETECT_LATERAL": 3.}
+  slots = {"RF": (6., 2.5, "motorcycle")}
+  original = values.copy()
+  hyundaicanfd._fill_cluster_scene(values, original, slots, ccnc=True)
+  assert values == original
+  hyundaicanfd._fill_cluster_scene(values, {"RF_DETECT": 0}, slots, ccnc=True)
+  assert values == {"RF_DETECT": 11, "RF_DETECT_DISTANCE": 6., "RF_DETECT_LATERAL": 2.5}
+
+
+@pytest.mark.parametrize("candidate", [hyundaicanfd.CAR.HYUNDAI_IONIQ_5, hyundaicanfd.CAR.HYUNDAI_IONIQ_5_PE,
+                                       hyundaicanfd.CAR.HYUNDAI_IONIQ_5_N, hyundaicanfd.CAR.HYUNDAI_IONIQ_6])
+def test_ioniq_cluster_uses_present_hda2_messages(sorento_cluster, candidate):
+  f = sorento_cluster
+  f.cp.carFingerprint = candidate
+  assert not hyundaicanfd.has_hda2_cluster(f.cp)
+  f.cp.flags |= HyundaiFlags.CANFD_HDA2
+  assert hyundaicanfd.has_hda2_cluster(f.cp)
+  assert f.send() == {}
+  frames = f.send(hud={"NAV_ICON": 4}, scene={"SPEEDLIMIT": 80}, animation={"LR_DETECT": 2, "LR_DETECT_DISTANCE": 9})
+  assert frames[0x161]["NAV_ICON"] == 4
+  assert frames[0x162]["SPEEDLIMIT"] == 80
+  assert frames[0x1ea]["LR_DETECT"] == 2
+  assert f.send(age=150_000_001) == {}
+  f.state.out.canTimeout = True
+  assert f.send() == {}
+
+
+def test_ev6_white_lane_requires_recent_observation_per_side(sorento_cluster):
+  f = sorento_cluster
+  f.cp.carFingerprint = hyundaicanfd.CAR.KIA_EV6
+  f.cp.flags |= HyundaiFlags.CANFD_HDA2
+  f.control.latActive = False
+  f.control.hudControl.leftLaneVisible = f.control.hudControl.rightLaneVisible = True
+  f.model.laneLineProbs = [0, .85, .2, 0]
+  def colors(**stock):
+    hud = f.send(hud=stock)[0x161]
+    return hud["LANELINE_LEFT"], hud["LANELINE_RIGHT"]
+  assert colors() == (2, 0)
+  f.model.timestampEof = f.now - 250_000_001
+  assert colors() == (0, 0)
+  f.model.timestampEof = f.now
+  assert colors(LANELINE_LEFT=1, LANELINE_RIGHT=4) == (1, 4)
+  assert colors(LANELINE_LEFT=6) == (6, 0)
+  f.state.out.leftBlindspot = True
+  assert colors() == (4, 0)
 
 
 @pytest.mark.parametrize("kind", range(15))
@@ -418,7 +486,7 @@ def test_sorento_lane_change_requires_execution_and_camera_message(sorento_clust
   f.state.out.rightBlinker = True
   frames = f.send(hud={})
   assert set(frames) == {0x161}
-  assert (frames[0x161]["LANE_RIGHT"], frames[0x161]["LCA_RIGHT_ARROW"]) == (1, 1)
+  assert (frames[0x161]["LANE_RIGHT"], frames[0x161]["LCA_RIGHT_ARROW"]) == (1, 2)
   assert f.send(animation={})[0x1ea]["LANE_CHANGING"] == 4
   f.state.out.rightBlindspot = True
   frames = f.send(hud={}, animation={})
@@ -495,7 +563,7 @@ def test_sorento_cluster_distinguishes_checking_from_execution(sorento_cluster, 
   frames = f.send(hud={})
   assert set(frames) == {0x161}
   hud = frames[0x161]
-  assert (hud["ALERTS_3"], hud["LANE_" + side.upper()], hud["LCA_" + side.upper() + "_ARROW"]) == (18, 0, 1)
+  assert (hud["ALERTS_3"], hud["LANE_" + side.upper()], hud["LCA_" + side.upper() + "_ARROW"]) == (18, 0, 2)
   assert not any(hud[f"SOUNDS_{i}"] for i in range(1, 5))
   for warning in ({"ALERTS_2": 9}, {"ALERTS_3": 21}, {"BCA_LEFT": 2}, {"SOUNDS_1": 3}, {"BACKGROUND": 6}):
     hud = f.send(hud=warning)[0x161]
@@ -516,6 +584,41 @@ def test_sorento_cluster_distinguishes_checking_from_execution(sorento_cluster, 
   f.model.meta.laneChangeState = "off"
   frames = f.send(hud={}, animation={})
   assert (frames[0x161]["LANE_" + side.upper()], frames[0x1ea]["LANE_CHANGING"]) == (0, 0)
+
+
+@pytest.mark.parametrize("side", ["left", "right"])
+def test_sorento_ccnc_arrows_and_observed_lines_without_three_lane_frame(sorento_cluster, side):
+  f = sorento_cluster
+  state, hud = f.state.out, f.control.hudControl
+  setattr(state, side + "Blinker", True)
+  hud.leftLaneVisible = hud.rightLaneVisible = True
+  stock = dict(LANELINE_LEFT_POSITION=15, LANELINE_RIGHT_POSITION=15, LANELINE_LEFT=2, LANELINE_RIGHT=2)
+  lanes = dict(LEFT_POSITION=-1.2, RIGHT_POSITION=2.4, LEFT_QUAL=2, RIGHT_QUAL=3)
+  def positions(source=stock, **kw):
+    frames = f.send(hud=source, lanes=lanes, **kw)
+    assert set(frames) == {0x161}
+    msg = frames[0x161]
+    return msg["LANELINE_LEFT_POSITION"], msg["LANELINE_RIGHT_POSITION"], msg
+  left, right, msg = positions()
+  assert (left, right, msg["LCA_" + side.upper() + "_ARROW"]) == (10, 20, 2)
+  assert (msg["LANELINE_LEFT"], msg["LANELINE_RIGHT"]) == (6, 6)
+  lanes.update(LEFT_POSITION=-2.4, RIGHT_POSITION=1.2)
+  assert positions()[:2] == (20, 10)
+  assert positions(lane_age=150_000_001)[:2] == (15, 15)
+  assert positions(dict(stock, LANELINE_LEFT_POSITION=9, LANELINE_RIGHT_POSITION=21))[:2] == (9, 21)
+  for warning in (dict(ALERTS_3=21), dict(BCA_LEFT=1), dict(BACKGROUND=6)):
+    assert positions(dict(stock, **warning))[:2] == (15, 15)
+  for key, value, expected in (("RIGHT_QUAL", 1, (21, 15)), ("RIGHT_POSITION", 2.0248375, (21, 15)),
+                               ("LEFT_POSITION", 1.2, (15, 15)), ("RIGHT_POSITION", 6.0, (15, 15))):
+    old = lanes[key]
+    lanes[key] = value
+    assert positions()[:2] == expected
+    lanes[key] = old
+  state.leftBlinker = state.rightBlinker = True
+  assert positions()[:2] == (15, 15)
+  state.leftBlinker = state.rightBlinker = False
+  left, right, msg = positions()
+  assert (left, right, msg["LCA_LEFT_ARROW"], msg["LCA_RIGHT_ARROW"]) == (15, 15, 0, 0)
 
 
 def test_sorento_radar_only_fills_empty_target_slots(sorento_cluster):
@@ -550,6 +653,56 @@ def test_sorento_unclassified_neighbors_use_boxes_and_preserve_oem_class(sorento
   assert scene["LF_DETECT"] == 0 and scene["RF_DETECT"] == 1
   radar.mdMonoTime -= 250_000_001
   assert f.send(scene={})[0x162]["RF_DETECT"] == 0
+
+
+def test_sorento_displays_four_located_neighbors_without_reusing_hidden_or_old_slots(sorento_cluster):
+  f = sorento_cluster
+  sides = ("LF", "RF", "LR", "RR")
+  targets = {}
+  for side, distance in zip(sides, (17., 26., 4., 8.), strict=True):
+    targets.update({f"{side}_DETECT": 2, f"{side}_DETECT_DISTANCE": distance, f"{side}_DETECT_LATERAL": 3.5})
+  frame = f.send(scene={"RF_DETECT": 7, "RF_DETECT_DISTANCE": 12.}, animation=targets, corners=1)[0x162]
+  assert [frame[s + "_DETECT"] for s in sides] == [1, 7, 1, 1]
+  assert [frame[s + "_DETECT_DISTANCE"] for s in sides] == [170, 120, 40, 80]
+  assert f.send(scene={}, animation=targets, corners=0)[0x162]["LR_DETECT"] == 0
+  for change in ({"LR_DETECT": 4}, {"LR_DETECT_DISTANCE": 24.9}, {"LR_DETECT_LATERAL": 0.}):
+    assert f.send(scene={}, animation=targets | change, corners=1)[0x162]["LR_DETECT"] == 0
+  f.state.cp_cam.ts_nanos["ADRV_0x1ea"]["COUNTER"] = f.now - 150_000_001
+  assert all(f.send(scene={}, corners=1)[0x162][s + "_DETECT"] == 0 for s in sides)
+
+
+def test_sorento_mirrors_physical_bsd_per_side_without_inventing_positions(sorento_cluster):
+  f = sorento_cluster
+  name = "BLINDSPOTS_REAR_CORNERS"
+  f.state.cp_bsm = CANParser("hyundai_canfd_generated", [(name, 20)], 0)
+  packer = CANPacker("hyundai_canfd_generated")
+  for left, right in ((0, 1), (1, 1), (1, 0), (0, 0)):
+    packet = packer.make_can_msg(name, 0, {"INDICATOR_LEFT_TWO": left, "INDICATOR_RIGHT_TWO": right})
+    f.state.cp_bsm.update([f.now, [packet]])
+    frames = f.send(hud={}, scene={})
+    assert (frames[0x161]["BCA_LEFT"], frames[0x161]["BCA_RIGHT"]) == (left, right)
+    assert frames[0x162]["LR_DETECT"] == frames[0x162]["RR_DETECT"] == 0
+  assert f.send(hud={"BCA_RIGHT": 2})[0x161]["BCA_RIGHT"] == 2
+  f.state.cp_bsm.update([f.now, [packer.make_can_msg(name, 0, {"INDICATOR_RIGHT_TWO": 1})]])
+  f.state.cp_bsm.ts_nanos[name] = {"COUNTER": f.now - 150_000_001}
+  assert f.send(hud={})[0x161]["BCA_RIGHT"] == 0
+
+
+def test_sorento_green_center_requires_active_centering_and_two_observed_boundaries(sorento_cluster):
+  f = sorento_cluster
+  f.control.hudControl.leftLaneVisible = f.control.hudControl.rightLaneVisible = True
+  f.model.laneLineProbs = [0., .9, .85, 0.]
+  assert f.send(hud={})[0x161]["CENTERLINE"] == 1
+  assert f.send(hud={"BACKGROUND": 6})[0x161]["CENTERLINE"] == 0
+  assert f.send(hud={"CENTERLINE": 3})[0x161]["CENTERLINE"] == 3
+  f.control.latActive = False
+  assert f.send(hud={})[0x161]["CENTERLINE"] == 0
+  f.control.latActive = True
+  f.model.laneLineProbs = [0., .9, .2, 0.]
+  assert f.send(hud={})[0x161]["CENTERLINE"] == 0
+  f.model.laneLineProbs = [0., .9, .85, 0.]
+  f.model.timestampEof -= 250_000_001
+  assert f.send(hud={})[0x161]["CENTERLINE"] == 0
 
 
 @pytest.mark.parametrize("blocked", ["leftBlindspot", "rightBlinker", "steeringPressed", "stockAeb", "cruiseCancelState", "stale_model"])
@@ -612,9 +765,10 @@ def test_sorento_camera_lane_measurement_is_optional_and_display_only():
   from opendbc.car import Bus
   from opendbc.car.hyundai.carstate import CarState
   cp = structs.CarParams(carFingerprint=hyundaicanfd.CAR.KIA_SORENTO_2024, flags=int(HyundaiFlags.CAMERA_SCC))
-  cam = CarState.get_can_parsers_canfd(None, cp)[Bus.cam]
+  parser_config = SimpleNamespace(ev6_accelerator_gear=False)
+  cam = CarState.get_can_parsers_canfd(parser_config, cp)[Bus.cam]
   state = cam.message_states[0x1b5]
   assert state.ignore_alive and state.ignore_counter
   assert 0x1b5 not in cam.dat
   cp.carFingerprint = hyundaicanfd.CAR.KIA_EV6
-  assert 0x1b5 not in CarState.get_can_parsers_canfd(None, cp)[Bus.cam].addresses
+  assert 0x1b5 not in CarState.get_can_parsers_canfd(parser_config, cp)[Bus.cam].addresses

@@ -80,7 +80,7 @@ Select inversion only after confirming a left/right mismatch between video and r
 
 Corner-radar objects are created only when the vehicle code recognizes a supported message group. The supported 0x430 message family is also classified as corner-radar input rather than front radar. The cut-in processing in mode `2` currently focuses on Hyundai-family implementations and must not be generalized to other manufacturers.
 
-On EV6 HDA2 with openpilot longitudinal control, either enabled setting can fill an empty left-front or right-front cluster position with a moving corner-radar track confirmed in the adjacent lane. Rear positions use factory observations. With factory cruise, the instrument cluster receives the factory display.
+On HDA2 EV6, IONIQ 5 (including facelift and 5 N), and IONIQ 6 with compatible factory cluster messages and openpilot longitudinal control, either enabled setting can fill an empty left-front or right-front cluster position with a moving corner-radar track confirmed in the adjacent lane. Rear positions use factory observations. With factory cruise, the instrument cluster receives the factory display.
 
 ### Carrot Radar Mode
 
@@ -243,6 +243,10 @@ A confirmed moving front lead that is leaving the path can receive bounded futur
 ## Hyundai steering harness
 
 Choose automatic detection, the camera bus or the ADAS ECU bus in the vehicle wizard. Automatic detection checks the steering message and its payload length on the connected CAN-FD harness. The standard control preset uses the vehicle’s configured longitudinal controller. Special SCC wiring presets are under **Other wiring and factory cruise**.
+
+## Kia cluster objects
+
+**Show nearby objects on the Kia cluster** is enabled by default and takes effect on the next drive. On compatible Kia CAN-FD clusters with openpilot longitudinal control, fresh camera and radar observations fill available display positions. Factory indications retain priority. The number and types of icons depend on the cluster. To remove these additional observations, turn the setting off. At parking speeds the cockpit also shows the sectors where a corner radar has a return.
 
 ## Low-speed radar guard
 
