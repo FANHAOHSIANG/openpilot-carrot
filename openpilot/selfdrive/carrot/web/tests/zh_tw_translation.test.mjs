@@ -89,3 +89,29 @@ test("external model and eGPU dynamic labels have explicit translations in all s
     }
   }
 });
+
+test("compact HUD translates known slowdown sources without altering unknown source IDs or English", () => {
+  const source = readFileSync(new URL("../js/realtime/mini_hud.js", import.meta.url), "utf8");
+  const selector = source.slice(source.indexOf("  function shortLabel("), source.indexOf("  function measure("));
+  const document = {documentElement:{lang:"zh-Hant-TW"}};
+  const ctx = vm.createContext({ document, DETAIL_LABEL_LENGTH: 3 });
+  vm.runInContext(selector, ctx);
+  for (const [raw, label] of [["vTurn","彎道減速"],["PRE","預減速"],["OSM","地圖減速"],["NOO","導航輔助"],["unknown","UNK"]]) {
+    assert.equal(vm.runInContext("localizedSource("+JSON.stringify(raw)+")", ctx), label);
+  }
+  document.documentElement.lang = "en";
+  assert.equal(vm.runInContext('localizedSource("vTurn")', ctx), "VTU");
+  document.documentElement.lang = "ko";
+  assert.equal(vm.runInContext('localizedSource("PRE")', ctx), "PRE");
+  assert.match(source, /elements\.tempLabel\][\s\S]*?measure\(element\?\.textContent/);
+});
+
+test("settings catalog includes Traditional Chinese menu, JetLink and HUD options", () => {
+  const catalog = JSON.parse(readFileSync(new URL("../../../carrot_settings.json", import.meta.url), "utf8"));
+  const byName = Object.fromEntries(catalog.params.map(p => [p.name,p]));
+  assert.equal(catalog.menu[0].zh, "駕駛控制");
+  assert.match(byName.JetlinkWifiEnabled.ctitle, /無線連線/);
+  assert.match(byName.ModelCurveCenteringV15ClosedCourse.cdescr, /封閉場地/);
+  assert.match(byName.ClusterHudCameraViewMode.ctitle, /攝影機視角/);
+  assert.equal(byName.ClusterHudPanelLayout.options.zh.length, byName.ClusterHudPanelLayout.options.en.length);
+});

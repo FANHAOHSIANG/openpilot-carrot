@@ -577,7 +577,7 @@ def test_external_hud_brightness_and_orientation_use_catalog_controls(settings, 
   assert (screen_mode["min"], screen_mode["max"], screen_mode["default"]) == (-1, 7, 0)
   assert screen_mode["descr"].startswith("-1: 3D 전체화면\n0: 기본(내비/주행 리포트)")
   assert screen_mode["edescr"].startswith("-1: 3D fullscreen\n0: Default (navigation/driving report)")
-  assert screen_mode["cdescr"].startswith("-1: 3D全屏\n0: 默认(导航/驾驶报告)")
+  assert screen_mode["cdescr"].startswith("-1: 3D 全螢幕\n0: 預設(導航/駕駛報告)")
 
   display = next(category for category in settings["menu"] if category["id"] == "DISPLAY")
   hud = next(group for group in display["groups"] if group["id"] == "DISP_HUD")
@@ -614,7 +614,7 @@ def test_cluster_camera_preference_is_in_brightness_and_view(settings, params):
   assert (camera["min"], camera["max"], camera["default"], camera["unit"]) == (0, 1, 0, 1)
   assert camera["descr"] == "0: 카메라 미표시(기본)\n1: 카메라 영상 표시"
   assert camera["edescr"] == "0: Hide camera (default)\n1: Show camera video"
-  assert camera["cdescr"] == "0: 不显示摄像头（默认）\n1: 显示摄像头画面"
+  assert camera["cdescr"] == "0: 不顯示攝影機（預設）\n1: 顯示攝影機畫面"
 
   display = next(category for category in settings["menu"] if category["id"] == "DISPLAY")
   brightness = next(group for group in display["groups"] if group["id"] == "DISP_BRIGHT")
