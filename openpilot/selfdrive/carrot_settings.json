@@ -604,20 +604,43 @@
           "zh": "外接 HUD",
           "groups": [
             {
-              "id": "HUD_BASIC",
-              "ko": "기본",
-              "en": "Basic",
-              "zh": "基本",
+              "id": "HUD_C4_DIRECT",
+              "ko": "C4 직접 HUD",
+              "en": "C4 Direct HUD",
+              "zh": "C4 直連 HUD",
               "params": [
                 "ClusterHud",
-                "ClusterHudBrightness",
-                "ClusterHudOrientation",
-                "ClusterHudMirror",
-                "ClusterHudTheme",
+                "ClusterHudLanguage",
+                "ClusterHudIndicatorInfo"
+              ]
+            },
+            {
+              "id": "HUD_MAC",
+              "ko": "Mac 외부 HUD",
+              "en": "Mac External HUD",
+              "zh": "Mac 外接 HUD",
+              "params": [
+                "ClusterMacHudEnabled",
+                "ClusterMacHudLanguage",
                 "ClusterMacHudStyle",
                 "ClusterMacHudPanel",
                 "ClusterMacHudPhoto",
                 "ClusterMacHudPhotoOpacity",
+                "ClusterHudMotionLevel",
+                "ClusterHudMotionAccel",
+                "ClusterMacHudWarp"
+              ]
+            },
+            {
+              "id": "HUD_BASIC",
+              "ko": "공통 표시",
+              "en": "Shared Display",
+              "zh": "共用顯示設定",
+              "params": [
+                "ClusterHudBrightness",
+                "ClusterHudOrientation",
+                "ClusterHudMirror",
+                "ClusterHudTheme",
                 "ClusterNaviMapTheme",
                 "ClusterNaviMapType",
                 "ClusterNaviMapFps"
@@ -701,7 +724,7 @@
           "zh": "網路與地圖",
           "params": [
             "HotspotOnBoot",
-              "JetlinkWifiEnabled",
+            "JetlinkWifiEnabled",
             "MapboxStyle"
           ]
         },
@@ -4750,18 +4773,33 @@
     {
       "group": "외부 HUD",
       "name": "ClusterHud",
-      "title": "외부 HUD 활성화(0)",
+      "title": "C4 직접 USB HUD",
       "descr": "0: 끄기\n1: TURZX 9.2인치\n본체 USB에 연결한 HUD에 적용됩니다. Jetson USB에 연결한 HUD는 이 설정과 무관하게 자동 실행됩니다. 시동 OFF 시 화면을 끄며, 항상 켜기는 HUD 디버그 설정을 따릅니다.\nJetson은 지원 런타임에서 추론 중 USB로 HUD·지도·신호등 정보를 받습니다. 구형 수신기는 업데이트 전까지 기존 Wi-Fi 경로를 사용합니다. 본체 출력은 10 FPS, eGPU 활성 시 5 FPS이며 Jetson 목표 출력은 10 FPS입니다.",
       "egroup": "CLUSTER HUD",
-      "etitle": "External HUD Display(0)",
+      "etitle": "C4 Direct USB HUD",
       "edescr": "0: Off\n1: TURZX 9.2 inch\nApplies to a USB HUD connected to this device. A USB HUD connected to Jetson starts automatically regardless of this setting. The display turns off with ignition; HUD Debug controls always-on output.\nSupported Jetson runtimes receive HUD, navigation and signal information over USB during inference. Older receivers retain their Wi-Fi path until updated. Device output is 10 FPS, or 5 FPS with an active eGPU. Jetson targets 10 FPS.",
       "cgroup": "外部 HUD",
-      "ctitle": "外接 HUD 顯示(0)",
+      "ctitle": "啟用 C4 直連 HUD",
       "cdescr": "0：關閉\n1：TURZX 9.2 吋\n適用於直接連接本機的 USB HUD。連接 Jetson USB 的 HUD 會自動啟動，不受此設定影響。熄火時關閉螢幕；HUD 除錯設定控制常亮。支援的 Jetson 執行環境在推理期間透過 USB 接收 HUD、導航及號誌資訊；較舊的接收端在更新前保留 Wi-Fi 路徑。本機輸出為 10 FPS，eGPU 啟用時為 5 FPS；Jetson 目標為 10 FPS。",
       "min": 0,
       "max": 1,
       "default": 0,
-      "unit": 1
+      "unit": 1,
+      "control": "select",
+      "options": {
+        "ko": [
+          "끄기",
+          "켜기 (TURZX)"
+        ],
+        "en": [
+          "Off",
+          "On (TURZX)"
+        ],
+        "zh": [
+          "關閉",
+          "啟用（TURZX）"
+        ]
+      }
     },
     {
       "group": "외부 HUD",
@@ -4884,19 +4922,63 @@
     {
       "group": "외부 HUD",
       "name": "ClusterMacHudStyle",
-      "title": "Mac HUD Style(0)",
-      "descr": "0: Local\n1: Original\n2: AR\n3: OEM\n4: Minimal\n5: Tesla\n6: BMW\n7: Hyundai",
+      "title": "Mac HUD 스타일",
+      "descr": "0: Mac 로컬 설정\n1: 원본\n2: AR\n3: OEM\n4: 미니멀\n5: Tesla\n6: BMW\n7: Hyundai\n8: 프리미엄\n9: 테크놀로지\n10: 가독성\n11: 통합",
       "egroup": "CLUSTER HUD",
-      "etitle": "Mac HUD Style(0)",
-      "edescr": "0: Local\n1: Original\n2: AR\n3: OEM\n4: Minimal\n5: Tesla\n6: BMW\n7: Hyundai",
+      "etitle": "Mac HUD Style",
+      "edescr": "0: Mac local\n1: Original\n2: AR\n3: OEM\n4: Minimal\n5: Tesla\n6: BMW\n7: Hyundai\n8: Premium\n9: Technology\n10: Clarity\n11: Fusion",
       "cgroup": "外部 HUD",
-      "ctitle": "Mac HUD 風格(0)",
-      "cdescr": "0: 本機設定\n1: 原版\n2: AR\n3: OEM\n4: 極簡\n5: Tesla\n6: BMW\n7: Hyundai",
+      "ctitle": "Mac HUD 風格",
+      "cdescr": "0: 沿用 Mac 本機\n1: 原版\n2: 科技 AR\n3: 原廠風\n4: 極簡\n5: Tesla\n6: BMW\n7: Hyundai\n8: 原廠高級感\n9: 科技感\n10: 資訊清楚\n11: 綜合版",
       "min": 0,
-      "max": 7,
+      "max": 11,
       "default": 0,
       "unit": 1,
-      "control": "select"
+      "control": "select",
+      "options": {
+        "ko": [
+          "Mac 로컬 설정",
+          "원본",
+          "AR",
+          "OEM",
+          "미니멀",
+          "Tesla",
+          "BMW",
+          "Hyundai",
+          "프리미엄",
+          "테크놀로지",
+          "가독성",
+          "통합"
+        ],
+        "en": [
+          "Mac local",
+          "Original",
+          "AR",
+          "OEM",
+          "Minimal",
+          "Tesla",
+          "BMW",
+          "Hyundai",
+          "Premium",
+          "Technology",
+          "Clarity",
+          "Fusion"
+        ],
+        "zh": [
+          "沿用 Mac 本機",
+          "原版",
+          "科技 AR",
+          "原廠風",
+          "極簡",
+          "Tesla",
+          "BMW",
+          "Hyundai",
+          "原廠高級感",
+          "科技感",
+          "資訊清楚",
+          "綜合版"
+        ]
+      }
     },
     {
       "group": "외부 HUD",
@@ -5246,6 +5328,247 @@
           "窄角攝影機",
           "廣角攝影機",
           "依車速自動切換"
+        ]
+      }
+    },
+    {
+      "group": "외부 HUD",
+      "name": "ClusterHudLanguage",
+      "title": "C4 직접 HUD 언어",
+      "descr": "C4 본체 USB HUD에만 적용합니다. 기기나 Mac 언어를 변경하지 않으며 이미 번역된 경고는 수신된 문구를 유지합니다.",
+      "egroup": "CLUSTER HUD",
+      "etitle": "C4 Direct HUD Language",
+      "edescr": "Only the C4 direct USB HUD. Does not change device or Mac language; already translated upstream alerts remain as received.",
+      "cgroup": "外部 HUD",
+      "ctitle": "C4 直連 HUD 語言",
+      "cdescr": "僅套用至 C4 直連 USB HUD，不改變裝置語言或 Mac HUD；已由其他模組翻譯的警告保留原文。",
+      "min": 0,
+      "max": 3,
+      "default": 0,
+      "unit": 1,
+      "control": "select",
+      "options": {
+        "ko": [
+          "기기 설정 따름",
+          "번체 중국어",
+          "영어",
+          "한국어"
+        ],
+        "en": [
+          "Follow device",
+          "Traditional Chinese",
+          "English",
+          "Korean"
+        ],
+        "zh": [
+          "跟隨裝置",
+          "繁體中文",
+          "English",
+          "한국어"
+        ]
+      }
+    },
+    {
+      "group": "외부 HUD",
+      "name": "ClusterHudIndicatorInfo",
+      "title": "방향지시등 진단 표시",
+      "descr": "두 줄의 방향지시등 출처·사유 진단 문구만 표시하거나 숨깁니다. 실제 방향지시등, 사각지대 및 안전 경고는 그대로 유지합니다.",
+      "egroup": "CLUSTER HUD",
+      "etitle": "Indicator Diagnostic Badge",
+      "edescr": "Show or hide only the two-line indicator source/reason diagnostic text. Actual indicator lamps, blindspot and safety alerts remain unchanged.",
+      "cgroup": "外部 HUD",
+      "ctitle": "方向燈診斷提示",
+      "cdescr": "僅顯示或隱藏兩行方向燈來源與作動原因的診斷文字；保留實際方向燈、盲點及安全警告。",
+      "min": 0,
+      "max": 1,
+      "default": 1,
+      "unit": 1,
+      "control": "select",
+      "options": {
+        "ko": [
+          "진단 문구 숨김",
+          "진단 문구 표시"
+        ],
+        "en": [
+          "Hide diagnostic text",
+          "Show diagnostic text"
+        ],
+        "zh": [
+          "隱藏診斷文字",
+          "顯示診斷文字"
+        ]
+      }
+    },
+    {
+      "group": "외부 HUD",
+      "name": "ClusterMacHudEnabled",
+      "title": "Mac 외부 HUD 활성화",
+      "descr": "Mac 외부 표시만 켜고 끕니다. JetLink, 추론 및 C4 직접 HUD는 변경하지 않습니다. 기존 시동/디버그 조건을 유지합니다. 정차 중 변경하고 최신 Mac helper를 사용하세요.",
+      "egroup": "CLUSTER HUD",
+      "etitle": "Enable Mac HUD",
+      "edescr": "Controls only the Mac external display, not JetLink, inference or C4 direct HUD. Existing ignition/debug conditions remain. Change while parked; requires an updated Mac helper.",
+      "cgroup": "外部 HUD",
+      "ctitle": "啟用 Mac 外接 HUD",
+      "cdescr": "僅啟停 Mac 外接顯示器，不關閉 JetLink App、AI 推理或 C4 直連 HUD。仍遵守原本點火與除錯顯示條件。請停車後調整；需要支援此設定的新版 Mac helper。",
+      "min": 0,
+      "max": 1,
+      "default": 1,
+      "unit": 1,
+      "control": "select",
+      "options": {
+        "ko": [
+          "끄기",
+          "켜기"
+        ],
+        "en": [
+          "Off",
+          "On"
+        ],
+        "zh": [
+          "關閉",
+          "啟用"
+        ]
+      }
+    },
+    {
+      "group": "외부 HUD",
+      "name": "ClusterMacHudLanguage",
+      "title": "Mac HUD 언어",
+      "descr": "Mac HUD 자체 문구와 번역만 변경합니다. C4에서 이미 번역한 경고는 수신 그대로 표시합니다. 0은 기기 설정을 따릅니다.",
+      "egroup": "CLUSTER HUD",
+      "etitle": "Mac HUD Language",
+      "edescr": "Changes Mac-rendered labels and translation only; C4-translated alert payloads remain as received. 0 follows the device.",
+      "cgroup": "外部 HUD",
+      "ctitle": "Mac HUD 語言",
+      "cdescr": "只切換 Mac HUD 的本機標籤與翻譯；C4 已翻譯的警告文字維持原文。0 恢復跟隨裝置。",
+      "min": 0,
+      "max": 3,
+      "default": 0,
+      "unit": 1,
+      "control": "select",
+      "options": {
+        "ko": [
+          "기기 설정 따름",
+          "번체 중국어",
+          "영어",
+          "한국어"
+        ],
+        "en": [
+          "Follow device",
+          "Traditional Chinese",
+          "English",
+          "Korean"
+        ],
+        "zh": [
+          "跟隨裝置",
+          "繁體中文",
+          "English",
+          "한국어"
+        ]
+      }
+    },
+    {
+      "group": "외부 HUD",
+      "name": "ClusterMacHudWarp",
+      "title": "Mac 강한 가속 배경 효과",
+      "descr": "강한 가속이 지속될 때만 양쪽 배경 효과를 표시합니다. 속도 효과 켜기 및 낮음/중간 강도가 필요합니다. AR, 기술, 프리미엄, BMW, Hyundai, Tesla, 통합 테마에서 지원하며 경고·방향지시등·제동·P/R 보호 조건을 유지합니다.",
+      "egroup": "CLUSTER HUD",
+      "etitle": "Mac Strong Acceleration Streaks",
+      "edescr": "Side background streaks only during sustained strong acceleration. Requires speed effects enabled and low/medium intensity; supported themes AR, technology, premium, BMW, Hyundai, Tesla, fusion. Existing alert, signal, brake and P/R guards remain.",
+      "cgroup": "外部 HUD",
+      "ctitle": "Mac 快速加速背景流光",
+      "cdescr": "快速且持續加速時才顯示兩側背景流光。須啟用速度光效且強度為低或中；支援 AR、科技感、原廠高級感、BMW、Hyundai、Tesla、綜合版。原有警告、方向燈、煞車及 P/R 防護仍優先。",
+      "min": 0,
+      "max": 2,
+      "default": 0,
+      "unit": 1,
+      "control": "select",
+      "options": {
+        "ko": [
+          "Mac 로컬 설정",
+          "끄기",
+          "켜기"
+        ],
+        "en": [
+          "Mac local",
+          "Off",
+          "On"
+        ],
+        "zh": [
+          "沿用 Mac 本機",
+          "關閉",
+          "開啟"
+        ]
+      }
+    },
+    {
+      "group": "외부 HUD",
+      "name": "ClusterHudMotionLevel",
+      "title": "Mac 모션 효과 강도",
+      "descr": "Mac 장식 효과만 조절합니다. 끄기는 강한 가속 배경 효과를 끄며 낮음/중간은 기존 밝기 제한을 유지합니다.",
+      "egroup": "CLUSTER HUD",
+      "etitle": "Mac Motion Effect Intensity",
+      "edescr": "Mac decorative effects only. Off disables strong acceleration streaks. Low/medium retain existing brightness limits.",
+      "cgroup": "外部 HUD",
+      "ctitle": "Mac 特效強度",
+      "cdescr": "只調整 Mac 裝飾特效；關閉時不顯示快速加速流光。低／中沿用既有亮度限制。",
+      "min": 0,
+      "max": 3,
+      "default": 0,
+      "unit": 1,
+      "control": "select",
+      "options": {
+        "ko": [
+          "Mac 로컬 설정",
+          "끄기",
+          "낮음",
+          "중간"
+        ],
+        "en": [
+          "Mac local",
+          "Off",
+          "Low",
+          "Medium"
+        ],
+        "zh": [
+          "沿用 Mac 本機",
+          "關閉",
+          "低",
+          "中"
+        ]
+      }
+    },
+    {
+      "group": "외부 HUD",
+      "name": "ClusterHudMotionAccel",
+      "title": "Mac 속도 모션 효과",
+      "descr": "Mac 속도 장식 효과 스위치입니다. 강한 가속 효과에도 켜기 및 강도 설정이 필요하며 실제 가감속을 변경하지 않습니다.",
+      "egroup": "CLUSTER HUD",
+      "etitle": "Mac Speed Motion Effects",
+      "edescr": "Mac speed decoration master switch. Strong acceleration streaks also require this enabled and non-off intensity. Does not change acceleration.",
+      "cgroup": "外部 HUD",
+      "ctitle": "Mac 速度光效",
+      "cdescr": "Mac 速度光效總開關。快速加速流光也需要開啟此項與非關閉強度；不影響實際加減速。",
+      "min": 0,
+      "max": 2,
+      "default": 0,
+      "unit": 1,
+      "control": "select",
+      "options": {
+        "ko": [
+          "Mac 로컬 설정",
+          "끄기",
+          "켜기"
+        ],
+        "en": [
+          "Mac local",
+          "Off",
+          "On"
+        ],
+        "zh": [
+          "沿用 Mac 本機",
+          "關閉",
+          "開啟"
         ]
       }
     }

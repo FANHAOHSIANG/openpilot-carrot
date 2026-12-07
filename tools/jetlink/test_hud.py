@@ -99,3 +99,10 @@ def test_snapshot_sends_fresh_instrument_sign_after_updating_submaster(monkeypat
   sm.updated['carState'] = True
   sm.valid['carState'] = False
   assert 'cluster_speed_limit_kph' not in snapshot()
+
+
+def test_independent_hud_preferences_are_display_only_allowlist():
+  assert {"ClusterMacHudEnabled", "ClusterMacHudLanguage", "ClusterMacHudWarp",
+          "ClusterHudMotionLevel", "ClusterHudMotionAccel"} <= set(p.PARAMS)
+  assert not {"ClusterHudLanguage", "ClusterHudIndicatorInfo"} & set(p.PARAMS)
+  assert len(p.PARAMS) == len(set(p.PARAMS))

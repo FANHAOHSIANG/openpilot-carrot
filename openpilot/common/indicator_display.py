@@ -62,6 +62,33 @@ ZH_TW_GLYPHS = frozenset(ord(c) for text in (
 ) for c in text)
 
 
+_EN_ORIGINS = {
+  'turn': 'TBT turn', 'lane': 'ATC lane change', 'tbt': 'TBT right',
+  'manual': 'Driver lane approach', 'manual_turn': 'Driver manual turn',
+  'model_path': 'Model path', 'model_desire': 'Model lane change',
+  'model_turn': 'Model turn', 'bluetooth': 'BT remote',
+}
+_EN_REASONS = {
+  'confirming': 'Checking conditions', 'approach': 'Approaching turn', 'turning': 'Turning',
+  'boundary': 'Approaching lane boundary', 'waiting_conditions': 'Waiting for lane/traffic',
+  'front': 'Waiting for front gap/relative speed', 'bsd': 'Right BSD detected',
+  'admission': 'Checking send conditions', 'inputs': 'Waiting for inputs', 'peer': 'Waiting for receiver',
+  'completed': 'Complete', 'returned': 'Returned to lane', 'geometry': 'Uncertain lane position',
+  'relabel': 'Lane position changed', 'driver_opposite': 'Driver steered opposite',
+  'driver': 'Driver input', 'driver_override': 'Driver input',
+  'route_or_distance': 'Route/distance condition ended', 'route': 'Route condition ended',
+  'timeout': 'Hold time ended', 'cancelled': 'Request ended', 'ended': 'Request ended',
+  'disabled': 'Disabled', 'start': 'Start condition ended', 'atc': 'Other ATC active',
+  'start_timeout': 'Lane change start timed out', 'isolation': 'Waiting for previous signal to end',
+  'turn_started': 'Turn started', 'maneuver': 'Lane change condition ended',
+  'interrupted': 'Lane change interrupted', 'route_jump': 'Route distance changed',
+  'invalid': 'Invalid input', 'active': 'Holding', 'waiting': 'Waiting to start',
+  'changing': 'Changing lane', 'finishing': 'Finishing lane change', 'trigger': 'Conditions met',
+}
+_EN_STATES = {'prepare': 'Prepare', 'request': 'Lamp requested', 'confirmed': 'Lamp confirmed', 'ended': 'Ended'}
+_EN_LAMPS = {'left': 'L ON', 'right': 'R ON', 'both': 'Both ON', 'off': 'OFF', 'unknown': 'Unconfirmed'}
+
+
 def _is_traditional_chinese(language):
   if isinstance(language, bytes):
     language = language.decode('utf-8', 'ignore')
@@ -110,6 +137,10 @@ def lines(value, language='ko'):
     direction = '左' if value['direction'] == 'left' else '右'
     return (f"{direction} · {_ZH_TW_ORIGINS[value['origin']]} · {_ZH_TW_STATES[value['state']]}",
             f"{_ZH_TW_REASONS[value['reason']]} / 原車方向燈 {_ZH_TW_LAMPS[value['lamp']]}")
+  if str(language or '').strip().lower().removeprefix('main_') in ('en', 'eng', 'english'):
+    direction = 'L' if value['direction'] == 'left' else 'R'
+    return (f"{direction} · {_EN_ORIGINS[value['origin']]} · {_EN_STATES[value['state']]}",
+            f"{_EN_REASONS[value['reason']]} / Vehicle lamp {_EN_LAMPS[value['lamp']]}")
   direction = '좌' if value['direction'] == 'left' else '우'
   lamp = {'left': '좌 ON', 'right': '우 ON', 'both': '양쪽 ON', 'off': 'OFF', 'unknown': '미확인'}[value['lamp']]
   return (f"{direction} · {ORIGINS[value['origin']]} · {STATES[value['state']]}",

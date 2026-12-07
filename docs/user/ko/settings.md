@@ -349,6 +349,11 @@ Bosch MRRevo14F 수신을 지원하는 버전에서 Bosch MRRevo14F 후보 차�
 
 `ClusterHud`(외부 HUD 활성화)는 **본체 USB에 직접 연결한 HUD**를 켜고 끄는 설정입니다. Jetson에 연결한 HUD는 이 값이 `0`이어도 자동 실행되며, 기본적으로 시동 OFF 시 화면을 끕니다. 시동 OFF에도 표시하려면 기존 `ClusterHudDebug`의 항상 켜기를 사용합니다. 밝기·화면 구성 설정은 Jetson HUD에도 적용됩니다.
 
+Carrot Web → 설정 → 표시 → 외부 HUD에서 **C4 직접 HUD**와 **Mac 외부 HUD**를 별도 그룹으로 설정합니다. 기존 `ClusterHud`는 C4 직접 USB 표시만 켜고 끕니다. `ClusterHudLanguage`는 기기 언어/번체 중국어/영어/한국어를 선택하며 `ClusterHudIndicatorInfo`는 방향지시등 진단 문구만 제어합니다(실제 방향지시등 및 안전 경고 유지).
+
+최신 Mac helper에서 `ClusterMacHudEnabled`는 기존 시동·디버그 조건을 유지하면서 Mac 표시만 제어합니다. JetLink 추론에는 영향을 주지 않습니다. `ClusterMacHudLanguage`는 Mac 자체 표시 언어이며 이미 번역된 경고는 그대로 표시합니다. 기존 스타일 1–7은 유지하고 8–11은 프리미엄, 테크놀로지, 가독성, 통합 테마입니다. `ClusterMacHudWarp`, `ClusterHudMotionLevel`, `ClusterHudMotionAccel`은 Mac 장식 효과이며 0은 로컬 설정을 따릅니다. 강한 가속 효과에는 낮음/중간 강도와 속도 효과 켜기, 지원 테마가 필요하며 기존 보호 조건은 유지됩니다. 정차 중 변경하세요. 구형 Mac helper는 새 값을 무시합니다. 밝기, 레이더, 화면 및 내비 설정은 공통입니다.
+
+
 ESP32-S3 Wi-Fi 디스플레이 지원은 제거되었습니다. USB 디스플레이를 Jetson에 연결하세요. 지원 수신기는 추론 중 제한된 USB 전송으로 HUD·지도·신호등 정보를 받으며, 구형 수신기는 업데이트 전까지 Wi-Fi를 사용합니다. Git Pull로 업데이트하고 Jetson 런타임이 바뀌면 양쪽 장치를 재부팅합니다.
 
 

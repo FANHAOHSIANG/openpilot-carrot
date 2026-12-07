@@ -584,10 +584,29 @@ def test_external_hud_brightness_and_orientation_use_catalog_controls(settings, 
   basic = next(group for group in hud["groups"] if group["id"] == "HUD_BASIC")
   screen = next(group for group in hud["groups"] if group["id"] == "HUD_SCREEN")
   assert basic["params"][:3] == [
-    "ClusterHud",
     "ClusterHudBrightness",
     "ClusterHudOrientation",
+    "ClusterHudMirror",
   ]
+  direct = next(group for group in hud["groups"] if group["id"] == "HUD_C4_DIRECT")
+  mac = next(group for group in hud["groups"] if group["id"] == "HUD_MAC")
+  assert direct["params"] == ["ClusterHud", "ClusterHudLanguage", "ClusterHudIndicatorInfo"]
+  assert mac["params"] == ["ClusterMacHudEnabled", "ClusterMacHudLanguage", "ClusterMacHudStyle",
+                           "ClusterMacHudPanel", "ClusterMacHudPhoto", "ClusterMacHudPhotoOpacity",
+                           "ClusterHudMotionLevel", "ClusterHudMotionAccel", "ClusterMacHudWarp"]
+  for name, maximum, default in (
+    ("ClusterHudLanguage", 3, 0), ("ClusterHudIndicatorInfo", 1, 1),
+    ("ClusterMacHudEnabled", 1, 1), ("ClusterMacHudLanguage", 3, 0),
+    ("ClusterMacHudStyle", 11, 0), ("ClusterMacHudWarp", 2, 0),
+    ("ClusterHudMotionLevel", 3, 0), ("ClusterHudMotionAccel", 2, 0),
+  ):
+    entry = by_name[name]
+    assert (entry["min"], entry["max"], entry["default"]) == (0, maximum, default)
+    assert entry["control"] == "select"
+    assert all(len(entry["options"][lang]) == maximum + 1 for lang in ("zh", "en", "ko"))
+    assert f'{{"{name}", {{PERSISTENT, INT, "{default}"}}}}' in PARAMS_KEYS_PATH.read_text(encoding="utf-8")
+  assert by_name["ClusterMacHudStyle"]["options"]["en"][1:8] == ["Original", "AR", "OEM", "Minimal", "Tesla", "BMW", "Hyundai"]
+  assert by_name["ClusterMacHudStyle"]["options"]["en"][8:] == ["Premium", "Technology", "Clarity", "Fusion"]
   assert screen["params"] == [
     "ClusterHudEncoder",
     "ClusterHudScreenMode",

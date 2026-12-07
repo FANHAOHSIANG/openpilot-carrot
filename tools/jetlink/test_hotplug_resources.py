@@ -159,12 +159,13 @@ def test_preview_worker_follows_display_lifetime(monkeypatch):
   assert builder.camera_previews() == {} and len(closed) == 2
 
 
-def test_jetson_panel_heartbeat_enables_preview_with_vehicle_switch_off(monkeypatch):
+@pytest.mark.parametrize("host", ["jetson", "mac"])
+def test_host_panel_heartbeat_enables_preview_with_vehicle_switch_off(monkeypatch, host):
   import hud_protocol
   import hud_camera
   from openpilot.common import jetlink_status
   created, closed = [], []
-  record = {'updated': 20., 'telemetry_updated': 20., 'peer': {'carrot_host': 'jetson'},
+  record = {'updated': 20., 'telemetry_updated': 20., 'peer': {'carrot_host': host},
             'telemetry': {'carrot_hud_connected': True}}
   monkeypatch.setattr(jetlink_status, '_fresh', lambda *a: record)
   monkeypatch.setattr(hud_protocol.time, 'monotonic', lambda: 20.)

@@ -258,6 +258,17 @@ class ClusterDisplayPreferencesParamReader:
                 self._params.get("LanguageSetting", return_default=True),
                 default=CLUSTER_LANGUAGE_ZH_TW,
             )
+            # Direct display override is not included in the remote HUD snapshot.
+            # Older installations or invalid values fall back to device language.
+            try:
+                override = self._params.get("ClusterHudLanguage", return_default=True)
+                if isinstance(override, bytes):
+                    override = override.decode("ascii")
+                language = {"1": "zh-TW", "2": "en", "3": "ko"}.get(str(override), language)
+            except Exception:
+                # A native Params extension from before this optional key was
+                # registered can raise UnknownKeyName, not KeyError.
+                pass
             is_metric = normalize_metric_setting(
                 self._params.get("IsMetric", return_default=True),
                 default=True,
@@ -435,7 +446,8 @@ class ClusterDrivingOverlayParamReader:
         try:
             value = self._params.get(key)
             return bool(int(value)) if value is not None else default
-        except (TypeError, ValueError, OSError, KeyError):
+        except Exception:
+            # Optional presentation preferences must not stop HUD output.
             return default
 
 
@@ -876,6 +888,7 @@ def run_demo(
         language=active_language,
         is_metric=active_is_metric,
     )
+    renderer.show_indicator_info = overlay_params.visible("ClusterHudIndicatorInfo", True)
     print(
         f"Display preferences initial: language={active_language} units={'metric' if active_is_metric else 'imperial'}",
         flush=True,
@@ -1263,6 +1276,7 @@ def run_demo(
                     renderer.set_panel_layout(next_panel_layout)
                 next_panel_layout_param_read = now + PANEL_LAYOUT_PARAM_POLL_SECONDS
             if now >= next_radar_param_read:
+                renderer.show_indicator_info = overlay_params.visible("ClusterHudIndicatorInfo", True)
                 renderer.show_floating_arrows = overlay_params.visible("ClusterHudFloatingArrows", False)
                 renderer.show_speed_limit_sign = overlay_params.visible("ClusterHudSpeedLimitSign", True)
                 next_radar_info_mode = radar_info_param_reader.read()
