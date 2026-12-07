@@ -459,7 +459,7 @@ function loadSettings(options = {}) {
       settingSearchEntries = [];
       clearSettingInitialLoadingState();
       if (meta) {
-        meta.textContent = "Failed: " + (e?.message || "unknown");
+        meta.textContent = getUIText("display_load_failed", "Failed: {detail}", {detail: e?.message || getUIText("display_unknown", "unknown")});
         meta.hidden = false;
       }
       throw e;

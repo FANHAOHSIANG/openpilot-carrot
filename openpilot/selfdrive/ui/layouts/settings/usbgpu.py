@@ -1,11 +1,36 @@
+import re
 import threading
 
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.system.hardware.usbgpu import check_usbgpu, get_usbgpu_device, usbgpu_status
-from openpilot.system.ui.lib.multilang import tr
+from openpilot.system.ui.lib.multilang import tr, tr_noop
 from openpilot.system.ui.widgets import Widget
 from openpilot.system.ui.widgets.list_view import button_item, text_item
 from openpilot.system.ui.widgets.scroller_tici import Scroller
+
+
+# Exact device status texts consumed by the settings display. Keep raw values for unknown errors.
+_STATUS_TEXTS = frozenset((
+  tr_noop('not checked'),
+  tr_noop('not connected'),
+  tr_noop('checking...'),
+  tr_noop('no errors'),
+  tr_noop('not detected'),
+  tr_noop('multiple devices'),
+  tr_noop('firmware mismatch'),
+  tr_noop('startup failed'),
+  tr_noop('loading'),
+  tr_noop('reboot to compile'),
+  tr_noop('active'),
+  tr_noop('model not compiled'),
+  tr_noop('ready'),
+  tr_noop('USB not connected'),
+  tr_noop('GPU check timed out'),
+  tr_noop('12V / PCIe not ready'),
+  tr_noop('GPU incompatible'),
+  tr_noop('USB disconnected during GPU check'),
+  tr_noop('USB link errors'),
+))
 
 
 class UsbGpuLayout(Widget):
@@ -16,7 +41,7 @@ class UsbGpuLayout(Widget):
     self._scroller = Scroller([
       text_item(lambda: tr("eGPU Status"), self._status),
       text_item(lambda: tr("USB Link"), self._link),
-      text_item(lambda: tr("Connection Check"), lambda: self._check_result),
+      text_item(lambda: tr("Connection Check"), lambda: self._display_result(self._check_result)),
       button_item(lambda: tr("Check eGPU"), lambda: tr("CHECK"),
                   lambda: tr("Checks USB 5 Gbps, firmware, 12V/PCIe, and GPU execution."),
                   callback=self._start_check, enabled=ui_state.is_offroad),
@@ -26,15 +51,26 @@ class UsbGpuLayout(Widget):
   def _status() -> str:
     recovery = getattr(ui_state, 'usbgpu_recovery_badge', None)
     if recovery and not ui_state.usbgpu_active:
-      return recovery[0]
-    return usbgpu_status(ui_state.usbgpu_compiled, ui_state.usbgpu_loading, ui_state.usbgpu_active,
-                         ui_state.usbgpu_startup_failed, compile_pending=ui_state.usbgpu_compile_pending)
+      return tr(recovery[0])
+    return UsbGpuLayout._display_result(usbgpu_status(
+      ui_state.usbgpu_compiled, ui_state.usbgpu_loading, ui_state.usbgpu_active,
+      ui_state.usbgpu_startup_failed, compile_pending=ui_state.usbgpu_compile_pending))
+
+  @staticmethod
+  def _display_result(text: str) -> str:
+    match = re.fullmatch(r"slow USB \((\d+) Mbps\)", text)
+    if match:
+      return tr("slow USB ({speed} Mbps)").format(speed=match[1])
+    match = re.fullmatch(r"USB link (\d+) Mbps", text)
+    if match:
+      return tr("USB link {speed} Mbps").format(speed=match[1])
+    return tr(text) if text in _STATUS_TEXTS else text
 
   @staticmethod
   def _link() -> str:
     device = get_usbgpu_device()
     if device is None:
-      return "not connected"
+      return tr("not connected")
     return f"{device.speed_mbps // 1000} Gbps" if device.speed_mbps >= 1000 and device.speed_mbps % 1000 == 0 \
       else f"{device.speed_mbps} Mbps"
 

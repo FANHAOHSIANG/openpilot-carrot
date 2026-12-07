@@ -508,3 +508,14 @@ def test_photo_navigation_labels_and_gauge_fonts():
   assert localize_navi_debug_severity("zh-TW", "warning") == "警告"
   assert localize_navi_debug_severity("en", "warning") == "WARNING"
   assert ZH_TW_GLYPHS | NAVI_DEBUG_ZH_TW_GLYPHS <= set(ClusterUiRenderer._navi_font_codepoints())
+
+
+def test_alert_fallback_is_display_only_and_handles_pretranslated_c4_packets():
+  from cluster_models import ClusterAlert
+  alert = ClusterAlert("TAKE CONTROL IMMEDIATELY", "CAN Bus Disconnected: Check Connections", 3, 2)
+  zh = ClusterUiRenderer(language="zh-TW")
+  translated = zh._cluster_alert_text(alert)
+  assert translated == ("請立刻接手控制", "CAN 匯流排中斷：請檢查連線")
+  assert zh._cluster_alert_text(ClusterAlert(*translated, 3, 2)) == translated
+  assert alert.text1 == "TAKE CONTROL IMMEDIATELY" and alert.status == 2 and alert.size == 3
+  assert ClusterUiRenderer(language="en")._cluster_alert_text(alert) == (alert.text1, alert.text2)

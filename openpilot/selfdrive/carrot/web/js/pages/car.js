@@ -503,7 +503,7 @@ async function loadCars(options = {}) {
   if (CARS?.makers) {
     if (!background) {
       const sources = (CARS.sources || []).join(", ");
-      carMeta.textContent = sources ? ("sources: " + sources) : "ok";
+      carMeta.textContent = sources ? getUIText("vehicle_sources", "sources: {sources}", {sources}) : getUIText("vehicle_load_ok", "ok");
       renderMakers();
       CURRENT_MAKER = null;
       showCarScreen("makers", false);
@@ -524,10 +524,10 @@ async function loadCars(options = {}) {
   try {
     const j = await ensureCarsLoaded();
     const sources = (j.sources || []).join(", ");
-    carMeta.textContent = sources ? ("sources: " + sources) : "ok";
+    carMeta.textContent = sources ? getUIText("vehicle_sources", "sources: {sources}", {sources}) : getUIText("vehicle_load_ok", "ok");
     renderMakers();
   } catch (e) {
-    carMeta.textContent = "Failed: " + (e?.message || "unknown");
+    carMeta.textContent = getUIText("display_load_failed", "Failed: {detail}", {detail: e?.message || getUIText("display_unknown", "unknown")});
     return;
   }
 }
@@ -555,7 +555,7 @@ function renderModels(maker) {
   modelList.innerHTML = "";
   const arr = (CARS.makers && CARS.makers[maker]) ? CARS.makers[maker] : [];
   modelTitle.textContent = maker;
-  modelMeta.textContent = `${arr.length} models`;
+  modelMeta.textContent = getUIText("vehicle_model_count", "{count} models", {count: arr.length});
 
   for (const fullLine of arr) {
     const modelOnly = stripMaker(fullLine, maker);
