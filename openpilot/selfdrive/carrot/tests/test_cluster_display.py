@@ -102,6 +102,11 @@ def test_display_preference_reader_uses_param_defaults_and_values():
   reader._params = FakeParams({})
   assert reader.read() == ("zh-TW", True)
 
+  for value, expected in ((0, "ko"), (b"1", "zh-TW"), (2, "en"), ("3", "ko"), (99, "ko"), (b"bad", "ko")):
+    reader._params = FakeParams({"LanguageSetting": "main_ko", "ClusterHudLanguage": value, "IsMetric": b"0"})
+    assert reader.read() == (expected, False)
+
+
 
 @pytest.mark.parametrize(
   ("show_date_time", "expected"),
@@ -508,3 +513,20 @@ def test_photo_navigation_labels_and_gauge_fonts():
   assert localize_navi_debug_severity("zh-TW", "warning") == "警告"
   assert localize_navi_debug_severity("en", "warning") == "WARNING"
   assert ZH_TW_GLYPHS | NAVI_DEBUG_ZH_TW_GLYPHS <= set(ClusterUiRenderer._navi_font_codepoints())
+
+def test_optional_indicator_info_switch_preserves_alert_overlay(monkeypatch):
+  from openpilot.common import indicator_display
+  calls = []
+  renderer = ClusterUiRenderer()
+  for name in ('_ev6_park_screen_active', '_ev6_reverse_screen_active'):
+    monkeypatch.setattr(renderer, name, lambda *_: False)
+  monkeypatch.setattr(renderer, '_render_world', lambda *_: calls.append('world'))
+  monkeypatch.setattr(renderer, '_draw_hud', lambda *_: calls.append('hud'))
+  monkeypatch.setattr(renderer, '_draw_alert_overlay', lambda *_: calls.append('alert'))
+  monkeypatch.setattr(indicator_display, 'draw', lambda *_, **__: calls.append('indicator'))
+  state = SimpleNamespace(alert=object())
+  for enabled, expected in ((True, ['world','hud','indicator','alert']), (False, ['world','hud','alert'])):
+    renderer.show_indicator_info = enabled
+    calls.clear()
+    renderer.render(state, (False, False))
+    assert calls == expected

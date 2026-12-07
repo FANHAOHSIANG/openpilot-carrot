@@ -21,6 +21,8 @@ SERVICES = ('carState', 'carParams', 'modelV2', 'radarState', 'liveTracks', 'lon
 PARAMS = ('ClusterHud', 'ClusterHudDebug', 'ClusterHudBrightness', 'ClusterHudOrientation',
           'ClusterHudMirror', 'ClusterHudTheme', 'ClusterHudRadarInfo', 'ClusterHudRadarDisplay',
           'ClusterMacHudStyle', 'ClusterMacHudPanel', 'ClusterMacHudPhoto', 'ClusterMacHudPhotoOpacity',
+          'ClusterMacHudEnabled', 'ClusterMacHudLanguage', 'ClusterMacHudWarp',
+          'ClusterHudMotionLevel', 'ClusterHudMotionAccel',
           'ClusterHudRadarSourceColor', 'ClusterHudCameraViewMode', 'ClusterHudPanelLayout',
           'ClusterHudScreenMode', 'ShowPlotMode', 'LanguageSetting', 'IsMetric', 'ShowDateTime',
           'IsOnroad', 'CarParams', 'CalibrationParams', 'CustomSteerRatio', 'SteerActuatorDelay',
@@ -119,7 +121,7 @@ class SnapshotBuilder:
     now = time.monotonic()
     link = _fresh(LINK_STATUS, now)
     try:
-      host_display = (host_label(link.get('peer')) == 'jetSON' and
+      host_display = (host_label(link.get('peer')) in ('jetSON', 'MAC') and
                       0 <= now - float(link['telemetry_updated']) < 3 and
                       link['telemetry'].get('carrot_hud_connected') is True)
     except (KeyError, TypeError, ValueError):

@@ -357,6 +357,11 @@ Display contains 34 settings. External-HUD settings control the layout and outpu
 
 `ClusterHud` (External HUD Display) switches a **direct USB HUD** on or off. A HUD connected to Jetson starts automatically even when this value is `0`, and normally turns its display off with ignition. Use the existing always-on `ClusterHudDebug` modes to keep it visible offroad. Brightness and layout settings also apply to the Jetson HUD.
 
+In Carrot Web → Settings → Display → External HUD, **C4 Direct HUD** and **Mac External HUD** have separate sections. The existing `ClusterHud` switch remains C4-only. `ClusterHudLanguage` selects device / Traditional Chinese / English / Korean for the direct HUD, and `ClusterHudIndicatorInfo` controls only the indicator diagnostic text (not turn lamps or safety alerts).
+
+On an updated Mac helper, `ClusterMacHudEnabled` independently controls the display, retaining ignition/debug conditions and leaving JetLink inference active. `ClusterMacHudLanguage` overrides locally rendered labels; upstream-translated alerts remain as received. Mac style IDs 1–7 remain unchanged, and 8–11 select Premium, Technology, Clarity and Fusion. `ClusterMacHudWarp`, `ClusterHudMotionLevel` and `ClusterHudMotionAccel` control decorative acceleration effects; zero preserves Mac local settings. Strong streaks require non-off intensity, speed effects enabled and a supported theme, with all existing visual guards intact. Change these settings while parked; older Mac helpers ignore new values. Shared brightness, radar, screen and navigation settings remain shared.
+
+
 ESP32-S3 Wi-Fi display support has been removed. Connect the USB display to Jetson. Supported receivers accept HUD, navigation and signal information over bounded USB transfers during inference; older receivers keep Wi-Fi until updated. Update through Git Pull and reboot both devices when the Jetson runtime changes.
 
 

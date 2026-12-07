@@ -23,6 +23,9 @@ def test_all_bounded_keys_and_lamp_phases_preserved():
   assert set(display.ORIGINS) == set(display._ZH_TW_ORIGINS)
   assert set(display.REASONS) == set(display._ZH_TW_REASONS)
   assert set(display.STATES) == set(display._ZH_TW_STATES)
+  assert set(display.ORIGINS) == set(display._EN_ORIGINS)
+  assert set(display.REASONS) == set(display._EN_REASONS)
+  assert set(display.STATES) == set(display._EN_STATES)
   lamp_labels = {'left': '左 ON', 'right': '右 ON', 'both': '雙側 ON', 'off': 'OFF', 'unknown': '未確認'}
   for origin, reason, state, direction, lamp in product(
       display.ORIGINS, display.REASONS, display.STATES, ('left', 'right'), lamp_labels):
@@ -39,7 +42,8 @@ def test_all_bounded_keys_and_lamp_phases_preserved():
 
 def test_other_languages_keep_legacy_behavior_and_source_is_not_faked():
   value = sample(state='confirmed', origin='lane', reason='changing')
-  assert display.lines(value) == display.lines(value, 'ko') == display.lines(value, 'en')
+  assert display.lines(value) == display.lines(value, 'ko')
+  assert display.lines(value, 'en') == ('L · ATC lane change · Lamp confirmed', 'Changing lane / Vehicle lamp OFF')
   first, second = display.lines(value, 'zh-TW')
   assert 'ATC' in first and '點燈已確認' in first and second.endswith('OFF')
   assert 'TBT' in display.lines(sample(origin='turn'), 'zh-TW')[0]
