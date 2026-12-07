@@ -63,7 +63,7 @@ msgstr "APN 設定"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Abnormal tire stiffness"
-msgstr ""
+msgstr "輪胎剛性異常"
 
 #: openpilot/selfdrive/ui/widgets/offroad_alerts.py
 msgid "Acknowledge Excessive Actuation"
@@ -71,7 +71,7 @@ msgstr "確認過度作動"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Adaptive Cruise Disabled"
-msgstr ""
+msgstr "ACC 已停用"
 
 #: openpilot/system/ui/widgets/network.py
 msgid "Advanced"
@@ -95,7 +95,7 @@ msgstr "持續啟用駕駛監控"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Angle offset too high (Offset: {angle_offset:.1f}°)"
-msgstr ""
+msgstr "方向盤角度偏移過大（偏移：{angle_offset:.1f}°）"
 
 #: openpilot/selfdrive/ui/layouts/settings/device.py
 msgid "Are you sure you want to power off?"
@@ -132,7 +132,7 @@ msgstr "前往 connect.comma.ai 成為 comma prime 會員"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Bookmark Saved"
-msgstr ""
+msgstr "書籤已儲存"
 
 #: openpilot/selfdrive/ui/widgets/pairing_dialog.py
 msgid "Bookmark connect.comma.ai to your home screen to use it like an app"
@@ -140,15 +140,15 @@ msgstr "將 connect.comma.ai 加到主畫面，像 App 一樣使用"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "CAN Bus Disconnected"
-msgstr ""
+msgstr "CAN 匯流排中斷"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "CAN Bus Disconnected: Check Connections"
-msgstr ""
+msgstr "CAN 匯流排中斷：請檢查連線"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "CAN Error: Check Connections!!"
-msgstr ""
+msgstr "CAN 錯誤：請檢查連線！"
 
 #: openpilot/selfdrive/ui/layouts/settings/device.py
 msgid "CHANGE"
@@ -173,39 +173,39 @@ msgstr "連線中..."
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Calibrating"
-msgstr ""
+msgstr "校正中"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Calibration Incomplete"
-msgstr ""
+msgstr "校正尚未完成"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Calibration Invalid"
-msgstr ""
+msgstr "校正無效"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Calibration Invalid: Remount Device & Recalibrate"
-msgstr ""
+msgstr "校正無效：請重新安裝裝置並校正"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Calibration in Progress"
-msgstr ""
+msgstr "正在校正"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Camera Frame Rate Low"
-msgstr ""
+msgstr "攝影機影格率過低"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Camera Frame Rate Low: Reboot Your Device"
-msgstr ""
+msgstr "攝影機影格率過低：請重新啟動裝置"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Camera Malfunction"
-msgstr ""
+msgstr "攝影機故障"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Camera Malfunction: Reboot Your Device"
-msgstr ""
+msgstr "攝影機故障：請重新啟動裝置"
 
 #: openpilot/system/ui/widgets/confirm_dialog.py
 #: openpilot/system/ui/widgets/keyboard.py
@@ -216,7 +216,7 @@ msgstr "取消"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Cancel Pressed"
-msgstr ""
+msgstr "已按下取消鍵"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Car Detected in Blindspot"
@@ -224,7 +224,7 @@ msgstr "盲點偵測到車輛"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Car Unrecognized"
-msgstr ""
+msgstr "無法辨識車輛"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Car in Blindspot"
@@ -248,11 +248,11 @@ msgstr "若車輛通電，變更此設定將重新啟動 openpilot。"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Check Hardware"
-msgstr ""
+msgstr "請檢查硬體"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Check tires, pressure, or alignment (Factor: {stiffness_factor:.1f})"
-msgstr ""
+msgstr "請檢查輪胎、胎壓或定位（係數：{stiffness_factor:.1f}）"
 
 #: openpilot/selfdrive/ui/widgets/pairing_dialog.py
 msgid "Click \"add new device\" and scan the QR code on the right"
@@ -264,7 +264,7 @@ msgstr "關閉"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Communication Issue Between Processes"
-msgstr ""
+msgstr "程序間通訊異常"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Confirm Lane Change"
@@ -272,19 +272,19 @@ msgstr "請確認變換車道"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Controls Mismatch"
-msgstr ""
+msgstr "控制狀態不一致"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Cruise Fault: Restart the Car"
-msgstr ""
+msgstr "巡航系統故障：請重新啟動車輛"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Cruise Fault: Restart the car to engage"
-msgstr ""
+msgstr "巡航系統故障：請重新啟動車輛後再啟用"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Cruise Is Off"
-msgstr ""
+msgstr "巡航已關閉"
 
 #: openpilot/selfdrive/ui/layouts/settings/software.py
 msgid "Current Version"
@@ -300,15 +300,15 @@ msgstr "下載"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Dashcam Mode"
-msgstr ""
+msgstr "行車記錄器模式"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Dashcam mode"
-msgstr ""
+msgstr "行車記錄器模式"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Dashcam mode for unsupported car"
-msgstr ""
+msgstr "不支援此車型：行車記錄器模式"
 
 #: openpilot/selfdrive/ui/layouts/onboarding.py
 msgid "Decline"
@@ -328,15 +328,15 @@ msgstr "裝置"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Device Fell Off Mount"
-msgstr ""
+msgstr "裝置脫離固定座"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Device Remount Detected: Recalibrating"
-msgstr ""
+msgstr "偵測到裝置重新安裝：重新校正中"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Disable your car's stock LKAS to engage"
-msgstr ""
+msgstr "請關閉原車 LKAS 後再啟用"
 
 #: openpilot/selfdrive/ui/layouts/settings/toggles.py
 msgid "Disengage on Accelerator Pedal"
@@ -364,7 +364,7 @@ msgstr "駕駛分心程度過高"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Donate logs to Twilsonco to get it added!"
-msgstr ""
+msgstr "請提供紀錄給 Twilsonco，以協助新增支援！"
 
 #: openpilot/selfdrive/ui/layouts/settings/device.py
 msgid "Dongle ID"
@@ -380,15 +380,15 @@ msgstr "下載"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Drive Above {speed}"
-msgstr ""
+msgstr "請以高於 {speed} 的速度行駛"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Drive above {speed} to engage"
-msgstr ""
+msgstr "車速須高於 {speed} 才能啟用"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Drive to Calibrate"
-msgstr ""
+msgstr "請行駛以完成校正"
 
 #: openpilot/selfdrive/ui/layouts/settings/device.py
 msgid "Driver Camera"
@@ -404,7 +404,7 @@ msgstr "駕駛無回應"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Driving Model Lagging"
-msgstr ""
+msgstr "行車模型延遲"
 
 #: openpilot/selfdrive/ui/layouts/settings/toggles.py
 msgid "Driving Personality"
@@ -412,7 +412,7 @@ msgstr "駕駛風格"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Driving Personality: {personality}"
-msgstr ""
+msgstr "駕駛風格：{personality}"
 
 #: openpilot/system/ui/widgets/network.py
 msgid "EDIT"
@@ -432,11 +432,11 @@ msgstr "實驗模式已開啟"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Electronic Stability Control Active"
-msgstr ""
+msgstr "ESC 電子車身穩定系統作動中"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Electronic Stability Control Disabled"
-msgstr ""
+msgstr "ESC 電子車身穩定系統已停用"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Emergency Braking: Risk of Collision"
@@ -453,7 +453,7 @@ msgstr "啟用 ADB"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Enable Adaptive Cruise to Engage"
-msgstr ""
+msgstr "請開啟 ACC 後再啟用"
 
 #: openpilot/selfdrive/ui/layouts/settings/toggles.py
 msgid "Enable Lane Departure Warnings"
@@ -461,7 +461,7 @@ msgstr "啟用偏離車道警示"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Enable Main Switch to Engage"
-msgstr ""
+msgstr "請開啟巡航主開關後再啟用"
 
 #: openpilot/system/ui/widgets/network.py
 msgid "Enable Roaming"
@@ -491,7 +491,7 @@ msgstr "啟用 openpilot 縱向控制（alpha）切換，以使用實驗模式�
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Enable your car's LKAS to engage"
-msgstr ""
+msgstr "請開啟原車 LKAS 後再啟用"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Ensure road ahead is clear"
@@ -523,7 +523,7 @@ msgstr "錯誤"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Excessive Actuation"
-msgstr ""
+msgstr "過度作動"
 
 #: openpilot/selfdrive/ui/layouts/settings/toggles.py
 msgid "Experimental Mode"
@@ -541,7 +541,7 @@ msgstr "正在遺忘..."
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Fan Malfunction"
-msgstr ""
+msgstr "風扇故障"
 
 #: openpilot/selfdrive/ui/widgets/setup.py
 msgid "Finish Setup"
@@ -569,7 +569,7 @@ msgstr "良好"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Gas: {gas}%, Steer: {steer}%"
-msgstr ""
+msgstr "GAS：{gas}%，轉向：{steer}%"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Gear not D"
@@ -585,7 +585,7 @@ msgstr "高"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Harness Relay Malfunction"
-msgstr ""
+msgstr "線束繼電器故障"
 
 #: openpilot/system/ui/widgets/network.py
 msgid "Hidden Network"
@@ -593,7 +593,7 @@ msgstr "隱藏網路"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "High CPU Usage"
-msgstr ""
+msgstr "CPU 使用率過高"
 
 #: openpilot/selfdrive/ui/layouts/settings/software.py
 msgid "INSTALL"
@@ -609,7 +609,7 @@ msgstr "安裝更新"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Invalid LKAS setting"
-msgstr ""
+msgstr "LKAS 設定無效"
 
 #: openpilot/selfdrive/ui/layouts/settings/developer.py
 msgid "Joystick Debug Mode"
@@ -617,15 +617,15 @@ msgstr "搖桿除錯模式"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Joystick Mode"
-msgstr ""
+msgstr "搖桿模式"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "LKAS Fault: Restart the Car"
-msgstr ""
+msgstr "LKAS 故障：請重新啟動車輛"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "LKAS Fault: Restart the car to engage"
-msgstr ""
+msgstr "LKAS 故障：請重新啟動車輛後再啟用"
 
 #: openpilot/selfdrive/ui/widgets/ssh_key.py
 msgid "LOADING"
@@ -641,11 +641,11 @@ msgstr "偵測到車道偏移"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Lateral Maneuver Mode"
-msgstr ""
+msgstr "橫向操作模式"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Likely Hardware Issue"
-msgstr ""
+msgstr "可能是硬體問題"
 
 #: openpilot/selfdrive/selfdrived/events.py
 #: openpilot/selfdrive/ui/layouts/settings/developer.py
@@ -658,7 +658,7 @@ msgstr "電量不足"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Low Communication Rate Between Processes"
-msgstr ""
+msgstr "程序間通訊頻率過低"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Low Memory"
@@ -666,7 +666,7 @@ msgstr "記憶體不足"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Low Memory: Reboot Your Device"
-msgstr ""
+msgstr "記憶體不足：請重新啟動裝置"
 
 #: openpilot/selfdrive/ui/onroad/hud_renderer.py
 msgid "MAX"
@@ -679,7 +679,7 @@ msgstr "最大化上傳訓練資料，以改進 openpilot 的駕駛模型。"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Model uncertain at this speed"
-msgstr ""
+msgstr "模型在此車速下的判斷不確定"
 
 #: openpilot/selfdrive/ui/layouts/settings/device.py
 msgid "N/A"
@@ -687,11 +687,11 @@ msgstr "無"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "NNFF Torque Controller loaded"
-msgstr ""
+msgstr "NNFF 扭矩控制器已載入"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "NNFF Torque Controller not available"
-msgstr ""
+msgstr "NNFF 扭矩控制器無法使用"
 
 #: openpilot/selfdrive/ui/layouts/sidebar.py
 msgid "NO"
@@ -784,11 +784,11 @@ msgstr "請連線至 Wi‑Fi 以完成初始化配對"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Posenet Speed Invalid"
-msgstr ""
+msgstr "Posenet 速度無效"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Possible Hardware Issue"
-msgstr ""
+msgstr "可能有硬體問題"
 
 #: openpilot/selfdrive/ui/layouts/settings/device.py
 msgid "Power Off"
@@ -796,19 +796,19 @@ msgstr "關機"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Press Resume"
-msgstr ""
+msgstr "請按 RES"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Press Resume to Exit Brake Hold"
-msgstr ""
+msgstr "請按 RES 解除煞車保持"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Press Resume to Exit Standstill"
-msgstr ""
+msgstr "請按 RES 解除停止狀態"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Press Set to Engage"
-msgstr ""
+msgstr "請按 SET 啟用"
 
 #: openpilot/system/ui/widgets/network.py
 msgid "Prevent large data uploads when on a metered Wi-Fi connection"
@@ -826,7 +826,7 @@ msgstr "預覽車內鏡頭以確保駕駛監控視野良好。（車輛須熄火
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Process Not Running"
-msgstr ""
+msgstr "程序未執行"
 
 #: openpilot/selfdrive/ui/widgets/pairing_dialog.py
 msgid "QR Code Error"
@@ -846,11 +846,11 @@ msgstr "檢視"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Radar Error: Restart the Car"
-msgstr ""
+msgstr "雷達錯誤：請重新啟動車輛"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Radar Temporarily Unavailable"
-msgstr ""
+msgstr "雷達暫時無法使用"
 
 #: openpilot/selfdrive/ui/layouts/settings/device.py
 msgid "Reboot"
@@ -866,11 +866,11 @@ msgstr "重新啟動並更新"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Reboot your Device"
-msgstr ""
+msgstr "請重新啟動裝置"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Recalibrating"
-msgstr ""
+msgstr "重新校正中"
 
 #: openpilot/selfdrive/ui/layouts/settings/toggles.py
 msgid "Record and Upload Driver Camera"
@@ -888,7 +888,7 @@ msgstr "行車時錄製並儲存麥克風音訊。音訊將包含在 comma conne
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Recording Audio Feedback"
-msgstr ""
+msgstr "正在錄製語音回饋"
 
 #: openpilot/selfdrive/ui/layouts/settings/device.py
 msgid "Regulatory"
@@ -900,7 +900,7 @@ msgstr "從容"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Release Brake to Engage"
-msgstr ""
+msgstr "請放開煞車後再啟用"
 
 #: openpilot/selfdrive/ui/widgets/prime.py
 msgid "Remote access"
@@ -912,11 +912,11 @@ msgstr "遠端擷圖"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Remount Detected: Recalibrating"
-msgstr ""
+msgstr "偵測到重新安裝：重新校正中"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Remount Device (Pitch: {pitch:.1f}°, Yaw: {yaw:.1f}°)"
-msgstr ""
+msgstr "請重新安裝裝置（俯仰：{pitch:.1f}°，偏航：{yaw:.1f}°）"
 
 #: openpilot/selfdrive/ui/widgets/ssh_key.py
 msgid "Request timed out"
@@ -978,7 +978,7 @@ msgstr "安全帶未繫妥"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Security Key Not Available"
-msgstr ""
+msgstr "安全金鑰無法取得"
 
 #: openpilot/system/ui/widgets/option_dialog.py
 msgid "Select"
@@ -994,11 +994,11 @@ msgstr "選取語言"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Selfdrive Process Lagging: Reboot Your Device"
-msgstr ""
+msgstr "Selfdrive 程序延遲：請重新啟動裝置"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Sensor Data Invalid"
-msgstr ""
+msgstr "感測器資料無效"
 
 #: openpilot/selfdrive/ui/layouts/settings/device.py
 msgid "Serial"
@@ -1006,7 +1006,7 @@ msgstr "序號"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Slow down to engage"
-msgstr ""
+msgstr "請減速後再啟用"
 
 #: openpilot/selfdrive/ui/widgets/offroad_alerts.py
 msgid "Snooze Update"
@@ -1014,7 +1014,7 @@ msgstr "延後更新"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "SoftHold"
-msgstr ""
+msgstr "柔性停止保持"
 
 #: openpilot/selfdrive/ui/layouts/settings/settings.py
 msgid "Software"
@@ -1022,15 +1022,15 @@ msgstr "軟體"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Speed Error: {error:.1f} m/s"
-msgstr ""
+msgstr "速度誤差：{error:.1f} m/s"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Speed Too High"
-msgstr ""
+msgstr "車速過高"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Speed too low"
-msgstr ""
+msgstr "車速過低"
 
 #: openpilot/selfdrive/ui/layouts/settings/toggles.py
 msgid "Standard"
@@ -1038,7 +1038,7 @@ msgstr "標準"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Steer Assist Unavailable Below {speed}"
-msgstr ""
+msgstr "車速低於 {speed} 時無法使用轉向輔助"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Steer Left"
@@ -1058,11 +1058,11 @@ msgstr "確認安全後向右轉動方向盤以開始變換車道"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Steer ratio mismatch"
-msgstr ""
+msgstr "轉向比不符"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Steering Assist Temporarily Unavailable"
-msgstr ""
+msgstr "轉向輔助暫時無法使用"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Steering Pressed"
@@ -1070,15 +1070,15 @@ msgstr "方向盤受到操作"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Steering Temporarily Unavailable"
-msgstr ""
+msgstr "轉向暫時無法使用"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Steering misalignment detected"
-msgstr ""
+msgstr "偵測到轉向偏移"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Steering rack geometry may be off (Ratio: {steer_ratio:.1f})"
-msgstr ""
+msgstr "轉向機幾何可能不準確（轉向比：{steer_ratio:.1f}）"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Stock AEB: Risk of Collision"
@@ -1090,7 +1090,7 @@ msgstr "原廠 LKAS：偵測到車道偏移"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Switch to Traffic-Aware Cruise Control to engage"
-msgstr ""
+msgstr "請切換至交通感知巡航控制後再啟用"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "System Initializing"
@@ -1135,7 +1135,7 @@ msgstr "網路共享密碼"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Toggle stock LKAS on or off to engage"
-msgstr ""
+msgstr "請切換原車 LKAS 開關後再啟用"
 
 #: openpilot/selfdrive/ui/layouts/settings/settings.py
 msgid "Toggles"
@@ -1151,7 +1151,7 @@ msgstr "請握住方向盤：未偵測到臉部"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Turn Exceeds Steering Limit"
-msgstr ""
+msgstr "轉彎超出轉向能力"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Turning Left"
@@ -1175,7 +1175,7 @@ msgstr "更新"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "USB Error: Reboot Your Device"
-msgstr ""
+msgstr "USB 錯誤：請重新啟動裝置"
 
 #: openpilot/selfdrive/ui/layouts/settings/software.py
 msgid "Uninstall"
@@ -1187,7 +1187,7 @@ msgstr "未知"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Unknown Vehicle Variant"
-msgstr ""
+msgstr "未知的車型版本"
 
 #: openpilot/selfdrive/ui/layouts/settings/software.py
 msgid "Updates are only downloaded while the car is off."
@@ -1217,15 +1217,15 @@ msgstr "檢視"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Vehicle Sensors Calibrating"
-msgstr ""
+msgstr "車輛感測器校正中"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Vehicle Sensors Invalid"
-msgstr ""
+msgstr "車輛感測器資料無效"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Vehicle Steering Time Limit"
-msgstr ""
+msgstr "已達車輛轉向時間限制"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "WARNING: This branch is not tested"
@@ -1323,11 +1323,11 @@ msgstr "左"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "locationd Permanent Error"
-msgstr ""
+msgstr "locationd 持續性錯誤"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "locationd Temporary Error"
-msgstr ""
+msgstr "locationd 暫時性錯誤"
 
 #: openpilot/system/ui/widgets/network.py
 msgid "metered"
@@ -1335,7 +1335,7 @@ msgstr "計量"
 
 #: openpilot/selfdrive/ui/layouts/settings/toggles.py
 msgid "moreRelaxed"
-msgstr ""
+msgstr "更舒緩"
 
 #: openpilot/selfdrive/ui/onroad/hud_renderer.py
 msgid "mph"
@@ -1382,11 +1382,11 @@ msgstr "openpilot 即將解除輔助駕駛"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "paramsd Permanent Error"
-msgstr ""
+msgstr "paramsd 持續性錯誤"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "paramsd Temporary Error"
-msgstr ""
+msgstr "paramsd 暫時性錯誤"
 
 #: openpilot/selfdrive/ui/layouts/settings/device.py
 msgid "right"
@@ -1402,7 +1402,7 @@ msgstr "請接手駕駛"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "turn exceeds limit"
-msgstr ""
+msgstr "轉彎超出轉向能力"
 
 #: openpilot/system/ui/widgets/network.py
 msgid "unmetered"
@@ -1426,29 +1426,28 @@ msgstr "有可用更新"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "{calibration_state}: {percent:.0f}%"
-msgstr ""
+msgstr "{calibration_state}：{percent:.0f}%"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "{percent:.1f}% frames dropped"
-msgstr ""
+msgstr "影格遺失率 {percent:.1f}%"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "{percent}% full"
-msgstr ""
+msgstr "已使用 {percent}%"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "{percent}% used"
-msgstr ""
+msgstr "已使用 {percent}%"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "{seconds} second remaining. Press again to save early."
 msgid_plural "{seconds} seconds remaining. Press again to save early."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "剩餘 {seconds} 秒，再按一次可提前儲存。"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "{temperature:.0f} °C"
-msgstr ""
+msgstr "{temperature:.0f} °C"
 
 #: openpilot/selfdrive/ui/layouts/home.py
 msgid "{} ALERT"
@@ -1696,3 +1695,295 @@ msgstr "ATC2"
 
 msgid "tbt"
 msgstr "TBT"
+
+#: Carrot zh-TW display parity
+msgid "전방을 확인하고 감속을 준비하세요"
+msgstr "請確認前方並準備減速"
+
+#: Carrot zh-TW display parity
+msgid "전방 물체 주의"
+msgstr "注意前方物體"
+
+#: Carrot zh-TW display parity
+msgid "Auto Hold Active"
+msgstr "Auto Hold 作動中"
+
+#: Carrot zh-TW display parity
+msgid "BRAKE! Tesla CAN Red Light"
+msgstr "請煞車！Tesla CAN 紅燈"
+
+#: Carrot zh-TW display parity
+msgid "CAN Controller Fault"
+msgstr "CAN 控制器故障"
+
+#: Carrot zh-TW display parity
+msgid "CAN Controller Fault: Check Connections"
+msgstr "CAN 控制器故障：請檢查連線"
+
+#: Carrot zh-TW display parity
+msgid "CAN Error: Enable CameraSCC"
+msgstr "CAN 錯誤：請啟用 CameraSCC"
+
+#: Carrot zh-TW display parity
+msgid "Front Safety System Fault"
+msgstr "前方安全系統故障"
+
+#: Carrot zh-TW display parity
+msgid "Front Safety System Fault: Check Vehicle"
+msgstr "前方安全系統故障：請檢查車輛"
+
+#: Carrot zh-TW display parity
+msgid "Park safely before rebooting your device"
+msgstr "請安全停車後再重新啟動裝置"
+
+#: Carrot zh-TW display parity
+msgid "Rebooting into Dashcam Mode"
+msgstr "正在重新啟動至行車記錄器模式"
+
+#: Carrot zh-TW display parity
+msgid "Reboot to Apply Update"
+msgstr "重新啟動以套用更新"
+
+#: Carrot zh-TW display parity
+msgid "SCC detected on camera bus"
+msgstr "在攝影機匯流排偵測到 SCC"
+
+#: Carrot zh-TW display parity
+msgid "Stopping Distance May Be Insufficient"
+msgstr "停車距離可能不足"
+
+#: Carrot zh-TW display parity
+msgid "Tesla CAN Traffic Signal Lost or Inconsistent"
+msgstr "Tesla CAN 交通號誌遺失或不一致"
+
+#: Carrot zh-TW display parity
+msgid "ACTIVE"
+msgstr "作動中"
+
+#: Carrot zh-TW display parity
+msgid "Check eGPU"
+msgstr "檢查 eGPU"
+
+#: Carrot zh-TW display parity
+msgid "Checks USB 5 Gbps, firmware, 12V/PCIe, and GPU execution."
+msgstr "檢查 USB 5 Gbps、韌體、12V／PCIe 與 GPU 執行狀態。"
+
+#: Carrot zh-TW display parity
+msgid "Connection Check"
+msgstr "連線檢查"
+
+#: Carrot zh-TW display parity
+msgid "DETECTED"
+msgstr "已偵測"
+
+#: Carrot zh-TW display parity
+msgid "Dashcam mode: reboot in {seconds}s"
+msgstr "{seconds} 秒後重新啟動至行車記錄器模式"
+
+#: Carrot zh-TW display parity
+msgid "Device must be registered with the comma.ai backend to pair."
+msgstr "裝置必須先向 comma.ai 後端註冊才能配對。"
+
+#: Carrot zh-TW display parity
+msgid "INACTIVE: connect to an unmetered network"
+msgstr "未啟用：請連線至不計量的網路"
+
+#: Carrot zh-TW display parity
+msgid "Impact suspected"
+msgstr "偵測到疑似撞擊"
+
+#: Carrot zh-TW display parity
+msgid "NO DETECTION"
+msgstr "未偵測到物體"
+
+#: Carrot zh-TW display parity
+msgid "Offline"
+msgstr "離線"
+
+#: Carrot zh-TW display parity
+msgid "Please connect to Wi-Fi to complete initial pairing."
+msgstr "請連線至 Wi-Fi 以完成首次配對。"
+
+#: Carrot zh-TW display parity
+msgid "Please connect to Wi-Fi to update."
+msgstr "請連線至 Wi-Fi 進行更新。"
+
+#: Carrot zh-TW display parity
+msgid "STALE"
+msgstr "資料逾時"
+
+#: Carrot zh-TW display parity
+msgid "STANDBY"
+msgstr "待命"
+
+#: Carrot zh-TW display parity
+msgid "Touch anywhere to cancel"
+msgstr "輕觸任意位置取消"
+
+#: Carrot zh-TW display parity
+msgid "USB Link"
+msgstr "USB 連線"
+
+#: Carrot zh-TW display parity
+msgid "WAIT"
+msgstr "等待"
+
+#: Carrot zh-TW display parity
+msgid "brake hold"
+msgstr "煞車保持"
+
+#: Carrot zh-TW display parity
+msgid "comma Connect is disabled"
+msgstr "comma Connect 已停用"
+
+#: Carrot zh-TW display parity
+msgid "eGPU Status"
+msgstr "eGPU 狀態"
+
+#: Carrot zh-TW display parity
+msgid "no alerts"
+msgstr "沒有警告"
+
+#: Carrot zh-TW display parity
+msgid "openpilot disabled"
+msgstr "openpilot 已停用"
+
+#: Carrot zh-TW display parity
+msgid "soft hold"
+msgstr "柔性停止保持"
+
+#: Carrot zh-TW display parity
+msgid "목적지"
+msgstr "目的地"
+
+#: Carrot zh-TW display parity
+msgid "감속"
+msgstr "減速"
+
+#: Carrot zh-TW display parity
+msgid "not checked"
+msgstr "尚未檢查"
+
+#: Carrot zh-TW display parity
+msgid "not connected"
+msgstr "未連線"
+
+#: Carrot zh-TW display parity
+msgid "no errors"
+msgstr "未發現錯誤"
+
+#: Carrot zh-TW display parity
+msgid "not detected"
+msgstr "未偵測到裝置"
+
+#: Carrot zh-TW display parity
+msgid "multiple devices"
+msgstr "偵測到多個裝置"
+
+#: Carrot zh-TW display parity
+msgid "firmware mismatch"
+msgstr "韌體不相符"
+
+#: Carrot zh-TW display parity
+msgid "startup failed"
+msgstr "啟動失敗"
+
+#: Carrot zh-TW display parity
+msgid "loading"
+msgstr "載入中"
+
+#: Carrot zh-TW display parity
+msgid "reboot to compile"
+msgstr "請重新啟動以編譯"
+
+#: Carrot zh-TW display parity
+msgid "active"
+msgstr "作動中"
+
+#: Carrot zh-TW display parity
+msgid "model not compiled"
+msgstr "模型尚未編譯"
+
+#: Carrot zh-TW display parity
+msgid "ready"
+msgstr "已就緒"
+
+#: Carrot zh-TW display parity
+msgid "USB not connected"
+msgstr "USB 未連線"
+
+#: Carrot zh-TW display parity
+msgid "GPU check timed out"
+msgstr "GPU 檢查逾時"
+
+#: Carrot zh-TW display parity
+msgid "12V / PCIe not ready"
+msgstr "12V／PCIe 尚未就緒"
+
+#: Carrot zh-TW display parity
+msgid "GPU incompatible"
+msgstr "GPU 不相容"
+
+#: Carrot zh-TW display parity
+msgid "USB disconnected during GPU check"
+msgstr "GPU 檢查期間 USB 中斷"
+
+#: Carrot zh-TW display parity
+msgid "USB link errors"
+msgstr "USB 連線錯誤"
+
+#: Carrot zh-TW display parity
+msgid "slow USB ({speed} Mbps)"
+msgstr "USB 速度過低（{speed} Mbps）"
+
+#: Carrot zh-TW display parity
+msgid "USB link {speed} Mbps"
+msgstr "USB 連線速度 {speed} Mbps"
+
+#: Carrot zh-TW display parity
+msgid "Device temperature too high. System cooling down before starting. Current internal component temperature: %1"
+msgstr "裝置溫度過高。系統將在降溫後啟動。目前內部元件溫度：%1"
+
+#: Carrot zh-TW display parity
+msgid "Immediately connect to the internet to check for updates. If you do not connect to the internet, openpilot won't engage in %1"
+msgstr "請立即連線至網路以檢查更新。如果未連線，openpilot 將於 %1 後無法啟用。"
+
+#: Carrot zh-TW display parity
+msgid "Connect to internet to check for updates. openpilot won't automatically start until it connects to internet to check for updates."
+msgstr "請連線至網路以檢查更新。在完成連線檢查前，openpilot 不會自動啟動。"
+
+#: Carrot zh-TW display parity
+msgid "Unable to download updates\n%1"
+msgstr "無法下載更新\n%1"
+
+#: Carrot zh-TW display parity
+msgid "Carrot automatic update failed. Automatic reboot has been blocked.\n%1"
+msgstr "Carrot 自動更新失敗，已阻止自動重新啟動。\n%1"
+
+#: Carrot zh-TW display parity
+msgid "Taking camera snapshots. System won't start until finished."
+msgstr "正在擷取攝影機快照。完成前系統不會啟動。"
+
+#: Carrot zh-TW display parity
+msgid "An update to your device's operating system is downloading in the background. You will be prompted to update when it's ready to install."
+msgstr "裝置作業系統的更新正在背景下載。可安裝時將提示您進行更新。"
+
+#: Carrot zh-TW display parity
+msgid "Failed to register with comma.ai backend. It will not connect or upload to comma.ai servers, and receives no support from comma.ai. If this is a device purchased at comma.ai/shop, open a ticket at https://comma.ai/support."
+msgstr "無法向 comma.ai 後端註冊。此裝置不會連線或上傳資料至 comma.ai 伺服器，也無法獲得 comma.ai 支援。如果裝置購自 comma.ai/shop，請至 https://comma.ai/support 提出支援請求。"
+
+#: Carrot zh-TW display parity
+msgid "openpilot was unable to identify your car. Your car is either unsupported or its ECUs are not recognized. Please submit a pull request to add the firmware versions to the proper vehicle. Need help? Join discord.comma.ai."
+msgstr "openpilot 無法辨識您的車輛。此車型可能不受支援，或無法辨識其 ECU。請提交 PR，將韌體版本加入相應車型。需要協助？請加入 discord.comma.ai。"
+
+#: Carrot zh-TW display parity
+msgid "openpilot detected a change in the device's mounting position. Ensure the device is fully seated in the mount and the mount is firmly secured to the windshield."
+msgstr "openpilot 偵測到裝置安裝位置變更。請確認裝置完全固定於支架上，且支架牢固地固定於擋風玻璃。"
+
+#: Carrot zh-TW display parity
+msgid "Poor visibility detected for driver monitoring. Ensure the device has a clear view of the driver. This can be checked in the device settings. Extreme lighting conditions and/or unconventional mounting positions may also trigger this alert."
+msgstr "駕駛監控的視野不佳。請確認裝置能清楚看到駕駛，可在裝置設定中檢查。極端光線或特殊安裝位置也可能觸發此警告。"
+
+#: Carrot zh-TW display parity
+msgid "Excessive %1 actuation detected on your last drive. Please contact support at https://comma.ai/support and share your device's Dongle ID for troubleshooting."
+msgstr "上次行駛偵測到過度的 %1 作動。請至 https://comma.ai/support 聯絡支援，並提供裝置 Dongle ID 以協助排查。"
