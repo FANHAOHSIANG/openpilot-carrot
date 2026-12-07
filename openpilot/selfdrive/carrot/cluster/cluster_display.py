@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import math
 
+from openpilot.common.jetlink_display import localize_jetlink_display
+
 
 CLUSTER_LANGUAGE_EN = "en"
 CLUSTER_LANGUAGE_KO = "ko"
@@ -95,13 +97,13 @@ _TEXT[CLUSTER_LANGUAGE_ZH_TW] = {'driving_report': '駕駛資訊',
  'device_angle': '裝置安裝角度',
  'driving_mode_eco': '節能',
  'driving_mode_safe': '安全',
- 'driving_mode_normal': '一般',
- 'driving_mode_sport': '運動',
+ 'driving_mode_normal': '標準',
+ 'driving_mode_sport': '動態',
  'navigation': '導航',
  'next': '下一個',
  'section': '區間',
  'average': '平均',
- 'route': '路線',
+ 'route': 'ROUTE',
  'connected': '已連線',
  'waiting': '等待連線',
  'off_route': '偏離路線',
@@ -222,9 +224,9 @@ HUD_ZH_LABELS = {'확인 중': '檢查中',
  'Turn right': '右轉',
  'Continue straight': '直行',
  'U-turn': '迴轉',
- 'ATC': '自動轉彎',
- 'TBT': '轉向提示',
- 'NOO': '導航輔助',
+ 'ATC': 'ATC',
+ 'TBT': 'TBT',
+ 'NOO': 'NOO',
  '가속': '加速',
  '조향': '轉向',
  '정지 예정': '即將停車',
@@ -249,12 +251,21 @@ HUD_ZH_LABELS = {'확인 중': '檢查中',
  '흐림': '陰天'}
 
 
+HUD_SOURCE_ABBREVIATIONS = {"vturn": "vTurn", "pre": "PRE", "gas": "GAS", "route": "ROUTE",
+                            "atc": "ATC", "atc2": "ATC2", "osm": "OSM", "noo": "NOO", "tbt": "TBT"}
+
+
 def localize_hud_text(language: str, text: str) -> str:
     if normalize_cluster_language(language) != CLUSTER_LANGUAGE_ZH_TW:
         return text
+    if text.lower() in HUD_SOURCE_ABBREVIATIONS:
+        return HUD_SOURCE_ABBREVIATIONS[text.lower()]
     for key, value in _TEXT[CLUSTER_LANGUAGE_ZH_TW].items():
         if text in (_TEXT[CLUSTER_LANGUAGE_EN].get(key), _TEXT[CLUSTER_LANGUAGE_KO].get(key)):
             return value
+    localized = localize_jetlink_display(text, language)
+    if localized != text:
+        return localized
     if text in HUD_ZH_LABELS:
         return HUD_ZH_LABELS[text]
     for prefix, translated in (("git pull 가능 +", "可更新 +"), ("SIGNAL CANDIDATES ", "號誌候選 "), ("avg ", "平均 ")):
@@ -326,3 +337,28 @@ HUD_ZH_LABELS.update({
     "MAP STREAM STALLED": "地圖畫面中斷",
     "WAITING FOR NEXT FRAME": "等待下一張畫面",
 })
+
+
+# Only used at the display boundary; source IDs and telemetry remain unchanged.
+ZH_TW_SLOWDOWN_LABELS = {
+    "tbt": "TBT", "turn": "轉彎", "vturn": "vTurn", "pre": "PRE", "osm": "OSM",
+    "noo": "NOO", "atc": "ATC", "atc2": "ATC2",
+    "cam": "測速", "section": "區間測速", "bump": "減速丘",
+    "school": "學校區域", "police": "警察", "road": "道路速限",
+    "route": "ROUTE", "model": "模型", "gas": "GAS", "eco": "節能",
+    "apply": "減速", "curve": "彎道", "ramp": "匝道", "limit": "速限",
+}
+
+def slowdown_label_zh_tw(source: str) -> str:
+    return ZH_TW_SLOWDOWN_LABELS.get(source.lower(), source[:8])
+
+def signal_caption_zh_tw(visible: int, previous: bool, wide: bool, result: str,
+                         held: bool, online: bool, brake_state: str | None) -> str:
+    caption = "號誌辨識：僅道路攝影機" if wide else f"號誌候選 {visible}"
+    if previous and not wide:
+        caption += " · ~ 上次辨識"
+    status = "上次辨識" if held else "辨識中" if online else "等待資料"
+    caption += f" | {result} {status}"
+    if brake_state is not None:
+        caption += " | 煞車燈?"
+    return caption

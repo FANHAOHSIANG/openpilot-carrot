@@ -134,12 +134,30 @@
     return labels[kind] || model?.driveMode?.name || (kind ? kind.toUpperCase() : "NORMAL");
   }
 
+  // Presentation only: keep model source IDs, numeric values and color decisions intact.
+  const ZH_SOURCE_LABELS = Object.freeze({
+    vturn: "vTurn", atc: "ATC", atc2: "ATC2", tbt: "TBT", pre: "PRE", osm: "OSM", noo: "NOO",
+    cam: "測速", section: "區間測速", bump: "減速丘", police: "警察",
+    road: "道路速限", route: "ROUTE", curve: "彎道", ramp: "匝道",
+    turn: "轉彎", eco: "節能", model: "模型", nav: "導航",
+    tmp: "目標", src: "來源", alert: "警示", apply: "減速",
+    stock: "原車", school: "學校區域",
+  });
+
+  function localizedSource(value, fallback = "", maxLength = DETAIL_LABEL_LENGTH) {
+    const raw = String(value || fallback || "").trim();
+    const key = raw.toLowerCase();
+    if (currentLang() === "zh" && Object.hasOwn(ZH_SOURCE_LABELS, key)) return ZH_SOURCE_LABELS[key];
+    return shortLabel(raw, "", maxLength);
+  }
+
   function syncDetailLabels(model, maxLength = DETAIL_LABEL_LENGTH) {
-    setText(elements.countdownLabel, "TIM");
-    setText(elements.distanceLabel, "DST");
-    setText(elements.gapLabel, "GAP");
+    const zh = currentLang() === "zh";
+    setText(elements.countdownLabel, zh ? "倒數" : "TIM");
+    setText(elements.distanceLabel, zh ? "距離" : "DST");
+    setText(elements.gapLabel, zh ? "車距" : "GAP");
     const tempSource = model?.source === "stock" ? "TMP" : model?.temp?.label;
-    setText(elements.tempLabel, shortLabel(
+    setText(elements.tempLabel, localizedSource(
       tempSource,
       model?.alert?.name || model?.source || "SRC",
       maxLength,
@@ -188,7 +206,7 @@
     root.classList.toggle("is-three-digit", String(model.speed).length >= 3 || String(model.setSpeed).length >= 3);
 
     syncCpuTemperature();
-    setText(elements.source, model.source.toUpperCase());
+    setText(elements.source, currentLang() === "zh" ? (ZH_SOURCE_LABELS[model.source] || model.source.toUpperCase()) : model.source.toUpperCase());
     setText(elements.speed, model.speed);
     setText(elements.setSpeed, model.setSpeed);
 
@@ -380,7 +398,9 @@
     // the value so it stays clearly a label yet reads as a HUD on the smallest
     // windows (the earlier fixed 0.54x was the "still too small" complaint).
     const labelChipInner = detailFont * detailLabelUnit * 0.88;
-    const labelUnit = Math.max(1, measure("GAP", 100) / 100);
+    const labelUnit = Math.max(1, measure("GAP", 100) / 100,
+      ...[elements.countdownLabel, elements.distanceLabel, elements.gapLabel, elements.tempLabel]
+        .map(element => measure(element?.textContent || "", 100) / 100));
     const labelFont = Math.max(1, Math.min(detailFont * 0.78, labelChipInner / labelUnit));
     style.setProperty("--runtime-mini-alert-label-font", `${labelFont.toFixed(1)}px`);
     style.setProperty("--runtime-mini-alert-label-width", `${(detailFont * detailLabelUnit).toFixed(1)}px`);

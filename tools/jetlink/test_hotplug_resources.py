@@ -193,10 +193,22 @@ def test_daemon_freezes_startup_graph_but_new_session_cycles_are_collected():
   # Isolate the real GC change from pytest's own object graph. Stop main before
   # it touches scheduling, Params, USB, sockets, or vehicle paths.
   script = textwrap.dedent('''
-    import gc, sys, weakref
-    from types import SimpleNamespace
+    import gc, os, sys, weakref
+    from types import ModuleType, SimpleNamespace
     if sys.platform == 'win32':
       sys.modules['fcntl'] = SimpleNamespace()
+    # The current startup reads the Wi-Fi preference before freezing the graph.
+    # CI has no native Params extension or device settings; use only the off
+    # preference and an explicit transport override to avoid /data access.
+    class IsolatedParams:
+      def get(self, key):
+        assert key == 'JetlinkWifiEnabled', key
+        return False
+    params = ModuleType('openpilot.common.params')
+    params.Params = IsolatedParams
+    sys.modules[params.__name__] = params
+    os.environ['JETLINK_TRANSPORT'] = 'auto'
+    os.environ['JETLINK_PROTOCOL'] = 'auto'
     from openpilot.selfdrive.modeld.jetlink import daemon
     class Cycle:
       def __init__(self): self.cycle = self
@@ -216,4 +228,5 @@ def test_daemon_freezes_startup_graph_but_new_session_cycles_are_collected():
     gc.collect()
     assert old_ref() is not None and new_ref() is None
   ''')
-  subprocess.run([sys.executable, '-c', script], check=True, timeout=15, capture_output=True)
+  result = subprocess.run([sys.executable, '-c', script], timeout=15, capture_output=True, text=True)
+  assert result.returncode == 0, result.stdout + result.stderr

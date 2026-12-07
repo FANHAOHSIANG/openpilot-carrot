@@ -79,6 +79,8 @@ def control_fixture(fingerprint=''):
   control.curve_centering = CurveCentering() if fingerprint == 'HYUNDAI_IONIQ_5' else None
   control.hkg_phase1_enabled = False
   control.curve_centering_enabled = False
+  # Mirror Controls.__init__: closed-course V1.5 stays off unless explicitly selected.
+  control.curve_centering_v15_enabled = False
   control.curve_centering_delta = 0.0
   control.curve_centering_eof = 0
   control.curve_centering_frame = -1

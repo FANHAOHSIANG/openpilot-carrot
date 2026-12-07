@@ -45,6 +45,12 @@ For example, if the device IP is `192.168.0.25`, open:
 
 See [Carrot Web](https://github.com/ajouatom/openpilot/wiki/Guide-Carrot-Web) for connection troubleshooting and an overview of the other screens.
 
+### Traditional Chinese display (custom Test branch)
+
+On the custom Test branch, a new installation defaults to Traditional Chinese (繁體中文). An existing explicit device or Web language selection is retained; English and Korean remain selectable. Change the Web language under **Tools → Language**. The settings catalog uses Traditional Chinese titles and descriptions, with the same parameter identifiers, ranges, defaults, options and activation conditions.
+
+The compact driving displays keep familiar English source labels, including vTurn, PRE, GAS, ROUTE, ATC, OSM, NOO and TBT. General interface text and safety warnings are translated; these labels describe the existing functionality, not a change to control or safety logic. Parking and reversing graphics are supplementary displays and do not replace direct observation.
+
 ### Web layout defaults
 
 On a fresh install, `Tools > Web Settings > Layout` starts with **Area 1 full screen** in both orientations: Area 1 is **Carrot Vision** and Area 2 is **Carrot Navi**. **Default** restores both orientations to Area 1 full screen with Carrot Vision in Area 1 and Carrot Navi in Area 2. See [Carrot Web layout](carrot-web.md#layout) for the per-screen details.

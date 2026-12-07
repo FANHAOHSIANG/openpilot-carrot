@@ -1,7 +1,8 @@
+#
 msgid ""
 msgstr ""
-"Content-Type: text/plain; charset=UTF-8\n"
 "Language: zh-CHT\n"
+"Content-Type: text/plain; charset=UTF-8\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
 #: openpilot/selfdrive/ui/layouts/settings/device.py
@@ -54,7 +55,7 @@ msgstr "新增"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "AEB: Risk of Collision"
-msgstr ""
+msgstr "AEB：有碰撞風險"
 
 #: openpilot/system/ui/widgets/network.py
 msgid "APN Setting"
@@ -86,7 +87,7 @@ msgstr "同意"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Always keep hands on wheel and eyes on road"
-msgstr ""
+msgstr "請始終握住方向盤並注意路況"
 
 #: openpilot/selfdrive/ui/layouts/settings/toggles.py
 msgid "Always-On Driver Monitoring"
@@ -114,7 +115,7 @@ msgstr "確定要解除安裝嗎？"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "BRAKE!"
-msgstr ""
+msgstr "請煞車！"
 
 #: openpilot/selfdrive/ui/layouts/onboarding.py
 #: openpilot/system/ui/widgets/network.py
@@ -123,7 +124,7 @@ msgstr "返回"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Be ready to take over at any time"
-msgstr ""
+msgstr "請隨時準備接手駕駛"
 
 #: openpilot/selfdrive/ui/widgets/prime.py
 msgid "Become a comma prime member at connect.comma.ai"
@@ -219,7 +220,7 @@ msgstr ""
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Car Detected in Blindspot"
-msgstr ""
+msgstr "盲點偵測到車輛"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Car Unrecognized"
@@ -227,7 +228,7 @@ msgstr ""
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Car in Blindspot"
-msgstr ""
+msgstr "盲點有車輛"
 
 #: openpilot/system/ui/widgets/network.py
 msgid "Cellular Metered"
@@ -239,7 +240,7 @@ msgstr "變更語言"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Changing Lanes"
-msgstr ""
+msgstr "正在變換車道"
 
 #: openpilot/selfdrive/ui/layouts/settings/toggles.py
 msgid "Changing this setting will restart openpilot if the car is powered on."
@@ -267,7 +268,7 @@ msgstr ""
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Confirm Lane Change"
-msgstr ""
+msgstr "請確認變換車道"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Controls Mismatch"
@@ -291,7 +292,7 @@ msgstr "目前版本"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "DISENGAGE IMMEDIATELY"
-msgstr ""
+msgstr "請立即解除輔助駕駛"
 
 #: openpilot/selfdrive/ui/layouts/settings/software.py
 msgid "DOWNLOAD"
@@ -359,7 +360,7 @@ msgstr "以 km/h 顯示速度（非 mph）。"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Distraction Level Too High"
-msgstr ""
+msgstr "駕駛分心程度過高"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Donate logs to Twilsonco to get it added!"
@@ -371,7 +372,7 @@ msgstr "裝置 ID"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Door Open"
-msgstr ""
+msgstr "車門未關"
 
 #: openpilot/selfdrive/ui/layouts/settings/software.py
 msgid "Download"
@@ -395,11 +396,11 @@ msgstr "車內鏡頭"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Driver Distracted"
-msgstr ""
+msgstr "駕駛注意力不集中"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Driver Unresponsive"
-msgstr ""
+msgstr "駕駛無回應"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Driving Model Lagging"
@@ -439,7 +440,7 @@ msgstr ""
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Emergency Braking: Risk of Collision"
-msgstr ""
+msgstr "緊急煞車：有碰撞風險"
 
 #: openpilot/selfdrive/ui/layouts/settings/developer.py
 #: openpilot/selfdrive/ui/layouts/settings/toggles.py
@@ -483,7 +484,9 @@ msgid "Enable openpilot"
 msgstr "啟用 openpilot"
 
 #: openpilot/selfdrive/ui/layouts/settings/toggles.py
-msgid "Enable the openpilot longitudinal control (alpha) toggle to allow Experimental mode."
+msgid ""
+"Enable the openpilot longitudinal control (alpha) toggle to allow "
+"Experimental mode."
 msgstr "啟用 openpilot 縱向控制（alpha）切換，以使用實驗模式。"
 
 #: openpilot/selfdrive/selfdrived/events.py
@@ -492,7 +495,7 @@ msgstr ""
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Ensure road ahead is clear"
-msgstr ""
+msgstr "請確認前方道路無障礙"
 
 #: openpilot/system/ui/widgets/network.py
 msgid "Enter APN"
@@ -527,7 +530,9 @@ msgid "Experimental Mode"
 msgstr "實驗模式"
 
 #: openpilot/selfdrive/ui/layouts/settings/toggles.py
-msgid "Experimental mode is currently unavailable on this car since the car's stock ACC is used for longitudinal control."
+msgid ""
+"Experimental mode is currently unavailable on this car since the car's stock"
+" ACC is used for longitudinal control."
 msgstr "此車款目前無法使用實驗模式，因為縱向控制使用的是原廠 ACC。"
 
 #: openpilot/system/ui/widgets/network.py
@@ -568,7 +573,7 @@ msgstr ""
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Gear not D"
-msgstr ""
+msgstr "未在 D 檔"
 
 #: openpilot/selfdrive/ui/widgets/pairing_dialog.py
 msgid "Go to https://connect.comma.ai on your phone"
@@ -632,7 +637,7 @@ msgstr "LTE"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Lane Departure Detected"
-msgstr ""
+msgstr "偵測到車道偏移"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Lateral Maneuver Mode"
@@ -649,7 +654,7 @@ msgstr "縱向操作模式"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Low Battery"
-msgstr ""
+msgstr "電量不足"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Low Communication Rate Between Processes"
@@ -657,7 +662,7 @@ msgstr ""
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Low Memory"
-msgstr ""
+msgstr "記憶體不足"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Low Memory: Reboot Your Device"
@@ -668,7 +673,8 @@ msgid "MAX"
 msgstr "最大"
 
 #: openpilot/selfdrive/ui/widgets/setup.py
-msgid "Maximize your training data uploads to improve openpilot's driving models."
+msgid ""
+"Maximize your training data uploads to improve openpilot's driving models."
 msgstr "最大化上傳訓練資料，以改進 openpilot 的駕駛模型。"
 
 #: openpilot/selfdrive/selfdrived/events.py
@@ -723,7 +729,7 @@ msgstr "開啟"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Out of Storage"
-msgstr ""
+msgstr "儲存空間不足"
 
 #: openpilot/selfdrive/ui/layouts/settings/device.py
 msgid "PAIR"
@@ -755,20 +761,22 @@ msgstr "將裝置配對至您的 comma 帳號"
 
 #: openpilot/selfdrive/ui/layouts/settings/device.py
 #: openpilot/selfdrive/ui/widgets/setup.py
-msgid "Pair your device with comma connect (connect.comma.ai) and claim your comma prime offer."
+msgid ""
+"Pair your device with comma connect (connect.comma.ai) and claim your comma "
+"prime offer."
 msgstr "將裝置與 comma connect（connect.comma.ai）配對，領取您的 comma prime 優惠。"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Parking Brake Engaged"
-msgstr ""
+msgstr "駐車煞車已啟用"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Pay Attention"
-msgstr ""
+msgstr "請注意路況"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Pedal Pressed"
-msgstr ""
+msgstr "踏板已踩下"
 
 #: openpilot/selfdrive/ui/widgets/setup.py
 msgid "Please connect to Wi-Fi to complete initial pairing"
@@ -811,7 +819,9 @@ msgid "Prevent large data uploads when on a metered cellular connection"
 msgstr "在計量制行動網路時避免大量上傳"
 
 #: openpilot/selfdrive/ui/layouts/settings/device.py
-msgid "Preview the driver facing camera to ensure that driver monitoring has good visibility. (vehicle must be off)"
+msgid ""
+"Preview the driver facing camera to ensure that driver monitoring has good "
+"visibility. (vehicle must be off)"
 msgstr "預覽車內鏡頭以確保駕駛監控視野良好。（車輛須熄火）"
 
 #: openpilot/selfdrive/selfdrived/events.py
@@ -871,7 +881,9 @@ msgid "Record and Upload Microphone Audio"
 msgstr "錄製並上傳麥克風音訊"
 
 #: openpilot/selfdrive/ui/layouts/settings/toggles.py
-msgid "Record and store microphone audio while driving. The audio will be included in the dashcam video in comma connect."
+msgid ""
+"Record and store microphone audio while driving. The audio will be included "
+"in the dashcam video in comma connect."
 msgstr "行車時錄製並儲存麥克風音訊。音訊將包含在 comma connect 的行車紀錄影片中。"
 
 #: openpilot/selfdrive/selfdrived/events.py
@@ -920,21 +932,21 @@ msgstr "重設校正"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Resume Driving Manually"
-msgstr ""
+msgstr "請恢復手動駕駛"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Reverse"
-msgstr ""
+msgstr "倒車"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid ""
 "Reverse\n"
 "Gear"
-msgstr ""
+msgstr "倒車\n檔"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Reverse Gear"
-msgstr ""
+msgstr "倒車檔"
 
 #: openpilot/selfdrive/ui/layouts/settings/device.py
 msgid "Review Training Guide"
@@ -946,7 +958,7 @@ msgstr "檢視 openpilot 的規則、功能與限制"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Risk of Collision"
-msgstr ""
+msgstr "有碰撞風險"
 
 #: openpilot/selfdrive/ui/layouts/settings/software.py
 msgid "SELECT"
@@ -962,7 +974,7 @@ msgstr "正在掃描 Wi‑Fi 網路…"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Seatbelt Unlatched"
-msgstr ""
+msgstr "安全帶未繫妥"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Security Key Not Available"
@@ -1030,19 +1042,19 @@ msgstr ""
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Steer Left"
-msgstr ""
+msgstr "向左轉動方向盤"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Steer Left to Start Lane Change Once Safe"
-msgstr ""
+msgstr "確認安全後向左轉動方向盤以開始變換車道"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Steer Right"
-msgstr ""
+msgstr "向右轉動方向盤"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Steer Right to Start Lane Change Once Safe"
-msgstr ""
+msgstr "確認安全後向右轉動方向盤以開始變換車道"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Steer ratio mismatch"
@@ -1054,7 +1066,7 @@ msgstr ""
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Steering Pressed"
-msgstr ""
+msgstr "方向盤受到操作"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Steering Temporarily Unavailable"
@@ -1070,11 +1082,11 @@ msgstr ""
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Stock AEB: Risk of Collision"
-msgstr ""
+msgstr "原廠 AEB：有碰撞風險"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Stock LKAS: Lane Departure Detected"
-msgstr ""
+msgstr "原廠 LKAS：偵測到車道偏移"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Switch to Traffic-Aware Cruise Control to engage"
@@ -1082,15 +1094,15 @@ msgstr ""
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "System Initializing"
-msgstr ""
+msgstr "系統初始化中"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "System Lagging"
-msgstr ""
+msgstr "系統延遲"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "System Overheated"
-msgstr ""
+msgstr "系統過熱"
 
 #: openpilot/selfdrive/ui/onroad/alert_renderer.py
 msgid "System Unresponsive"
@@ -1098,7 +1110,7 @@ msgstr "系統無回應"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "TAKE CONTROL"
-msgstr ""
+msgstr "請接手駕駛"
 
 #: openpilot/selfdrive/selfdrived/events.py
 #: openpilot/selfdrive/ui/onroad/alert_renderer.py
@@ -1111,7 +1123,7 @@ msgstr "溫度"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Take Control"
-msgstr ""
+msgstr "請接手駕駛"
 
 #: openpilot/selfdrive/ui/layouts/settings/software.py
 msgid "Target Branch"
@@ -1131,11 +1143,11 @@ msgstr "切換"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Touch Steering Wheel"
-msgstr ""
+msgstr "請握住方向盤"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Touch Steering Wheel: No Face Detected"
-msgstr ""
+msgstr "請握住方向盤：未偵測到臉部"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Turn Exceeds Steering Limit"
@@ -1143,11 +1155,11 @@ msgstr ""
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Turning Left"
-msgstr ""
+msgstr "正在左轉"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Turning Right"
-msgstr ""
+msgstr "正在右轉"
 
 #: openpilot/selfdrive/ui/layouts/settings/developer.py
 msgid "UI Debug Mode"
@@ -1186,7 +1198,9 @@ msgid "Upgrade Now"
 msgstr "立即升級"
 
 #: openpilot/selfdrive/ui/layouts/settings/toggles.py
-msgid "Upload data from the driver facing camera and help improve the driver monitoring algorithm."
+msgid ""
+"Upload data from the driver facing camera and help improve the driver "
+"monitoring algorithm."
 msgstr "上傳車內鏡頭資料，協助改善駕駛監控演算法。"
 
 #: openpilot/selfdrive/ui/layouts/settings/toggles.py
@@ -1215,7 +1229,7 @@ msgstr ""
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "WARNING: This branch is not tested"
-msgstr ""
+msgstr "警告：此分支未經測試"
 
 #: openpilot/selfdrive/ui/onroad/alert_renderer.py
 msgid "Waiting to start"
@@ -1246,7 +1260,9 @@ msgid "You must accept the Terms and Conditions in order to use openpilot."
 msgstr "您必須接受條款與細則才能使用 openpilot。"
 
 #: openpilot/selfdrive/ui/layouts/onboarding.py
-msgid "You must accept the Terms and Conditions to use openpilot. Read the latest terms at https://comma.ai/terms before continuing."
+msgid ""
+"You must accept the Terms and Conditions to use openpilot. Read the latest "
+"terms at https://comma.ai/terms before continuing."
 msgstr "您必須接受條款與細則才能使用 openpilot。繼續前請閱讀 https://comma.ai/terms 上的最新條款。"
 
 #: openpilot/selfdrive/ui/onroad/driver_camera_dialog.py
@@ -1275,7 +1291,7 @@ msgstr "下載中..."
 
 #: openpilot/selfdrive/ui/onroad/hud_renderer.py
 msgid "eco"
-msgstr ""
+msgstr "節能"
 
 #: openpilot/selfdrive/ui/layouts/settings/software.py
 msgid "failed to check for update"
@@ -1291,7 +1307,7 @@ msgstr "適用於「{}」"
 
 #: openpilot/selfdrive/ui/onroad/hud_renderer.py
 msgid "high"
-msgstr ""
+msgstr "動態"
 
 #: openpilot/selfdrive/ui/onroad/hud_renderer.py
 msgid "km/h"
@@ -1331,7 +1347,7 @@ msgstr "從不"
 
 #: openpilot/selfdrive/ui/onroad/hud_renderer.py
 msgid "norm"
-msgstr ""
+msgstr "標準"
 
 #: openpilot/selfdrive/ui/layouts/settings/software.py
 msgid "now"
@@ -1339,7 +1355,7 @@ msgstr "現在"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "openpilot Canceled"
-msgstr ""
+msgstr "openpilot 已取消"
 
 #: openpilot/selfdrive/ui/layouts/settings/developer.py
 msgid "openpilot Longitudinal Control (Alpha)"
@@ -1355,12 +1371,14 @@ msgid "openpilot longitudinal control may come in a future update."
 msgstr "openpilot 縱向控制可能於未來更新提供。"
 
 #: openpilot/selfdrive/ui/layouts/settings/device.py
-msgid "openpilot requires the device to be mounted within 4° left or right and within 5° up or 9° down."
+msgid ""
+"openpilot requires the device to be mounted within 4° left or right and "
+"within 5° up or 9° down."
 msgstr "openpilot 要求裝置安裝在左右 4°、上 5° 或下 9° 以內。"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "openpilot will disengage"
-msgstr ""
+msgstr "openpilot 即將解除輔助駕駛"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "paramsd Permanent Error"
@@ -1376,11 +1394,11 @@ msgstr "右"
 
 #: openpilot/selfdrive/ui/onroad/hud_renderer.py
 msgid "safe"
-msgstr ""
+msgstr "安全"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "take control"
-msgstr ""
+msgstr "請接手駕駛"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "turn exceeds limit"
@@ -1468,7 +1486,7 @@ msgstr "✓ 已訂閱"
 
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "신호가바뀌었어요."
-msgstr ""
+msgstr "交通號誌已變換。"
 
 #: openpilot/selfdrive/ui/widgets/setup.py
 msgid "🔥 Firehose Mode 🔥"
@@ -1487,7 +1505,10 @@ msgid "Off"
 msgstr "關"
 
 #: openpilot/selfdrive/ui/widgets/forced_offroad.py
-msgid "Park, stop and disengage assistance before switching. Driving processes and normal driving recording stop. Leaving Park, invalid vehicle data or ignition off cancels the mode. Resets after restart."
+msgid ""
+"Park, stop and disengage assistance before switching. Driving processes and "
+"normal driving recording stop. Leaving Park, invalid vehicle data or "
+"ignition off cancels the mode. Resets after restart."
 msgstr "僅限 P 檔、靜止且已退出轉向及巡航輔助時切換。一般行車程序與行車錄影將停止。離開 P 檔、車況失效或熄火時自動取消；重新啟動後恢復關閉。"
 
 #: openpilot/selfdrive/ui/widgets/forced_offroad.py
@@ -1527,5 +1548,151 @@ msgid "Invalid switch value."
 msgstr "開關數值無效。"
 
 #: openpilot/selfdrive/ui/widgets/forced_offroad.py
-msgid "Park and stop, then disengage all assistance. Normal driving processes and driving recording stop. Leaving Park or losing vehicle data cancels this mode. Resets after restart."
+msgid ""
+"Park and stop, then disengage all assistance. Normal driving processes and "
+"driving recording stop. Leaving Park or losing vehicle data cancels this "
+"mode. Resets after restart."
 msgstr "僅限 P 檔、靜止且已退出轉向及巡航輔助時切換。一般行車程序與行車錄影將停止。離開 P 檔、車況失效或熄火時自動取消；重新啟動後恢復關閉。"
+
+msgid "LIMIT"
+msgstr "速限"
+
+msgid "CAM"
+msgstr "測速"
+
+msgid "ROUTE"
+msgstr "ROUTE"
+
+msgid "ramp"
+msgstr "匝道"
+
+msgid "curve"
+msgstr "彎道"
+
+msgid "CPU"
+msgstr "處理器"
+
+msgid "MEM"
+msgstr "記憶體"
+
+msgid "DISK"
+msgstr "儲存"
+
+msgid "VOLT"
+msgstr "電壓"
+
+msgid "eGPU REBOOT"
+msgstr "eGPU 需重啟"
+
+msgid "eGPU ERROR"
+msgstr "eGPU 異常"
+
+#: openpilot/selfdrive/ui/onroad/hud_renderer.py
+msgid "vturn"
+msgstr "vTurn"
+
+#: openpilot/selfdrive/ui/onroad/hud_renderer.py
+msgid "vTurn"
+msgstr "vTurn"
+
+#: openpilot/selfdrive/ui/onroad/hud_renderer.py
+msgid "pre"
+msgstr "PRE"
+
+#: openpilot/selfdrive/ui/onroad/hud_renderer.py
+msgid "PRE"
+msgstr "PRE"
+
+#: openpilot/selfdrive/ui/onroad/hud_renderer.py
+msgid "osm"
+msgstr "OSM"
+
+#: openpilot/selfdrive/ui/onroad/hud_renderer.py
+msgid "OSM"
+msgstr "OSM"
+
+#: openpilot/selfdrive/ui/onroad/hud_renderer.py
+msgid "noo"
+msgstr "NOO"
+
+#: openpilot/selfdrive/ui/onroad/hud_renderer.py
+msgid "NOO"
+msgstr "NOO"
+
+#: openpilot/selfdrive/ui/onroad/hud_renderer.py
+msgid "cam"
+msgstr "測速"
+
+#: openpilot/selfdrive/ui/onroad/hud_renderer.py
+msgid "section"
+msgstr "區間測速"
+
+#: openpilot/selfdrive/ui/onroad/hud_renderer.py
+msgid "bump"
+msgstr "減速丘"
+
+#: openpilot/selfdrive/ui/onroad/hud_renderer.py
+msgid "school"
+msgstr "學校區域"
+
+#: openpilot/selfdrive/ui/onroad/hud_renderer.py
+msgid "police"
+msgstr "警察"
+
+#: openpilot/selfdrive/ui/onroad/hud_renderer.py
+msgid "road"
+msgstr "道路速限"
+
+#: openpilot/selfdrive/ui/onroad/hud_renderer.py
+msgid "route"
+msgstr "ROUTE"
+
+#: openpilot/selfdrive/ui/onroad/hud_renderer.py
+msgid "model"
+msgstr "模型"
+
+#: openpilot/selfdrive/ui/onroad/hud_renderer.py
+msgid "gas"
+msgstr "GAS"
+
+#: openpilot/selfdrive/ui/onroad/hud_renderer.py
+msgid "turn"
+msgstr "轉彎"
+
+#: openpilot/selfdrive/ui/onroad/hud_renderer.py
+msgid "apply"
+msgstr "減速"
+
+#: openpilot/selfdrive/ui/onroad/hud_renderer.py
+msgid "limit"
+msgstr "速限"
+
+msgid "DM CHECK"
+msgstr "監控確認中"
+
+msgid "DM LIMIT"
+msgstr "監控受限"
+
+msgid "DM HANDS"
+msgstr "握住方向盤"
+
+msgid "DM FACE?"
+msgstr "等待臉部辨識"
+
+msgid "DM ALERT"
+msgstr "注意駕駛"
+
+msgid "DM FACE"
+msgstr "臉部辨識中"
+
+msgid "DM EYES?"
+msgstr "眼部未確認"
+
+msgid "atc"
+msgstr "ATC"
+
+msgid "atc2"
+msgstr "ATC2"
+
+msgid "tbt"
+msgstr "TBT"

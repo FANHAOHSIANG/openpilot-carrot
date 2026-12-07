@@ -5,7 +5,7 @@ import vm from "node:vm";
 
 import { CarrotEgpuModel } from "../src/features/tools/egpu_model.js";
 
-for (const language of ["ko", "en"]) {
+for (const language of ["ko", "en", "zh"]) {
   test(`blocked GPU shows cause, next-boot recovery and gated action (${language})`, (t) => {
     const savedDocument = globalThis.document;
     const savedTranslator = globalThis.getUIText;
@@ -41,7 +41,7 @@ for (const language of ["ko", "en"]) {
   });
 }
 
-for (const language of ["ko", "en"]) {
+for (const language of ["ko", "en", "zh"]) {
   test(`USB handoff reasons render localized text and retain diagnostic codes (${language})`, (t) => {
     const savedDocument = globalThis.document;
     const savedTranslator = globalThis.getUIText;

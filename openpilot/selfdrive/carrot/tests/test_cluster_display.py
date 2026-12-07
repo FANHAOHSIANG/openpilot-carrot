@@ -19,6 +19,8 @@ from cluster_display import (
   format_radar_distance,
   format_trip_distance,
   normalize_cluster_language,
+  slowdown_label_zh_tw,
+  signal_caption_zh_tw,
   normalize_metric_setting,
   speed_unit,
 )
@@ -98,7 +100,7 @@ def test_display_preference_reader_uses_param_defaults_and_values():
   assert reader.read() == ("ko", False)
 
   reader._params = FakeParams({})
-  assert reader.read() == ("ko", True)
+  assert reader.read() == ("zh-TW", True)
 
 
 @pytest.mark.parametrize(
@@ -436,8 +438,8 @@ def test_traditional_chinese_labels_have_loaded_glyphs():
 def test_hud_translation_preserves_unknown_road_names_and_protocol_text():
   from cluster_display import localize_hud_text
   assert localize_hud_text("zh-TW", "좌회전 합니다") == "正在左轉"
-  assert localize_hud_text("zh-TW", "ATC: 좌회전") == "自動轉彎：左轉"
-  assert localize_hud_text("zh-TW", "TBT: 우회전") == "轉向提示：右轉"
+  assert localize_hud_text("zh-TW", "ATC: 좌회전") == "ATC：左轉"
+  assert localize_hud_text("zh-TW", "TBT: 우회전") == "TBT：右轉"
   assert localize_hud_text("zh-TW", "pull 확인 실패") == "更新檢查失敗"
   for text in ("東海一街", "우회전로", "ATC: unknown", "test/carrot-wip-upstream-20261104"):
     assert localize_hud_text("zh-TW", text) == text
@@ -463,3 +465,23 @@ def test_chinese_road_name_uses_bounded_font_cache(monkeypatch):
   assert len(loaded) == 17
   assert len(renderer._cjk_fonts) == 16
   assert unloaded == [first]
+
+
+def test_zh_tw_hud_source_labels_and_signal_caption():
+  from cluster_display import localize_hud_text
+  assert slowdown_label_zh_tw("vturn") == "vTurn"
+  assert slowdown_label_zh_tw("PRE") == "PRE"
+  assert slowdown_label_zh_tw("OSM") == "OSM"
+  assert slowdown_label_zh_tw("NOO") == "NOO"
+  for raw, expected in (("gas", "GAS"), ("route", "ROUTE"), ("atc", "ATC"), ("atc2", "ATC2"), ("tbt", "TBT")):
+    assert slowdown_label_zh_tw(raw) == expected
+    assert localize_hud_text("zh-TW", raw) == expected
+  assert slowdown_label_zh_tw("turn") == "轉彎"
+  assert slowdown_label_zh_tw("unknown") == "unknown"
+  assert signal_caption_zh_tw(2, True, False, "R", True, True, "candidate") == "號誌候選 2 · ~ 上次辨識 | R 上次辨識 | 煞車燈?"
+  assert signal_caption_zh_tw(0, False, True, "?", False, False, None) == "號誌辨識：僅道路攝影機 | ? 等待資料"
+
+def test_zh_tw_hud_default_and_explicit_languages():
+  assert ClusterUiRenderer().language == "zh-TW"
+  assert ClusterUiRenderer(language="ko").language == "ko"
+  assert ClusterUiRenderer(language="en").language == "en"
