@@ -2996,9 +2996,10 @@ class ClusterUiRenderer:
                                art.FRAMES[choice][2], night, right,
                                "low" if state.c4_appearance.cruise == 1 else "medium"),
                 boxes, width, height)
+        from hud_ar_finish import draw_flow_stroke
         for x,y,xx,yy,thickness,rgb,alpha in lines:
-            rl.draw_line_ex(rl.Vector2(x*width + offset*sx, y*height),
-                            rl.Vector2(xx*width + offset*sx, yy*height), thickness*sy, rl.Color(*rgb, alpha))
+            draw_flow_stroke(rl,x*width + offset*sx,y*height,xx*width + offset*sx,yy*height,
+                             thickness*sy,rgb,alpha,soft=choice=="ar")
 
     def _scene_for_state(
         self,
@@ -4683,7 +4684,9 @@ class ClusterUiRenderer:
                 if ego is not None:
                     left, right = signal_lights if state.ego_brake_lights is not None else (False, False)
                     self._draw_vehicle_shadow(ego)
-                    draw_ioniq5(ego, bool(state.ego_brake_lights), left, right)
+                    # AR only: identical ego mesh envelope and live lamp values.
+                    draw_ioniq5(ego, bool(state.ego_brake_lights), left, right,
+                                ar_finish=choice == "ar" and self._c4_reference_layout(state))
             for vehicle in vehicles:
                 self._draw_vehicle(vehicle)
                 if choice == "ar" and vehicle is not scene.vehicles[0]:
