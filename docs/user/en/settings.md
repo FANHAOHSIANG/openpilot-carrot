@@ -606,3 +606,7 @@ Device Settings → Device and Carrot Web → Tools → User / System share a se
 ## HKG scoped Test port
 
 Optional HkgPhase1Assist adjusts only model-path filtering and the direct ACC curve speed ceiling. LowSpeedSteerObserveOnly records steering response without increasing torque or slew. Both default off. Full torque reserve remains blocked by CAN-FD safety review; no vehicle acceptance yet.
+
+### Direct HUD cruise flow (review candidate)
+
+`ClusterC4HudCruiseFlow` is independent of `ClusterC4HudWarpStyle`: 0 Off (default), 1 Low, 2 Medium. It follows actual speed in supported 3D styles and yields to the sustained-acceleration artwork when visible. Existing brake, warning, direction, source-freshness and layout guards remain. It only affects presentation. Mac preferences remain independent.

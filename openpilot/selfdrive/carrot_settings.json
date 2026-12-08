@@ -613,6 +613,7 @@
                 "ClusterHudLanguage",
                 "ClusterHudIndicatorInfo",
                 "ClusterC4HudStyle",
+                "ClusterC4HudCruiseFlow",
                 "ClusterC4HudWarpStyle",
                 "ClusterC4HudWarpOnAccel",
                 "ClusterC4HudWarpOffAccel",
@@ -4984,6 +4985,40 @@
           "科技感",
           "資訊清楚",
           "綜合版"
+        ]
+      }
+    },
+    {
+      "group": "외부 HUD",
+      "name": "ClusterC4HudCruiseFlow",
+      "title": "C4 속도 흐름 효과",
+      "descr": "가속 효과와 독립적으로 주행 속도에 따라 흐르는 장식입니다. 원본 스타일에서는 꺼집니다. 경고와 신선도 보호 조건을 유지합니다.",
+      "egroup": "CLUSTER HUD",
+      "etitle": "C4 Cruise Speed Flow",
+      "edescr": "Decorative flow follows vehicle speed independently of acceleration. Original style disables it. Native warning and source-freshness guards remain.",
+      "cgroup": "外部 HUD",
+      "ctitle": "C4 定速速度光流",
+      "cdescr": "依實際車速調整光流速度、長度及亮度，與加速流光獨立。加速流光有效時取代普通光流；原版停用，警告、煞車、方向燈及過期資料仍優先。支援科技 AR 等既有流光風格。",
+      "min": 0,
+      "max": 2,
+      "default": 0,
+      "unit": 1,
+      "control": "select",
+      "options": {
+        "ko": [
+          "끔",
+          "낮음",
+          "중간"
+        ],
+        "en": [
+          "Off",
+          "Low",
+          "Medium"
+        ],
+        "zh": [
+          "關閉",
+          "低",
+          "中"
         ]
       }
     },

@@ -186,3 +186,23 @@ def test_native_panel_selection_and_route_expiry(monkeypatch):
     renderer._c4_style = 0
     assert renderer._effective_screen_mode(state) == native.CLUSTER_SCREEN_MODE_DEFAULT
     assert renderer._effective_screen_mode(replace(state, navi_live=None)) == native.CLUSTER_SCREEN_MODE_TRIP_REPORT
+
+
+def test_independent_cruise_gate_preserves_strong_acceleration_threshold():
+    from hud_cruise_flow import CruiseGate, eligible
+    from c4_hud_style import read_appearance
+    a = read_appearance({**VALUES, "ClusterC4HudStyle": 1, "ClusterC4HudCruiseFlow": 2})
+    assert a.cruise == 2 and a.flow == 1 and a.start == 1.8
+    off = read_appearance({**VALUES, "ClusterC4HudWarpStyle": 0, "ClusterC4HudCruiseFlow": 1})
+    assert off.cruise == 1 and off.flow == 0
+    normal, strong = CruiseGate(), FlowGate()
+    for i in range(11):
+        t = i / 10
+        s = sample(t, accel_mps2=0., c4_appearance=a)
+        normal.step(s.speed_kph,t,s.c4_received,enabled=eligible(s,t,s.c4_received,s.c4_fresh_until,"ego_brake_lights"),context=1)
+        strong.step(s,t,1)
+        assert normal.amount > 0 and strong.amount == 0
+    s = replace(s, alert=object())
+    assert not eligible(s, t, s.c4_received, s.c4_fresh_until, "ego_brake_lights")
+    normal.step(s.speed_kph,t,s.c4_received,enabled=False,context=1)
+    assert normal.amount == 0

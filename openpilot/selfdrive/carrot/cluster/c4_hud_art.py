@@ -243,6 +243,9 @@ def material_vertex(choice, rgb, alpha, t, u):
     if spec is None:
         return (*rgb, alpha)
     kind, _, opacity = spec
+    if choice == "ar":
+        from hud_ar_finish import road_color
+        return road_color(tuple(rgb),alpha,t,u,opacity)
     fade = min(1.0, t / 0.12, (1.0 - t) / 0.24)
     fade = fade * fade * (3.0 - 2.0 * fade)
     center = 1.0 - abs(2.0 * u - 1.0)
@@ -310,26 +313,8 @@ def visible_arrow_spans(start, end, ego_front):
 
 @lru_cache(maxsize=1)
 def ar_grid_segments():
-    """Decorative normalized screen-space lattice, never scene geometry."""
-    result = []
-    # Side-only holographic HUD panels. Stop before the actual central roadway.
-    for mirror in (False, True):
-
-        def add(x, y, xx, yy, alpha):
-            if mirror:
-                x, xx = 1.0 - x, 1.0 - xx
-            result.append((x, y, xx, yy, alpha))
-
-        for j in range(9):
-            u = j / 8.0
-            add(0.015 + 0.29 * u, 0.04 + 0.15 * u, 0.015 + 0.29 * u, 0.95 - 0.48 * u, round(55 - 24 * u))
-        for j in range(8):
-            v = j / 7.0
-            add(0.015, 0.04 + 0.91 * v, 0.305, 0.19 + 0.28 * v, round(36 + 15 * (1 - v)))
-        for j in range(5):
-            u = j / 4.0
-            add(0.015 + 0.29 * u, 0.04 + 0.15 * u, 0.305, 0.47, 24)
-    return tuple(result)
+    from hud_ar_art import grid_segments
+    return grid_segments()
 
 
 def ar_outline_allowed(vehicle):
@@ -382,6 +367,9 @@ def material_ops(theme, role):
     """Panel-relative rectangles and strokes; no vehicle or warning semantics."""
     if theme not in PROFILES or role not in ("instrument", "route"):
         return ()
+    if theme == "ar":
+        from hud_ar_art import glass_ops
+        return glass_ops(role)
     opacity, top, bottom, accent, kind = PROFILES[theme]
     ops = [
         ("gradient", 0.03, 0.03, 0.94, 0.94, opacity),

@@ -124,7 +124,7 @@ FACES = {(brake, left, right): BODY + lamp_geometry(brake, left, right)
          for brake in (False, True) for left in (False, True) for right in (False, True)}
 
 
-def draw_ioniq5(vehicle, brake, left, right):
+def draw_ioniq5(vehicle, brake, left, right, *, ar_finish=False):
     rl.rl_push_matrix()
     try:
         rl.rl_translatef(vehicle.center.x, vehicle.center.y, vehicle.center.z - vehicle.height_m*.5)
@@ -135,7 +135,12 @@ def draw_ioniq5(vehicle, brake, left, right):
         try:
             rl.rl_begin(0x0004)  # rlgl RL_TRIANGLES
             try:
-                for rgb, points in FACES[brake, left, right]:
+                faces=FACES[brake, left, right]
+                if ar_finish:
+                    from hud_ar_finish import draw_ego_finish
+                    draw_ego_finish(rl,BODY,(200,211,218))
+                    faces=faces[len(BODY):]
+                for rgb, points in faces:
                     rl.rl_color4ub(*rgb,255)
                     for i in range(1,len(points)-1):
                         for vertex in (points[0], points[i], points[i+1]):

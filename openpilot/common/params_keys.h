@@ -209,6 +209,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"ClusterHudPriority", {PERSISTENT, INT, "10"}},  // Retired: ignored; HUD always uses SCHED_OTHER.
     {"ClusterHudTheme", {PERSISTENT, INT, "0"}},
     {"ClusterC4HudStyle", {PERSISTENT, INT, "0"}},
+    {"ClusterC4HudCruiseFlow", {PERSISTENT, INT, "0"}},
     {"ClusterC4HudWarpStyle", {PERSISTENT, INT, "0"}},
     {"ClusterC4HudWarpOnAccel", {PERSISTENT, INT, "18"}},
     {"ClusterC4HudWarpOffAccel", {PERSISTENT, INT, "12"}},
