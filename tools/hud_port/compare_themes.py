@@ -19,7 +19,7 @@ def thumbnail(path):
         return image.convert("RGB").resize(SIZE, Image.Resampling.LANCZOS)
 
 
-def compare(directory):
+def compare(directory, ar_redesign=False):
     # Sheet rows follow the Web style IDs. Columns contain monitor and navigation.
     with Image.open(REFERENCE) as reference:
         assert reference.size == (2 * SIZE[0], len(THEMES) * SIZE[1])
@@ -40,7 +40,11 @@ def compare(directory):
                 # Allow localized labels and GL/font antialiasing across Linux drivers.
                 for region, error in means.items():
                     limit = 2.5 if region == "card" else 1.5
-                    assert error <= limit, (name, region, error, limit)
+                    # The revised AR art intentionally changes the old image.
+                    # Keep the measured legacy deltas, and use the separate
+                    # native cruise/protected-region render check for new AR.
+                    if not (ar_redesign and theme == "ar"):
+                        assert error <= limit, (name, region, error, limit)
                 results[name] = means
     return results
 
@@ -48,5 +52,6 @@ def compare(directory):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("frames", type=Path)
+    parser.add_argument("--ar-redesign", action="store_true", help="Report old AR image deltas; all other theme limits remain mandatory")
     args = parser.parse_args()
-    print(json.dumps(compare(args.frames), indent=2))
+    print(json.dumps(compare(args.frames, args.ar_redesign), indent=2))
