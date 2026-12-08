@@ -54,8 +54,10 @@ jobs:
           xvfb-run -a python tools/hud_port/render_reference.py hud-port-evidence/pre-port.png
           unset PYTHONPATH
           xvfb-run -a python tools/hud_port/render_evidence.py hud-port-evidence
+          xvfb-run -a python tools/hud_port/render_theme_pairs.py hud-port-evidence/themes
+          python tools/hud_port/compare_themes.py hud-port-evidence/themes > hud-port-evidence/theme-errors.json
           cd hud-port-evidence
-          sha256sum *.png *.gif report.json > SHA256SUMS
+          sha256sum *.png *.gif themes/*.png report.json theme-errors.json > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: c4-hud-port-evidence

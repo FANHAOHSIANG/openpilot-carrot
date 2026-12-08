@@ -788,7 +788,19 @@ fixture come from FANHAOHSIANG/carrotMAC-HUD at
 `c7632dcdbf9e51f6f779b164dc89d84d0f6251ee`. Instrument and card geometry
 comes from MacVision/hud_signature.py, materials from hud_style.py and
 classic/sweep geometry and hysteresis from hud_warp.py. Text, road coordinates,
-lead labels, alerts, P/R screens and fonts use C4's renderer.
+lead labels, alerts, P/R screens and fonts use C4's renderer. In automatic mode the
+ten custom styles show a compact card during fresh route guidance and the system
+monitor when there is no route. C4 lane, junction and live map information uses
+the native information panel. Explicit screen modes and swapped panel positions
+remain selectable. Original uses the C4 instrument positions and panel selection.
+
+The visual regression fixture `tools/hud_port/fixtures/mac-c7632dc-themes.png`
+contains downsampled reference renderer frames from the pinned Mac overlay on
+ajouatom/openpilot `a564ce1dc082909b1fdc73b72e64d920336b34d6`.
+`render_theme_pairs.py` captures the same synthetic scene in each renderer.
+`compare_themes.py` checks the instrument, roadway and card separately for
+each of the ten styles in both layouts. The compact guidance captures use
+72 km/h, a right turn in 800 m and a 12.3 km route.
 
 | Design | C4 ClusterC4HudStyle | Mac ClusterMacHudStyle |
 |---|---:|---:|

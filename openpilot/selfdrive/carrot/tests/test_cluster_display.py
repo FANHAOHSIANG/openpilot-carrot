@@ -456,14 +456,15 @@ def test_chinese_road_name_uses_bounded_font_cache(monkeypatch):
   loaded, unloaded = [], []
   monkeypatch.setattr(renderer, "_font_candidates", lambda: [Path(__file__)])
   def load(path, size, codepoints, count):
-    font = SimpleNamespace(texture=SimpleNamespace(id=len(loaded) + 1), glyphCount=count,
+    font = SimpleNamespace(texture=SimpleNamespace(id=len(loaded) + 1, width=128, height=128), glyphCount=count,
                            glyphs=[SimpleNamespace(value=codepoints[i]) for i in range(count)],
-                           recs=[SimpleNamespace(width=12)] * count)
+                           recs=[SimpleNamespace(x=0, y=0, width=12, height=16)] * count)
     loaded.append(font)
     return font
   monkeypatch.setattr(cluster_renderer.rl, "load_font_ex", load)
   monkeypatch.setattr(cluster_renderer.rl, "set_texture_filter", lambda *_: None)
   monkeypatch.setattr(cluster_renderer.rl, "unload_font", unloaded.append)
+  monkeypatch.setattr(cluster_renderer.rl, "rl_draw_render_batch_active", lambda: None)
   roads = [chr(c) for c in range(0x4E00, 0x9FFF) if c not in renderer._known_font_codepoints][:17]
   first = renderer._font_for_text(roads[0])
   assert renderer._font_for_text(roads[0]) is first

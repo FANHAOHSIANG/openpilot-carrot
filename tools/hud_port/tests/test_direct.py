@@ -154,3 +154,35 @@ def test_sampled_recorded_guard_edges(fps):
             gate.step(state, t, 0)
             starts += gate.active and not was_active
         assert starts == int(clip["id"] == "case-3")
+
+
+def test_native_panel_selection_and_route_expiry(monkeypatch):
+    import cluster_renderer as native
+    from cluster_models import NaviGuidanceInfo, NaviItemMeta, NaviLaneInfo, NaviLiveState, NaviStatusInfo
+
+    renderer = native.ClusterUiRenderer(width=1920, height=462, screen_mode=0)
+    meta = NaviItemMeta(1, 0, 100.)
+    live = NaviLiveState(1, "test", current=NaviGuidanceInfo(meta, 800, 45, 13),
+                         status=NaviStatusInfo(meta, "navigation", True, False, True))
+    state = sample(100., navi_live=live)
+    renderer._c4_style = 7
+    for now, expected in ((99., 2), (100., 7), (105.99, 7), (106., 2)):
+        monkeypatch.setattr(native.time, "monotonic", lambda: now)
+        assert renderer._effective_screen_mode(state) == expected
+        assert renderer._c4_compact_navigation(state) == (expected == 7)
+    monkeypatch.setattr(native.time, "monotonic", lambda: 101.)
+    lane = NaviLaneInfo(meta, 3, 150, True, True, 1, 13)
+    detailed = replace(state, navi_live=replace(live, lane_current=lane))
+    assert renderer._effective_screen_mode(detailed) == native.CLUSTER_SCREEN_MODE_DEFAULT
+    assert not renderer._c4_compact_navigation(detailed)
+    for mode in (2, 5, 6):
+        renderer.set_screen_mode(mode)
+        assert renderer._effective_screen_mode(state) == mode
+        assert not renderer._c4_compact_navigation(state)
+    renderer.set_screen_mode(0)
+    renderer.set_panel_layout(1)
+    assert not renderer._c4_reference_layout(state)
+    renderer.set_panel_layout(0)
+    renderer._c4_style = 0
+    assert renderer._effective_screen_mode(state) == native.CLUSTER_SCREEN_MODE_DEFAULT
+    assert renderer._effective_screen_mode(replace(state, navi_live=None)) == native.CLUSTER_SCREEN_MODE_TRIP_REPORT

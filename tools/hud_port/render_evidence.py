@@ -20,7 +20,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "openpilot/selfdrive/carrot/cluster")]
 import cluster_renderer as native
 from cluster_system_monitor import SystemStats
 from cluster_live import standby_state
-from cluster_models import ClusterAlert, DetectedVehicle, NaviGuidanceInfo, NaviItemMeta, NaviLiveState, TpmsInfo
+from cluster_models import ClusterAlert, DetectedVehicle, NaviGuidanceInfo, NaviItemMeta, NaviLiveState, NaviStatusInfo, TpmsInfo
 from c4_hud_style import Appearance, STYLES
 from openpilot.selfdrive.carrot import signal_mode
 
@@ -98,7 +98,15 @@ def run(out):
         glyphs = {font.glyphs[i].value for i in range(font.glyphCount) if font.recs[i].width > 0}
         missing = set(map(ord, PROBE)) - glyphs
         assert not missing, sorted(map(chr, missing))
-        report["atlas_probe"] = PROBE
+        for label in ("測速提醒", "區間測速"):
+            font = r._font_for_text(label)
+            for char in label:
+                index = native.rl.get_glyph_index(font, ord(char))
+                assert font.glyphs[index].value == ord(char)
+                rect = font.recs[index]
+                assert 0 <= rect.x < rect.x + rect.width <= font.texture.width
+                assert 0 <= rect.y < rect.y + rect.height <= font.texture.height
+        report["atlas_probe"] = PROBE + "測速提醒區間測速"
         stats = SystemStats()  # Offline fixtures have no device health sample.
         with (
             patch.object(native, "time", clock),
@@ -150,7 +158,6 @@ def run(out):
                 assert r._c4_gate.amount == 0
                 report["synthetic_mode_cuts"].append(change)
 
-            guidance = NaviGuidanceInfo(NaviItemMeta(1, 0, clock.now), 320, 20, 1, main_text="測試路口")
             for screen in (0, 2, 5):
                 r.screen_mode = screen
                 for swap in (0, 1):
@@ -158,12 +165,15 @@ def run(out):
                     for flow, label in ((1, "classic"), (2, "sweep")):
                         r._c4_gate.reset()
                         frames = []
+                        meta = NaviItemMeta(1, 0, clock.now)
+                        guidance = NaviGuidanceInfo(meta, 320, 20, 1, main_text="測試路口")
+                        status = NaviStatusInfo(meta, "navigation", True, False, True)
                         s = replace(
                             base,
                             c4_appearance=Appearance(6, flow),
                             detected_vehicles=(DetectedVehicle("fixture", 28.0, 0.0, primary=True),),
                             tpms=TpmsInfo(35, 36, 35, 36),
-                            navi_live=NaviLiveState(1, "offline", current=guidance) if screen == 0 else None,
+                            navi_live=NaviLiveState(1, "offline", current=guidance, status=status) if screen == 0 else None,
                         )
                         off = replace(s, c4_appearance=Appearance(6))
                         for _ in range(2):
@@ -173,16 +183,19 @@ def run(out):
                         offset = r._driving_panel_offset_design_x()
                         center = 960 - r._world_view_shift_x(s)
                         panel = r._information_panel_x(native.NAVI_LIVE_PANEL_X)
+                        if screen == 0:
+                            assert r._effective_screen_mode(s) == native.CLUSTER_SCREEN_MODE_NAV_MODEL
+                        gauge_offset = 230. if screen == 0 and swap == 0 else 0.
                         ranges = (
                             (0, 0, 370, 480),
                             (center - 100, 0, center + 100, 480),
                             (
-                                native.SIDE_GAUGE_LEFT_CENTER_X - 45,
+                                native.SIDE_GAUGE_LEFT_CENTER_X + gauge_offset - 45,
                                 40,
-                                native.SIDE_GAUGE_LEFT_CENTER_X + native.SIDE_GAUGE_COLUMN_GAP + 45,
+                                native.SIDE_GAUGE_LEFT_CENTER_X + gauge_offset + native.SIDE_GAUGE_COLUMN_GAP + 45,
                                 375,
                             ),
-                            (native.TPMS_STATUS_CENTER_X - 60, 351, native.TPMS_STATUS_CENTER_X + 60, 480),
+                            (native.TPMS_STATUS_CENTER_X + gauge_offset - 60, 351, native.TPMS_STATUS_CENTER_X + gauge_offset + 60, 480),
                         )
                         boxes = [
                             (round(l + offset), round(t * 462 / 480), round(h + offset), round(b * 462 / 480))

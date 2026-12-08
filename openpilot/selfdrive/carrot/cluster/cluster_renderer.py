@@ -48,6 +48,8 @@ from cluster_display import (
     speed_unit,
 )
 import c4_hud_signature as signature
+import c4_hud_art as art
+import c4_hud_scene as artwork
 from c4_hud_flow import monitor_safe_segments, streaks, streaks_classic
 from c4_hud_style import DEFAULT, STYLES, FlowGate, material
 from cluster_config import (
@@ -2574,6 +2576,350 @@ class ClusterUiRenderer:
         rl.clear_background(rl_color(theme.bg))
         self._profile_add("render_world.clear_background", profile_stage)
 
+    def _c4_reference_layout(self, state):
+        return (
+            bool(self._c4_style)
+            and not self._panel_swap_active()
+            and state.camera_view_mode == 0
+            and not state.surround_view_active
+            and self._effective_screen_mode(state) in (CLUSTER_SCREEN_MODE_DEBUG_SYSTEM, CLUSTER_SCREEN_MODE_NAV_MODEL)
+        )
+
+    def _c4_compact_navigation(self, state):
+        return (
+            self._c4_reference_layout(state)
+            and self._effective_screen_mode(state) == CLUSTER_SCREEN_MODE_NAV_MODEL
+            and art.valid_route(state.navi_live, time.monotonic())
+            and not self._c4_use_native_guidance(state)
+        )
+
+    def _c4_use_native_guidance(self, state):
+        # The rich C4 panel carries live map, lane, crossroad and camera-warning media.
+        dashboard = state.navi_dashboard
+        if dashboard and (
+            not dashboard.connected or dashboard.map_stream_stalled or any(frame.present for frame in dashboard.media)
+        ):
+            return True
+        nav = state.navi_live
+        return bool(
+            nav
+            and (
+                (nav.lane_current and nav.lane_current.visible)
+                or (nav.crossroad and nav.crossroad.visible)
+                or nav.next
+                or nav.lane_ahead
+            )
+        )
+
+    def _draw_c4_scene_art(self, state: ClusterUiState) -> None:
+        choice = STYLES[self._c4_style]
+        top, bottom, accent = art.SCENE_ART[choice]
+        w, h = self.width, self.height
+        # A stylized non-spatial backdrop, not a camera image or perceived geometry.
+        # A single native gradient has no adjacent tile seams.
+        rl.draw_rectangle_gradient_v(0, 0, w, h, rl_color(top), rl_color(bottom))
+        if choice == "minimal":
+            return
+
+        def line(ax, ay, bx, by, thickness, alpha, rgb=accent):
+            rl.draw_line_ex(rl.Vector2(w * ax, h * ay), rl.Vector2(w * bx, h * by), thickness, rl_color(rgb, alpha))
+
+        if choice == "ar":
+            # Clearly screen-space background decoration, not buildings,
+            # barriers or projected sensor objects. Keep the center uncluttered.
+            for ax, ay, bx, by, alpha in art.ar_grid_segments():
+                line(ax, ay, bx, by, 1.0, alpha)
+            for j in range(5):
+                t = j * 0.018
+                line(0, 0.08 + t, 0.16, 0.08 + t, 1.0, 65 - j * 7)
+                line(0.84, 0.08 + t, 1, 0.08 + t, 1.0, 65 - j * 7)
+            line(0, 0.99, 1, 0.99, 3.0, 155)
+            line(0, 0.96, 0.14, 0.96, 5.0, 68)
+            line(0.86, 0.96, 1, 0.96, 5.0, 68)
+        elif choice == "bmw":
+            for j in range(4):
+                d = j * 0.011
+                line(0.004 + d, 0.94, 0.048 + d, 0.50, 7.0, 125 - j * 23)
+                line(0.048 + d, 0.50, 0.004 + d, 0.06, 7.0, 125 - j * 23)
+            line(0.004, 0.96, 0.18, 0.96, 3.0, 170, (246, 149, 48))
+            line(0.84, 0.96, 0.998, 0.96, 3.0, 170, (246, 149, 48))
+        elif choice == "hyundai":
+            # Sample smooth bezel curves; no road or hazard semantics.
+            for k in range(3):
+                for j in range(24):
+                    a = j / 24.0
+                    b = (j + 1) / 24.0
+                    line(
+                        0.20 * a,
+                        0.02 + 0.23 * (1 - a) ** 2 + k * 0.012,
+                        0.20 * b,
+                        0.02 + 0.23 * (1 - b) ** 2 + k * 0.012,
+                        2.0,
+                        155 - k * 40,
+                    )
+                    line(
+                        1 - 0.20 * a,
+                        0.98 - 0.23 * (1 - a) ** 2 - k * 0.012,
+                        1 - 0.20 * b,
+                        0.98 - 0.23 * (1 - b) ** 2 - k * 0.012,
+                        2.0,
+                        155 - k * 40,
+                    )
+        elif choice == "oem":
+            line(0.012, 0.18, 0.012, 0.82, 2.0, 130)
+            line(0.012, 0.82, 0.075, 0.94, 2.0, 100)
+        elif choice == "tesla":
+            line(0.004, 0.985, 0.996, 0.985, 1.0, 70)
+
+    def _draw_c4_reference_speed_shell(self, choice) -> None:
+        if signature.draw_instrument(rl, choice):
+            return
+        accent = art.FRAMES[choice][2]
+
+        def line(ax, ay, bx, by, thick, alpha, rgb=accent):
+            rl.draw_line_ex(rl.Vector2(ax, ay), rl.Vector2(bx, by), thick, rl_color(rgb, alpha))
+
+        theme = self._current_theme()
+        art.draw_material(rl, choice, "instrument", 24.0, 100.0, 330.0, 265.0, theme.panel_bg, accent)
+        # Open instruments in the reference, not a bottom-left rectangular box.
+        if choice == "ar":
+            for y in (106.0, 112.0, 366.0, 372.0):
+                line(24, y, 350, y, 1.0, 76)
+            line(24, 130, 24, 344, 2.0, 122)
+        elif choice == "oem":
+            line(110, 102, 48, 215, 3.0, 180)
+            line(48, 215, 34, 286, 3.0, 180)
+            line(34, 286, 68, 360, 2.0, 90)
+        elif choice == "minimal":
+            line(240, 166, 240, 288, 1.0, 130)
+
+    def _draw_c4_speed_shell(self, choice: str) -> None:
+        theme = self._current_theme()
+        x, y, w, h = SPEED_PANEL_X, SPEED_PANEL_Y, SPEED_PANEL_W, SPEED_PANEL_H
+        radius, border, accent, _ = art.FRAMES[choice]
+
+        def line(ax, ay, bx, by, thick=1.5, alpha=210):
+            rl.draw_line_ex(
+                rl.Vector2(x + w * ax, y + h * ay), rl.Vector2(x + w * bx, y + h * by), thick, rl_color(accent, alpha)
+            )
+
+        if choice == "minimal":
+            # No bounding card: one fine divider, no visual clutter.
+            line(0.58, 0.14, 0.58, 0.87, 1.0, 130)
+            return
+        if choice == "bmw":
+            # Angular performance frame, with generous negative space around the text.
+            self._rounded_rect(x, y, w, h, 4.0, theme.panel_bg, None, 0.0)
+            for ax, ay, bx, by in (
+                (0, 0.25, 0.08, 0.04),
+                (0.08, 0.04, 0.48, 0.04),
+                (0, 0.25, 0, 0.73),
+                (0, 0.73, 0.08, 0.96),
+                (0.08, 0.96, 0.55, 0.96),
+                (0.99, 0.25, 0.93, 0.04),
+                (0.99, 0.25, 0.99, 0.78),
+            ):
+                line(ax, ay, bx, by, 3.0)
+            line(0.06, 0.22, 0.12, 0.07, 6.0, 105)
+        elif choice == "ar":
+            self._rounded_rect(x, y, w, h, 10.0, theme.panel_bg, None, 0.0)
+            for a in (
+                (0, 0, 0.25, 0),
+                (0, 0, 0, 0.28),
+                (1, 0, 0.75, 0),
+                (1, 0, 1, 0.28),
+                (0, 1, 0.25, 1),
+                (0, 1, 0, 0.72),
+                (1, 1, 0.75, 1),
+                (1, 1, 1, 0.72),
+            ):
+                line(*a, 2.5)
+            line(0.02, 0.96, 0.56, 0.96, 6.0, 55)
+        elif choice == "tesla":
+            self._rounded_rect(x, y, w * 0.57, h, 18.0, theme.panel_bg, None, 0.0)
+            self._rounded_rect(x + w * 0.61, y, w * 0.39, h, 18.0, theme.gauge_bg, theme.faint, 1.0)
+        elif choice == "hyundai":
+            self._rounded_rect(x, y, w, h, 24.0, theme.panel_bg, None, 0.0)
+            for i in range(3):
+                yy = 0.04 + i * 0.035
+                line(0.02, yy + 0.12, 0.14, yy, 2.0, 120 - i * 30)
+                line(0.14, yy, 0.96, yy, 2.0, 120 - i * 30)
+            line(0.03, 0.97, 0.97, 0.97, 2.0, 125)
+        else:
+            self._rounded_rect(x, y, w, h, radius, theme.panel_bg, accent, border)
+            line(0.59, 0.13, 0.59, 0.85, 1.0, 100)
+
+    def _draw_c4_reference_route(self, state, choice) -> bool:
+        navi = state.navi_live
+        now = time.monotonic()
+        g = navi.current if art.valid_route(navi, now) and art.fresh(navi.current, now, art.LIVE_TTL_S) else None
+        # Keep a real live map if one is available; no empty placeholder map
+        # in a guidance-only session. The explicit native map layouts remain.
+        if g is None or self._navi_map_frame_present(state.navi_dashboard):
+            return False
+        theme = self._current_theme()
+        accent = art.FRAMES[choice][2]
+        w, h = art.reference_card(choice)
+        px = self._information_panel_x(NAVI_LIVE_PANEL_X)
+        x = px + NAVI_LIVE_PANEL_W - w - 22.0
+        y = (DESIGN_HEIGHT - h) * 0.5
+
+        def line(ax, ay, bx, by, width=1.5, alpha=130, rgb=accent):
+            rl.draw_line_ex(rl.Vector2(x + ax, y + ay), rl.Vector2(x + bx, y + by), width, rl_color(rgb, alpha))
+
+        if choice == "minimal":
+            line(0, 0, 0, h, 1.5, 170)
+        elif choice == "bmw":
+            self._rounded_rect(x + 18, y, w - 18, h, 3.0, (*theme.panel_bg[:3], 180), None, 0.0)
+            line(0, h, 42, 0, 4.0, 210, (246, 149, 48))
+            line(42, 0, w, 0, 2.0, 160)
+            line(0, h, w * 0.65, h, 3.0, 180, (246, 149, 48))
+        elif choice == "ar":
+            self._rounded_rect(x, y, w, h, 16.0, (*theme.panel_bg[:3], 186), accent, 2.0)
+            line(0, 0, 76, 0, 3.0, 225)
+        else:
+            self._rounded_rect(
+                x, y, w, h, 24.0 if choice == "hyundai" else 16.0, (*theme.panel_bg[:3], 222), theme.faint, 1.5
+            )
+        art.draw_material(rl, choice, "route", x, y, w, h, theme.panel_bg, accent)
+        art.draw_route_trim(rl, choice, x, y, w, h)
+        self._draw_navi_turn_icon(g.turn_type, x + 59.0, y + 54.0, 76.0)
+        self._draw_text(self._format_navi_distance(g.distance_m), x + 116.0, y + 33.0, 44.0, theme.text)
+        wording = self._readable_navi_text(g.main_text, g.road_name, g.near_direction)
+        road = str(g.road_name or "").strip()
+        if road and road not in wording:
+            wording = wording + " " + road
+        self._draw_text(self._ellipsize_text(wording, 23.0, w - 142.0), x + 116.0, y + 78.0, 23.0, theme.text)
+        line(22, 108, w - 22, 108)
+        route = navi.route
+        if art.fresh(route, now, art.ROUTE_TTL_S):
+            summary = self._format_navi_distance(route.remaining_distance_m)
+            if route.remaining_time_s > 0:
+                summary += f"  /  {max(1, round(route.remaining_time_s / 60.0))} min"
+            self._draw_text(summary, x + 28.0, y + h - 25.0, 23.0, theme.text)
+        return True
+
+    def _draw_c4_route_card(self, state: ClusterUiState, choice: str) -> None:
+        theme = self._current_theme()
+        accent = art.FRAMES[choice][2]
+        # Keep the same native information-panel footprint; a floating inset card
+        # leaves negative space around the artwork and all original alert positions.
+        px = self._information_panel_x(NAVI_LIVE_PANEL_X)
+        x, y, w, h = art.compact_route_box(choice, px, NAVI_LIVE_PANEL_W, DESIGN_HEIGHT)
+        navi = state.navi_live
+        now = time.monotonic()
+        if not art.valid_route(navi, now):
+            navi = None
+        g = navi.current if navi and art.fresh(navi.current, now, art.LIVE_TTL_S) else None
+        route = navi.route if navi and art.fresh(navi.route, now, art.ROUTE_TTL_S) else None
+        if navi is not None:
+            navi = replace(navi, current=g, route=route)
+        kind, _, _, header = art.card_spec(choice)
+        self._draw_c4_card_shell(choice, x, y, w, h, theme, accent)
+        if g is not None:
+            self._draw_navi_turn_icon(g.turn_type, x + 52.0, y + header * 0.5, 60.0 if kind == "divider" else 68.0)
+            wording = self._readable_navi_text(g.main_text, g.road_name, g.near_direction)
+            self._draw_text(
+                self._format_navi_distance(g.distance_m),
+                x + 105.0,
+                y + header * 0.33,
+                44.0 if kind == "divider" else 42.0,
+                theme.text,
+            )
+            self._draw_text(
+                self._ellipsize_text(wording, 24.0, w - 125.0), x + 105.0, y + header * 0.78, 24.0, theme.text
+            )
+        else:
+            self._draw_text("NAVIGATION", x + 24.0, y + 36.0, 26.0, theme.text)
+        map_rect = rl.Rectangle(x + 20.0, y + header + 12.0, w - 40.0, h - header - 62.0)
+        self._draw_navigation_map_content(navi, state.navi_dashboard, map_rect)
+        if route is not None:
+            text = self._format_navi_distance(route.remaining_distance_m)
+            if route.remaining_time_s > 0:
+                text += f"  /  {max(1, round(route.remaining_time_s / 60.0))} min"
+            self._draw_text(text, x + 24.0, y + h - 24.0, 23.0, theme.text)
+        if choice == "bmw":
+            rl.draw_line_ex(
+                rl.Vector2(x + 3.0, y + h - 6.0), rl.Vector2(x + w * 0.33, y + h - 6.0), 3.0, rl_color((246, 149, 48))
+            )
+        elif choice == "ar":
+            rl.draw_line_ex(
+                rl.Vector2(x + 3.0, y + 12.0), rl.Vector2(x + 3.0, y + h * 0.44), 4.0, rl_color(accent, 110)
+            )
+
+    def _draw_c4_card_shell(self, choice, x, y, w, h, theme, accent) -> None:
+        kind, _, _, header = art.card_spec(choice)
+
+        def line(a, b, c, d, weight=1.5, alpha=170, rgb=accent):
+            rl.draw_line_ex(rl.Vector2(x + a, y + b), rl.Vector2(x + c, y + d), weight, rl_color(rgb, alpha))
+
+        if kind == "divider":
+            line(0, 0, 0, h, 1.5, 145)
+            line(16, header, w - 18, header, 1.0, 95)
+        elif kind == "corners":
+            self._rounded_rect(x, y, w, h, 10.0, (*theme.panel_bg[:3], 176), None, 0.0)
+            for a, b, c, d in (
+                (0, 0, 54, 0),
+                (0, 0, 0, 34),
+                (w, 0, w - 54, 0),
+                (w, 0, w, 34),
+                (0, h, 54, h),
+                (0, h, 0, h - 34),
+                (w, h, w - 54, h),
+                (w, h, w, h - 34),
+            ):
+                line(a, b, c, d, 3.0, 210)
+            line(20, header, w - 20, header, 1.5, 130)
+        elif kind == "angular":
+            self._rounded_rect(x, y, w, h, 3.0, (*theme.panel_bg[:3], 220), None, 0.0)
+            line(0, h - 18, 0, 34, 4.0, 195)
+            line(0, 34, 30, 0, 4.0, 220)
+            line(30, 0, w, 0, 2.0, 150)
+            line(0, h - 18, 20, h, 4.0, 230, (246, 149, 48))
+            line(20, h, w * 0.58, h, 4.0, 230, (246, 149, 48))
+            line(20, header, w - 20, header, 1.0, 130)
+        elif kind == "split":
+            self._rounded_rect(x, y, w, header + 2.0, 24.0, (*theme.panel_bg[:3], 242), None, 0.0)
+            self._rounded_rect(
+                x, y + header + 8.0, w, h - header - 8.0, 22.0, (*theme.panel_bg[:3], 230), theme.faint, 1.0
+            )
+        elif kind == "capsule":
+            self._rounded_rect(x, y, w, h, 36.0, (*theme.panel_bg[:3], 206), accent, 1.5)
+            line(30, header, w - 30, header, 1.0, 100)
+            line(40, 4, w - 40, 4, 3.0, 95)
+        else:
+            self._rounded_rect(x, y, w, h, 20.0, (*theme.panel_bg[:3], 218), theme.faint, 1.5)
+            line(20, header, w - 20, header, 1.0, 100)
+
+    def _draw_c4_ar_vehicle_outline(self, vehicle, state) -> None:
+        if (
+            STYLES[self._c4_style] != "ar"
+            or not self._c4_reference_layout(state)
+            or not art.ar_outline_allowed(vehicle)
+        ):
+            return
+        # A subtle wireframe highlight on existing car dimensions, not an
+        # independent obstacle estimate. Native warning/object paint stays.
+        w = vehicle.width_m * 0.5
+        l = vehicle.length_m * 0.5
+        if not all(math.isfinite(v) and v > 0 for v in (w, l, vehicle.height_m)):
+            return
+
+        def point(x, y, z):
+            return rl.Vector3(
+                vehicle.center.x + vehicle.right_x * x + vehicle.forward_x * y,
+                vehicle.center.y + vehicle.right_y * x + vehicle.forward_y * y,
+                z,
+            )
+
+        bottom = tuple(point(x, y, 0.045) for x, y in ((-w, -l), (w, -l), (w, l), (-w, l)))
+        top = tuple(point(x, y, vehicle.height_m + 0.035) for x, y in ((-w, -l), (w, -l), (w, l), (-w, l)))
+        for i in range(4):
+            j = (i + 1) % 4
+            rl.draw_line_3d(bottom[i], bottom[j], rl_color((60, 211, 232), 108))
+            rl.draw_line_3d(top[i], top[j], rl_color((88, 235, 249), 150))
+            rl.draw_line_3d(bottom[i], top[i], rl_color((60, 211, 232), 100))
+
     def _render_world(self, state: ClusterUiState, signal_lights: tuple[bool, bool] | None = None) -> None:
         if signal_lights is None:
             signal_lights = self._turn_signal_lights(state)
@@ -2598,6 +2944,9 @@ class ClusterUiRenderer:
         else:
             self._camera_overlay_wide = False
             profile_stage = self._profile_start()
+            if self._c4_style and not state.surround_view_active:
+                self._draw_c4_scene_art(state)
+                rl.rl_draw_render_batch_active()
             if self._c4_gate.amount:
                 self._draw_c4_flow(state)
                 # Submit screen-space strokes before the 3D viewport shifts.
@@ -2617,10 +2966,11 @@ class ClusterUiRenderer:
                      current_cluster_theme(self.theme_mode).is_dark, NAVI_LIVE_PANEL_X / DESIGN_WIDTH)
         sx, sy = width / DESIGN_WIDTH, height / DESIGN_HEIGHT
         center = cx * DESIGN_WIDTH
+        gauge_offset = 230. if self._c4_compact_navigation(state) else 0.
         regions = ((0, 0, DESIGN_WIDTH, 120), (0, 0, 370, DESIGN_HEIGHT), (0, 252, 460, DESIGN_HEIGHT),
                    (center - 110, 0, center + 110, DESIGN_HEIGHT),
-                   (SIDE_GAUGE_LEFT_CENTER_X - 54, 0, SIDE_GAUGE_LEFT_CENTER_X + SIDE_GAUGE_COLUMN_GAP + 54, 386),
-                   (TPMS_STATUS_CENTER_X - 65, 350, TPMS_STATUS_CENTER_X + 65, DESIGN_HEIGHT),
+                   (SIDE_GAUGE_LEFT_CENTER_X + gauge_offset - 54, 0, SIDE_GAUGE_LEFT_CENTER_X + gauge_offset + SIDE_GAUGE_COLUMN_GAP + 54, 386),
+                   (TPMS_STATUS_CENTER_X + gauge_offset - 65, 350, TPMS_STATUS_CENTER_X + gauge_offset + 65, DESIGN_HEIGHT),
                    (NAVI_LIVE_PANEL_X, 0, DESIGN_WIDTH, DESIGN_HEIGHT))
         boxes = tuple((l*sx, t*sy, r*sx, b*sy) for l,t,r,b in regions)
         for x,y,xx,yy,thickness,rgb,alpha in monitor_safe_segments(lines, boxes, width, height):
@@ -2633,7 +2983,9 @@ class ClusterUiRenderer:
         highlight_lane_lit: bool,
         theme: ClusterTheme,
     ) -> ClusterScene:
-        cache_key = (*cluster_scene_state_key(state), highlight_lane_lit, theme, clean_ui_enabled())
+        reference = self._c4_reference_layout(state)
+        custom_scene = self._c4_style and not state.camera_view_mode and not state.surround_view_active
+        cache_key = (*cluster_scene_state_key(state), highlight_lane_lit, theme, clean_ui_enabled(), custom_scene, reference)
         if self._scene_cache is not None and cache_key == self._scene_cache_key:
             return self._scene_cache
         scene = build_cluster_scene(
@@ -2642,6 +2994,14 @@ class ClusterUiRenderer:
             highlight_lane_lit=highlight_lane_lit,
             theme=theme,
         )
+        if custom_scene:
+            choice = STYLES[self._c4_style]
+            scene = artwork.road_material(choice, scene, state, theme)
+            if reference:
+                y, z, ty, tz, fov, _ = art.REFERENCE_SCENES[choice]
+                camera = replace(scene.camera, position=Vec3(scene.camera.position.x, y, z),
+                                 target=Vec3(scene.camera.target.x, ty, tz), fovy_deg=fov)
+                scene = replace(scene, camera=camera)
         self._scene_cache_key = cache_key
         self._scene_cache = scene
         return scene
@@ -4244,6 +4604,17 @@ class ClusterUiRenderer:
         if abs(scene.scene_shift_x_m) > 0.0001:
             rl.rl_translatef(scene.scene_shift_x_m, 0.0, 0.0)
         try:
+            choice = STYLES[self._c4_style]
+            custom = self._c4_style and not state.surround_view_active and not state.camera_view_mode
+            ribbon = custom and choice != "minimal"
+            theme = self._current_theme()
+            if custom:
+                artwork.draw_surface(choice, scene.road_surface)
+                if self._c4_reference_layout(state) and len(state.model_path) >= 2 and art.valid_route(state.navi_live, time.monotonic()):
+                    for strip in scene.planned_path:
+                        if strip.color == theme.path_shadow:
+                            artwork.draw_path(strip, choice)
+                            artwork.draw_chevrons(strip, choice)
             if clean_ui_enabled():
                 self._draw_ground()  # EV6 HUD patch v5
             profile_stage = self._profile_start()
@@ -4255,8 +4626,13 @@ class ClusterUiRenderer:
                 self._draw_strip(strip)
             self._profile_add("draw_scene.road_edges", profile_stage)
             profile_stage = self._profile_start()
+            measured_lanes = ribbon and any(lane.visible for lane in state.lanes) and all(
+                len(lane.model_points) >= 2 for lane in state.lanes if lane.visible)
             for strip in scene.lane_markings:
-                self._draw_strip(strip)
+                if measured_lanes and strip.color == theme.lane_marking_border:
+                    artwork.draw_ribbon(choice, strip, "backing", art.FRAMES[choice][2])
+                else:
+                    self._draw_strip(strip)
             self._profile_add("draw_scene.lane_markings", profile_stage)
             profile_stage = self._profile_start()
             path_grey = clean_ui_enabled() and state.lfa_active is False  # EV6 HUD patch v6
@@ -4266,7 +4642,10 @@ class ClusterUiRenderer:
                     lum = int(0.30 * r + 0.59 * g + 0.11 * b)
                     lum = int(lum * 0.55 + 70)
                     strip = replace(strip, color=(lum, lum, lum, strip.color[3] if len(strip.color) > 3 else 255))
-                self._draw_strip(strip)
+                if ribbon and len(state.model_path) >= 2 and strip.color in (theme.path_shadow, theme.path_body):
+                    artwork.draw_ribbon(choice, strip, "body" if strip.color == theme.path_body else "backing", theme.path_body[:3])
+                else:
+                    self._draw_strip(strip)
             self._profile_add("draw_scene.planned_path", profile_stage)
             profile_stage = self._profile_start()
             if not clean_ui_enabled():  # EV6 HUD patch v6
@@ -4284,6 +4663,8 @@ class ClusterUiRenderer:
                     draw_ioniq5(ego, bool(state.ego_brake_lights), left, right)
             for vehicle in vehicles:
                 self._draw_vehicle(vehicle)
+                if choice == "ar" and vehicle is not scene.vehicles[0]:
+                    self._draw_c4_ar_vehicle_outline(vehicle, state)
             self._profile_add("draw_scene.vehicles", profile_stage)
         finally:
             rl.rl_pop_matrix()
@@ -4337,6 +4718,8 @@ class ClusterUiRenderer:
         screen_mode = self._effective_screen_mode(state)
         if cluster_camera_view_is_road_camera(state.camera_view_mode):
             return 0.0
+        if self._c4_compact_navigation(state):
+            return 140. * self.width / DESIGN_WIDTH
         if screen_mode in (
             CLUSTER_SCREEN_MODE_DEBUG,
             CLUSTER_SCREEN_MODE_DEBUG_SYSTEM,
@@ -5373,6 +5756,9 @@ class ClusterUiRenderer:
         offset_x = self._driving_hud_offset_design_x(screen_mode)
         tpms_offset_x = self._tpms_offset_design_x(screen_mode)
         side_gauge_offset_x = self._side_gauge_offset_design_x(screen_mode)
+        if self._c4_compact_navigation(state):
+            side_gauge_offset_x += 230.
+            tpms_offset_x += 230.
         rl.rl_push_matrix()
         if abs(offset_x) > 0.001:
             rl.rl_translatef(offset_x, 0.0, 0.0)
@@ -5458,6 +5844,14 @@ class ClusterUiRenderer:
         dashboard_connected = bool(
             dashboard is not None and dashboard.connected
         )
+        if self._c4_style and not getattr(state, "camera_view_mode", 0) and not getattr(state, "surround_view_active", False):
+            navi = getattr(state, "navi_live", None)
+            if self._c4_use_native_guidance(state) or getattr(state, "navi_debug", None):
+                return CLUSTER_SCREEN_MODE_DEFAULT
+            if art.valid_route(navi, time.monotonic()):
+                return CLUSTER_SCREEN_MODE_NAV_MODEL
+            if dashboard is None and not getattr(state, "external_nav_active", False):
+                return CLUSTER_SCREEN_MODE_DEBUG_SYSTEM
         navigation_received = bool(
             getattr(state, "external_nav_active", False)
             or dashboard_connected
@@ -5791,6 +6185,15 @@ class ClusterUiRenderer:
         self._draw_text(label, label_x, label_y, label_size, color, anchor="right")
 
     def _draw_mode7_map_card(self, state: ClusterUiState) -> None:
+        if self._c4_style and not state.camera_view_mode and not state.surround_view_active:
+            if self._c4_use_native_guidance(state):
+                self._draw_navi_live_panel(state)
+                return
+            choice = STYLES[self._c4_style]
+            if self._c4_reference_layout(state) and self._draw_c4_reference_route(state, choice):
+                return
+            self._draw_c4_route_card(state, choice)
+            return
         theme = self._current_theme()
         x = self._information_panel_x(NAVI_LIVE_PANEL_X) + 12.0
         width = NAVI_LIVE_PANEL_W - 24.0
@@ -7203,6 +7606,9 @@ class ClusterUiRenderer:
         offset = self._driving_hud_offset_design_x(screen_mode)
         camera_x, camera_y = 150.0 + offset, 122.0
         signal_x, signal_y = 750.0 + offset, 14.0
+        if self._c4_reference_layout(state):
+            signal_x, signal_y = 970. + offset, 12.
+            camera_x, camera_y = 28. + offset, 388.
         if screen_mode == CLUSTER_SCREEN_MODE_NAVI:
             camera_x, camera_y = NAVI_MODE_MAP_X + 16.0, 14.0
             signal_x = camera_x + 200.0
@@ -7239,8 +7645,16 @@ class ClusterUiRenderer:
             rl.draw_ring(center, 22.0, 27.0, 0.0, 360.0, 48, rl_color(RED))
             self._draw_text(f"{display_speed(limit, self.is_metric):.0f}", center.x, center.y,
                             23.0, (20, 24, 28), anchor="center")
-            self._draw_text(self._format_navi_distance(distance), camera_x + 124.0, center.y,
-                            31.0, theme.text, anchor="center")
+            if self._c4_reference_layout(state):
+                section = (navi.speed.section_active and navi.speed.section_remaining_distance_m == distance
+                           and navi.speed.section_speed_limit_kph == limit)
+                labels = {CLUSTER_LANGUAGE_ZH_TW: ("測速提醒", "區間測速"), CLUSTER_LANGUAGE_KO: ("단속 카메라", "구간 단속")}
+                label = labels.get(self.language, ("SPEED CAMERA", "SECTION"))[bool(section)]
+                self._draw_text(label, camera_x + 124., camera_y + 18., 16., AMBER, anchor="center")
+                self._draw_text(self._format_navi_distance(distance), camera_x + 124., camera_y + 48., 28., AMBER, anchor="center")
+            else:
+                self._draw_text(self._format_navi_distance(distance), camera_x + 124.0, center.y,
+                                31.0, theme.text, anchor="center")
 
 
     def _draw_navi_traffic_light_panel(
@@ -7545,7 +7959,17 @@ class ClusterUiRenderer:
         health_x = detail_x + detail_w + 10.0
         health_w = panel_x + panel_w - 16.0 - health_x
 
-        self._rounded_rect(panel_x, panel_y, panel_w, panel_h, 12.0, theme.panel_bg, theme.faint, 1.5)
+        if self._c4_style:
+            choice = STYLES[self._c4_style]
+            detail_x, detail_w, health_x, health_w = art.monitor_columns(choice, panel_x, panel_w)
+            radius, border, accent, _ = art.FRAMES[choice]
+            self._rounded_rect(panel_x, panel_y, panel_w, panel_h, radius, theme.panel_bg, accent, border)
+            signature.draw_panel(rl, choice, panel_x, panel_y, panel_w, panel_h)
+            if choice in ("premium", "technology", "clarity", "fusion"):
+                rl.draw_line_ex(rl.Vector2(panel_x+16, panel_y+3), rl.Vector2(panel_x+152, panel_y+3), 3., rl_color(accent, 210))
+                rl.draw_line_ex(rl.Vector2(panel_x+3, panel_y+18), rl.Vector2(panel_x+3, panel_y+panel_h-18), 2., rl_color(accent, 105))
+        else:
+            self._rounded_rect(panel_x, panel_y, panel_w, panel_h, 12.0, theme.panel_bg, theme.faint, 1.5)
         self._draw_system_stats_panel(
             state,
             panel_x=detail_x,
@@ -7601,8 +8025,6 @@ class ClusterUiRenderer:
         text_color = WHITE if disconnected else theme.text
         muted_color = (154, 164, 172, 255) if disconnected else theme.muted
         self._rounded_rect(panel_x, panel_y, panel_w, panel_h, 18, panel_bg, panel_outline, 2)
-        if self._c4_style:
-            signature.draw_panel(rl, STYLES[self._c4_style], panel_x, panel_y, panel_w, panel_h)
         self._draw_text(title_text, panel_x + pad_x, panel_y + 28, 18, muted_color)
         if status_text:
             self._draw_text(
@@ -7876,8 +8298,6 @@ class ClusterUiRenderer:
             target_fill = theme.panel_bg
 
         self._rounded_rect(panel_x, panel_y, panel_w, panel_h, 10.0, panel_bg, panel_outline, 1.2)
-        if self._c4_style:
-            signature.draw_panel(rl, STYLES[self._c4_style], panel_x, panel_y, panel_w, panel_h)
         self._draw_text(self._text("system"), panel_x + 18.0, panel_y + 31.0, 22.0, muted_color)
         cpu_percent = state.cpu_usage_percent if state.cpu_usage_percent is not None else stats.cpu_used_percent
         memory_percent = (
@@ -8683,19 +9103,23 @@ class ClusterUiRenderer:
                     rl.rl_pop_matrix()
             return
         choice = STYLES[self._c4_style]
-        if choice in signature.SIGNATURES:
-            # Align the bezel with the C4 speed anchor, leaving native text positions intact.
-            rl.rl_push_matrix()
-            rl.rl_translatef(SPEED_VALUE_CENTER_X - 141*.66, SPEED_VALUE_CENTER_Y - 216*.66, 0.)
-            rl.rl_scalef(.66, .66, 1.)
-            signature.draw_instrument(rl, choice)
-            rl.rl_pop_matrix()
+        speed_x, speed_y, cruise_x, cruise_y, scale = art.speed_positions(choice, SPEED_PANEL_X, SPEED_PANEL_Y,
+            SPEED_PANEL_W, SPEED_PANEL_H, (SPEED_VALUE_CENTER_X, SPEED_VALUE_CENTER_Y, CRUISE_SET_SPEED_CENTER_X, CRUISE_SPEED_CENTER_Y))
+        speed_font_size *= scale
+        limit_x, limit_y = SPEED_LIMIT_SIGN_CENTER_X, SPEED_LIMIT_SIGN_CENTER_Y
+        reference = self._c4_reference_layout(state)
+        if reference:
+            speed_x, speed_y, cruise_x, cruise_y, limit_x, limit_y = art.reference_speed(choice)
+            speed_font_size *= 1.28
+            self._draw_c4_reference_speed_shell(choice)
+        elif self._c4_style:
+            self._draw_c4_speed_shell(choice)
         else:
             self._draw_speed_panel_bg()
         self._draw_text_with_stroke(
             speed_text,
-            SPEED_VALUE_CENTER_X,
-            SPEED_VALUE_CENTER_Y,
+            speed_x,
+            speed_y,
             speed_font_size,
             WHITE,
             (0, 0, 0),
@@ -8707,14 +9131,19 @@ class ClusterUiRenderer:
         cruise_text = self._cruise_set_speed_text(state)
         self._draw_text_with_stroke(
             cruise_text,
-            CRUISE_SET_SPEED_CENTER_X,
-            CRUISE_SPEED_CENTER_Y,
+            cruise_x,
+            cruise_y,
             CRUISE_SET_SPEED_FONT_SIZE,
             cruise_color,
             (0, 0, 0),
             2,
             anchor="center",
         )
+        if self._c4_style:
+            self._draw_text(speed_unit(self.is_metric), speed_x, speed_y + 65. if reference else SPEED_PANEL_Y + SPEED_PANEL_H + 11.,
+                            20. if reference else 16., theme.text, anchor="center")
+            if reference and self._cruise_set_visible(state):
+                self._draw_text("SET", cruise_x - 65., cruise_y, 24., cruise_color, anchor="center")
         self._draw_driving_mode_indicator(state)
         self._draw_model_traffic_state(state.traffic_state)
         self._draw_cruise_gap_badge(state.cruise_gap)
@@ -8806,7 +9235,7 @@ class ClusterUiRenderer:
             )
 
         if self.show_speed_limit_sign and (state.speed_limit_kph is not None or state.navi_debug is not None):
-            center = rl.Vector2(SPEED_LIMIT_SIGN_CENTER_X, SPEED_LIMIT_SIGN_CENTER_Y)
+            center = rl.Vector2(limit_x, limit_y)
             rl.draw_circle_v(center, SPEED_LIMIT_SIGN_RADIUS, rl_color(RED))
             rl.draw_circle_v(center, SPEED_LIMIT_SIGN_RADIUS - SPEED_LIMIT_SIGN_RING_WIDTH, rl_color(WHITE))
             limit_text = (
@@ -8817,8 +9246,8 @@ class ClusterUiRenderer:
             limit_font_size = 42 if len(limit_text) <= 2 else 36
             self._draw_text(
                 limit_text,
-                SPEED_LIMIT_SIGN_CENTER_X,
-                SPEED_LIMIT_SIGN_CENTER_Y,
+                limit_x,
+                limit_y,
                 limit_font_size,
                 TEXT,
                 anchor="center",
@@ -9535,7 +9964,9 @@ class ClusterUiRenderer:
         if any(0x3400 <= ord(c) <= 0x9FFF for c in text):
             known = self._known_font_codepoints
             if any(0x3400 <= ord(c) <= 0x9FFF and ord(c) not in known for c in text):
-                key = tuple(sorted(set(map(ord, text))))
+                # Short CJK-only runs can overflow Raylib's estimated atlas. Include Latin
+                # glyphs for packing headroom, and validate every requested glyph below.
+                key = tuple(sorted(set(range(32, 127)).union(map(ord, text))))
                 cache = self._cjk_fonts
                 if key not in cache:
                     for candidate in self._font_candidates():
@@ -9547,12 +9978,19 @@ class ClusterUiRenderer:
                         except Exception:
                             continue
                         if font.texture.id > 0 and font.texture.id != rl.get_font_default().texture.id:
-                            available = {font.glyphs[i].value for i in range(font.glyphCount) if font.recs[i].width > 0}
+                            available = set()
+                            for i in range(font.glyphCount):
+                                rect = font.recs[i]
+                                if (rect.width >= 1 and rect.height >= 1
+                                        and 0 <= rect.x <= font.texture.width - rect.width
+                                        and 0 <= rect.y <= font.texture.height - rect.height):
+                                    available.add(font.glyphs[i].value)
                             if any(code not in available for code in key if not chr(code).isspace()):
                                 rl.unload_font(font)
                                 continue
                             rl.set_texture_filter(font.texture, rl.TextureFilter.TEXTURE_FILTER_BILINEAR)
                             if len(cache) >= 16:
+                                rl.rl_draw_render_batch_active()
                                 rl.unload_font(cache.pop(next(iter(cache))))
                                 self._text_measure_cache.clear()
                             cache[key] = font

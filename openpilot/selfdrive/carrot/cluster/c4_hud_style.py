@@ -8,27 +8,28 @@ from cluster_config import DARK_CLUSTER_THEME
 
 # Mac Web 0 means local; Mac Web 1..11 correspond to C4 0..10.
 STYLES = ("original", "ar", "oem", "minimal", "tesla", "bmw", "hyundai", "premium", "technology", "clarity", "fusion")
-# Non-semantic materials from hud_style and hud_signature at c7632dc.
-MATERIALS = (
-    None,
-    ((4, 10, 16), (12, 30, 42), (61, 97, 113)),
-    ((6, 9, 13), (21, 29, 38), (67, 83, 99)),
-    ((0, 0, 0), (12, 14, 17), (63, 70, 78)),
-    ((12, 14, 17), (24, 27, 32), (95, 104, 115)),
-    ((6, 9, 18), (19, 27, 48), (76, 94, 125)),
-    ((5, 15, 18), (17, 37, 39), (88, 137, 132)),
-    ((12, 11, 9), (28, 25, 19), (132, 115, 86)),
-    ((2, 10, 16), (8, 28, 37), (53, 122, 143)),
-    ((8, 11, 15), (21, 27, 35), (121, 137, 152)),
-    ((12, 10, 20), (30, 25, 43), (126, 112, 151)),
-)
 
 
 @lru_cache(maxsize=11)
 def material(style):
-    bg, panel, border = MATERIALS[style]
+    from c4_hud_art import PALETTES, ROAD_ACCENTS
+
+    choice = STYLES[style]
+    bg, panel, road, border = PALETTES[choice]
+    edge, lane_border, backing, shadow = ROAD_ACCENTS[choice]
     return replace(
-        DARK_CLUSTER_THEME, bg=bg, panel_bg=panel, gauge_bg=panel, route_panel_bg=panel, route_video_bg=bg, faint=border
+        DARK_CLUSTER_THEME,
+        bg=bg,
+        panel_bg=panel,
+        gauge_bg=panel,
+        route_panel_bg=panel,
+        route_video_bg=bg,
+        faint=border,
+        road=road,
+        road_edge=edge,
+        lane_marking_border=lane_border,
+        road_edge_backing=backing,
+        path_shadow=shadow,
     )
 
 
