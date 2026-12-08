@@ -12,6 +12,7 @@ HUD_WARP_LIMITS = {
 
 C4_LIMITS = {
   "ClusterC4HudStyle": (0, 10, 0),
+  "ClusterC4HudCruiseFlow": (0, 2, 0),
   "ClusterC4HudWarpStyle": (0, 2, 0),
   **{key.replace("ClusterMac", "ClusterC4"): bounds for key, bounds in HUD_WARP_LIMITS.items()
      if key.endswith(("OnAccel", "OffAccel", "DwellMs"))},
