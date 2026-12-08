@@ -480,8 +480,8 @@ class OpenpilotLiveSource:
         return replace(
             state,
             c4_appearance=appearance,
-            c4_received=(self._service_receive_time("carState") or 0.) if appearance.flow else 0.,
-            c4_fresh_until=self._c4_flow_deadline(car_state, now) if appearance.flow else 0.,
+            c4_received=(self._service_receive_time("carState") or 0.) if appearance.flow or appearance.cruise else 0.,
+            c4_fresh_until=self._c4_flow_deadline(car_state, now) if appearance.flow or appearance.cruise else 0.,
             onroad=onroad,
             ego_brake_lights=(bool(safe_get(car_state, "brakeLights", False))
                               if self._service_alive("carState") and self._service_valid("carState") else None),
