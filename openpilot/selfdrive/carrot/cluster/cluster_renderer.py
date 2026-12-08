@@ -47,6 +47,9 @@ from cluster_display import (
     normalize_cluster_language,
     speed_unit,
 )
+import c4_hud_signature as signature
+from c4_hud_flow import monitor_safe_segments, streaks, streaks_classic
+from c4_hud_style import DEFAULT, STYLES, FlowGate, material
 from cluster_config import (
     AMBER,
     BLUE,
@@ -1233,6 +1236,7 @@ class ClusterUiRenderer:
     _other_vehicle_paint = ()
     _vehicle_shaders = ()
     _cutin_hold = None
+    _c4_style = 0
     panel_layout = CLUSTER_PANEL_LAYOUT_DRIVING_LEFT
 
     def __init__(
@@ -1251,6 +1255,7 @@ class ClusterUiRenderer:
         self.height = height
         self.title = title
         self.target_fps = target_fps
+        self._c4_gate = FlowGate()
         self.theme_mode = normalize_cluster_theme_mode(theme_mode)
         self.screen_mode = normalize_cluster_screen_mode(screen_mode)
         self.panel_layout = normalize_cluster_panel_layout(panel_layout)
@@ -1463,6 +1468,8 @@ class ClusterUiRenderer:
             self._profile_add("renderer.set_target_fps", profile_stage)
 
     def _current_theme(self) -> ClusterTheme:
+        if self._c4_style:
+            return material(self._c4_style)
         self._theme = current_cluster_theme(self.theme_mode)
         return self._theme
 
@@ -1872,6 +1879,18 @@ class ClusterUiRenderer:
 
     def render(self, state: ClusterUiState, signal_lights: tuple[bool, bool] | None = None) -> None:
         """Draw one frame into the currently active raylib render target."""
+        appearance = getattr(state, "c4_appearance", DEFAULT)
+        self._c4_style = appearance.style if getattr(state, "gear_text", None) not in ("P", "R") else 0
+        if appearance.flow:
+            mode = self._effective_screen_mode(state)
+            compatible = mode in (CLUSTER_SCREEN_MODE_DEFAULT, CLUSTER_SCREEN_MODE_DEBUG_SYSTEM,
+                                  CLUSTER_SCREEN_MODE_TRIP_REPORT, CLUSTER_SCREEN_MODE_NAV_MODEL)
+            if compatible and (not self._panel_swap_active() or self._world_view_shift_x(state)):
+                self._c4_gate.step(state, time.monotonic(), (self.screen_mode, mode, self.panel_layout))
+            else:
+                self._c4_gate.reset()
+        elif self._c4_gate.context is not None:
+            self._c4_gate.reset()
         if self._ev6_park_screen_active(state):  # EV6 HUD patch v13: parked screen replaces the road view in P
             self._ev6_draw_park_screen(state)
         elif self._ev6_reverse_screen_active(state):
@@ -2489,6 +2508,7 @@ class ClusterUiRenderer:
 
     def _prepare_trip_report_cache(self, state: ClusterUiState, now: float | None = None) -> None:
         """Refresh the expensive trip-report panel outside the active frame target."""
+        self._c4_style = getattr(state, "c4_appearance", DEFAULT).style if getattr(state, "gear_text", None) not in ("P", "R") else 0
         if self._ev6_park_screen_active(state) or self._ev6_reverse_screen_active(state):
             self._load_park_vehicle_models()
             self._prepare_park_model_texture(state)
@@ -2578,8 +2598,34 @@ class ClusterUiRenderer:
         else:
             self._camera_overlay_wide = False
             profile_stage = self._profile_start()
+            if self._c4_gate.amount:
+                self._draw_c4_flow(state)
+                # Submit screen-space strokes before the 3D viewport shifts.
+                rl.rl_draw_render_batch_active()
             self._draw_scene(scene, state, signal_lights)
             self._profile_add("render_world.draw_scene", profile_stage)
+
+    def _draw_c4_flow(self, state):
+        # Generate in driving-panel space, then translate the complete artwork
+        # with the native panel. Clip the full halo before the 3D scene is drawn.
+        width, height = self.width, self.height
+        shift = self._world_view_shift_x(state)
+        offset = self._driving_panel_offset_design_x() if shift else 0.
+        cx = .5 - shift / width
+        geom = streaks_classic if state.c4_appearance.flow == 1 else streaks
+        lines = geom(cx, self._c4_gate.phase, self._c4_gate.amount, STYLES[self._c4_style],
+                     current_cluster_theme(self.theme_mode).is_dark, NAVI_LIVE_PANEL_X / DESIGN_WIDTH)
+        sx, sy = width / DESIGN_WIDTH, height / DESIGN_HEIGHT
+        center = cx * DESIGN_WIDTH
+        regions = ((0, 0, DESIGN_WIDTH, 120), (0, 0, 370, DESIGN_HEIGHT), (0, 252, 460, DESIGN_HEIGHT),
+                   (center - 110, 0, center + 110, DESIGN_HEIGHT),
+                   (SIDE_GAUGE_LEFT_CENTER_X - 54, 0, SIDE_GAUGE_LEFT_CENTER_X + SIDE_GAUGE_COLUMN_GAP + 54, 386),
+                   (TPMS_STATUS_CENTER_X - 65, 350, TPMS_STATUS_CENTER_X + 65, DESIGN_HEIGHT),
+                   (NAVI_LIVE_PANEL_X, 0, DESIGN_WIDTH, DESIGN_HEIGHT))
+        boxes = tuple((l*sx, t*sy, r*sx, b*sy) for l,t,r,b in regions)
+        for x,y,xx,yy,thickness,rgb,alpha in monitor_safe_segments(lines, boxes, width, height):
+            rl.draw_line_ex(rl.Vector2(x*width + offset*sx, y*height),
+                            rl.Vector2(xx*width + offset*sx, yy*height), thickness*sy, rl.Color(*rgb, alpha))
 
     def _scene_for_state(
         self,
@@ -6674,6 +6720,8 @@ class ClusterUiRenderer:
         map_frame = media.get("render:map_main")
         panel_bg = NAVI_MAP_BACKGROUND if map_frame is not None and map_frame.present else theme.route_panel_bg
         self._rounded_rect(x, y, w, h, 8.0, panel_bg, theme.faint, 2.0)
+        if self._c4_style:
+            signature.draw_panel(rl, STYLES[self._c4_style], x, y, w, h)
         map_rect = rl.Rectangle(x + 3.0, y + 3.0, w - 6.0, h - 6.0)
         if map_frame is not None and map_frame.present:
             rl.draw_rectangle_rec(map_rect, rl_color(NAVI_MAP_BACKGROUND))
@@ -7553,6 +7601,8 @@ class ClusterUiRenderer:
         text_color = WHITE if disconnected else theme.text
         muted_color = (154, 164, 172, 255) if disconnected else theme.muted
         self._rounded_rect(panel_x, panel_y, panel_w, panel_h, 18, panel_bg, panel_outline, 2)
+        if self._c4_style:
+            signature.draw_panel(rl, STYLES[self._c4_style], panel_x, panel_y, panel_w, panel_h)
         self._draw_text(title_text, panel_x + pad_x, panel_y + 28, 18, muted_color)
         if status_text:
             self._draw_text(
@@ -7680,6 +7730,8 @@ class ClusterUiRenderer:
         system_w = panel_x + panel_w - 16.0 - system_x
         system_h = summary_h
         self._rounded_rect(summary_x, summary_y, summary_w, summary_h, 10.0, card_bg, card_outline, 1.2)
+        if self._c4_style:
+            signature.draw_panel(rl, STYLES[self._c4_style], summary_x, summary_y, summary_w, summary_h)
 
         self._draw_text(self._text("trip_summary"), summary_x + 18.0, summary_y + 31.0, 22.0, muted)
         self._draw_text(self._text("time"), summary_x + 18.0, summary_y + 82.0, 19.0, muted)
@@ -7824,6 +7876,8 @@ class ClusterUiRenderer:
             target_fill = theme.panel_bg
 
         self._rounded_rect(panel_x, panel_y, panel_w, panel_h, 10.0, panel_bg, panel_outline, 1.2)
+        if self._c4_style:
+            signature.draw_panel(rl, STYLES[self._c4_style], panel_x, panel_y, panel_w, panel_h)
         self._draw_text(self._text("system"), panel_x + 18.0, panel_y + 31.0, 22.0, muted_color)
         cpu_percent = state.cpu_usage_percent if state.cpu_usage_percent is not None else stats.cpu_used_percent
         memory_percent = (
@@ -8628,7 +8682,16 @@ class ClusterUiRenderer:
                 if tpms_offset_x:
                     rl.rl_pop_matrix()
             return
-        self._draw_speed_panel_bg()
+        choice = STYLES[self._c4_style]
+        if choice in signature.SIGNATURES:
+            # Align the bezel with the C4 speed anchor, leaving native text positions intact.
+            rl.rl_push_matrix()
+            rl.rl_translatef(SPEED_VALUE_CENTER_X - 141*.66, SPEED_VALUE_CENTER_Y - 216*.66, 0.)
+            rl.rl_scalef(.66, .66, 1.)
+            signature.draw_instrument(rl, choice)
+            rl.rl_pop_matrix()
+        else:
+            self._draw_speed_panel_bg()
         self._draw_text_with_stroke(
             speed_text,
             SPEED_VALUE_CENTER_X,
@@ -9479,10 +9542,15 @@ class ClusterUiRenderer:
                         if not candidate.exists():
                             continue
                         try:
-                            font = rl.load_font_ex(str(candidate), KOREAN_FONT_BASE_SIZE, rl.ffi.new("int[]", key), len(key))
+                            buffer = rl.ffi.new("int[]", key)
+                            font = rl.load_font_ex(str(candidate), KOREAN_FONT_BASE_SIZE, rl.ffi.cast("int *", buffer), len(key))
                         except Exception:
                             continue
                         if font.texture.id > 0 and font.texture.id != rl.get_font_default().texture.id:
+                            available = {font.glyphs[i].value for i in range(font.glyphCount) if font.recs[i].width > 0}
+                            if any(code not in available for code in key if not chr(code).isspace()):
+                                rl.unload_font(font)
+                                continue
                             rl.set_texture_filter(font.texture, rl.TextureFilter.TEXTURE_FILTER_BILINEAR)
                             if len(cache) >= 16:
                                 rl.unload_font(cache.pop(next(iter(cache))))

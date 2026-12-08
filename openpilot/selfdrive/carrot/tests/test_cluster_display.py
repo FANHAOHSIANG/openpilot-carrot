@@ -455,8 +455,10 @@ def test_chinese_road_name_uses_bounded_font_cache(monkeypatch):
   renderer = ClusterUiRenderer(language="zh-TW")
   loaded, unloaded = [], []
   monkeypatch.setattr(renderer, "_font_candidates", lambda: [Path(__file__)])
-  def load(*args):
-    font = SimpleNamespace(texture=SimpleNamespace(id=len(loaded) + 1))
+  def load(path, size, codepoints, count):
+    font = SimpleNamespace(texture=SimpleNamespace(id=len(loaded) + 1), glyphCount=count,
+                           glyphs=[SimpleNamespace(value=codepoints[i]) for i in range(count)],
+                           recs=[SimpleNamespace(width=12)] * count)
     loaded.append(font)
     return font
   monkeypatch.setattr(cluster_renderer.rl, "load_font_ex", load)

@@ -1,0 +1,156 @@
+from dataclasses import replace
+from pathlib import Path
+import sys
+from types import SimpleNamespace
+import pytest
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path[:0] = [str(ROOT), str(ROOT / "openpilot/selfdrive/carrot/cluster")]
+from c4_hud_style import Appearance, DEFAULT, FlowGate, read_appearance
+from cluster_live import OpenpilotLiveSource, standby_state
+from openpilot.selfdrive.carrot.server.services.hud_effect_settings import validate_hud_effect_update
+
+KEYS = ("ClusterC4HudWarpOnAccel", "ClusterC4HudWarpOffAccel", "ClusterC4HudWarpDwellMs")
+VALUES = dict(zip(KEYS, (18, 12, 350)), ClusterC4HudStyle=6, ClusterC4HudWarpStyle=1)
+
+
+def sample(t, **values):
+    state = replace(
+        standby_state(),
+        gear_text="D",
+        speed_kph=60.0,
+        accel_mps2=2.0,
+        onroad=True,
+        c4_received=t,
+        c4_fresh_until=t + 0.25,
+        c4_appearance=Appearance(6, 1),
+        road_edge_filter_active=True,
+        ego_brake_lights=False,
+    )
+    return replace(state, **values)
+
+
+def test_web_ids_and_native_group():
+    assert read_appearance({"ClusterMacHudStyle": 7, "ClusterMacHudWarp": 2}) == DEFAULT
+    assert read_appearance(VALUES) == Appearance(6, 1)
+    for key in KEYS:
+        assert read_appearance({k: v for k, v in VALUES.items() if k != key}).flow == 0
+    for key, v in zip(KEYS, (8, 18, 250)):
+        invalid = {**VALUES, key: v}
+        assert not read_appearance(invalid).flow
+        with pytest.raises(ValueError):
+            validate_hud_effect_update(key, v, lambda keys, defaults: invalid)
+        validate_hud_effect_update("ClusterC4HudWarpStyle", 0, lambda *_: invalid)
+
+
+@pytest.mark.parametrize("fps", [5, 10])
+@pytest.mark.parametrize("flow", [1, 2])
+def test_timing(fps, flow):
+    g = FlowGate()
+    a = Appearance(7, flow)
+
+    def step(t, accel):
+        g.step(sample(t, accel_mps2=accel, c4_appearance=a), t, 0)
+
+    for i in range(fps * 2):
+        step(i / fps, 1.7)
+        assert not g.active
+    for i in range(fps + 1):
+        step(2 + i / fps, 2.0)
+        assert g.active == (i / fps >= 0.35)
+    step(3 + 1 / fps, 1.3)
+    assert g.active
+    step(3 + 2 / fps, 1.0)
+    assert not g.active
+    for i in range(3, 6):
+        step(3 + i / fps, 1.0)
+    assert g.amount == 0
+    step(5.0, 2.0)
+    step(5.0 + 2 / fps, 2.0)  # skipped frame at 5 Hz exceeds reviewed 250 ms gap
+    assert g.pending == (5.0 + 2 / fps if fps == 5 else 5.0)
+    step(4.0, 2.0)
+    assert g.pending == 4.0
+
+
+def test_age_uses_source_receipt_on_new_and_reused_object():
+    g = FlowGate()
+    for i in range(6):
+        state = sample(10 + i / 10)
+        g.step(state, 10 + i / 10, 0)
+    g.step(state, 10.7, 0)
+    assert g.active
+    g.step(replace(state), 10.76, 0)
+    assert not g.active and not g.amount
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"left_signal": True},
+        {"right_signal": True},
+        {"left_signal": True, "right_signal": True},
+        {"left_blindspot": True},
+        {"right_blindspot": True},
+        {"lane_change_phase": "active"},
+        {"c4_fresh_until": 0.0},
+        {"ego_brake_lights": True},
+        {"ego_brake_lights": None},
+        {"longitudinal_plan_fcw": True},
+        {"hard_brake_predicted": True},
+        {"should_stop": True},
+        {"longitudinal_plan_should_stop": True},
+        {"alert": object()},
+        {"camera_view_mode": 2},
+        {"surround_view_active": True},
+        {"gear_text": "R"},
+        {"gear_text": "P"},
+        {"c4_appearance": DEFAULT},
+        {"road_edge_filter_active": False},
+        {"speed_kph": float("nan")},
+    ],
+)
+def test_immediate_cut(changes):
+    g = FlowGate()
+    for i in range(6):
+        g.step(sample(i / 10), i / 10, 0)
+    assert g.active
+    g.step(sample(0.6, **changes), 0.6, 0)
+    assert g.amount == 0 and not g.active and g.pending is None
+
+
+def test_live_deadline_ignores_state_rebuilds_and_requires_valid_sources():
+    source = OpenpilotLiveSource.__new__(OpenpilotLiveSource)
+    services = ("carState", "modelV2", "longitudinalPlan", "selfdriveState", "deviceState")
+    source.sm = SimpleNamespace(
+        alive=dict.fromkeys(services, True),
+        valid=dict.fromkeys(services, True),
+        recv_time=dict.fromkeys(services, 12.0),
+    )
+    car = SimpleNamespace(gearShifter="drive", canValid=True, brakePressed=False)
+    assert source._c4_flow_deadline(car, 12.1) == source._c4_flow_deadline(car, 12.2) == 12.25
+    for service in services:
+        source.sm.valid[service] = False
+        assert source._c4_flow_deadline(car, 12.1) == 0
+        source.sm.valid[service] = True
+    car.brakePressed = True
+    assert not source._c4_flow_deadline(car, 12.1)
+
+
+@pytest.mark.parametrize("fps", [5, 10])
+def test_sampled_recorded_guard_edges(fps):
+    sys.path.insert(0, str(ROOT / "tools/hud_port"))
+    from render_evidence import FIXTURE, recorded_state
+    import json
+
+    data = json.loads(FIXTURE.read_text())
+    for clip in data["clips"]:
+        gate = FlowGate()
+        starts = 0
+        for tick in range(int(len(clip["rows"]) * clip["step"] * fps)):
+            t = tick / fps
+            row = clip["rows"][int(t / clip["step"] + 1e-8)]
+            state = recorded_state(replace(standby_state(), c4_appearance=Appearance(6, 1)), data, row, t)
+            was_active = gate.active
+            gate.step(state, t, 0)
+            starts += gate.active and not was_active
+        assert starts == int(clip["id"] == "case-3")

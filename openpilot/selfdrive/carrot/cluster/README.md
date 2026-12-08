@@ -779,3 +779,53 @@ reusable plane textures rather than expanding to RGBA.
 USB frame upload runs in no-ACK mode by default because some TURZX panels accept
 image data but never return a frame-upload response. Use `--usb-wait-frame-ack`
 only when testing a panel/driver combination known to reply after each frame.
+
+### Direct C4 instruments and sustained-acceleration art
+
+The C4 display reads the direct HUD section of Carrot Web on the live source's
+existing one-second preference poll. Source artwork and the anonymous guard
+fixture come from FANHAOHSIANG/carrotMAC-HUD at
+`c7632dcdbf9e51f6f779b164dc89d84d0f6251ee`. Instrument and card geometry
+comes from MacVision/hud_signature.py, materials from hud_style.py and
+classic/sweep geometry and hysteresis from hud_warp.py. Text, road coordinates,
+lead labels, alerts, P/R screens and fonts use C4's renderer.
+
+| Design | C4 ClusterC4HudStyle | Mac ClusterMacHudStyle |
+|---|---:|---:|
+| Original | 0 | 1 |
+| AR | 1 | 2 |
+| OEM | 2 | 3 |
+| Minimal | 3 | 4 |
+| Tesla | 4 | 5 |
+| BMW | 5 | 6 |
+| Hyundai | 6 | 7 |
+| Premium | 7 | 8 |
+| Technology | 8 | 9 |
+| Clarity | 9 | 10 |
+| Fusion | 10 | 11 |
+
+Mac style 0 delegates to local Mac preferences. C4 uses its existing
+`ClusterHud`, `ClusterHudLanguage`, `ClusterHudScreenMode` and
+`ClusterHudPanelLayout` for output, language and layout. `ClusterHudTheme`
+retains its auto/dark/light IDs 0/1/2 for the original appearance and supplies
+the night dimming choice for the effect. The ten custom palettes are dark.
+Mac enable/language/panel/photo controls remain local to that target.
+
+| C4 Params | Values | Mac counterpart |
+|---|---|---|
+| ClusterC4HudWarpStyle | 0 off, 1 classic, 2 sweep | ClusterMacHudWarpStyle 0 local, 1 classic, 2 sweep, with separate Mac enable and motion controls |
+| ClusterC4HudWarpOnAccel | 5–40 in tenths of m/s², default 18 | ClusterMacHudWarpOnAccel |
+| ClusterC4HudWarpOffAccel | 1–39 in tenths of m/s², default 12, strictly below start | ClusterMacHudWarpOffAccel |
+| ClusterC4HudWarpDwellMs | 300–2000 ms, default 350 | ClusterMacHudWarpDwellMs |
+
+The C4 reads all three thresholds locally. A partial or invalid group disables
+the effect. The Mac-only threshold-source, motion-level and speed-effect settings
+have no C4 input. Off clears the latch at the next preference refresh. Original
+restores the native instrument and cards and suppresses both effects. The normal
+USB output remains 10 FPS, or 5 FPS with UsbGpuActive.
+
+The C4 port workflow renders a reference frame from the pre-port checkout, then
+runs the native renderer, pixel comparisons and recorded guard replay on Linux.
+Files prefixed `synthetic-` use test inputs. The `recorded-` capture uses
+anonymous recorded speed, acceleration and guard flags with a chosen offline
+layout. No vehicle footage or fonts are included in the evidence.

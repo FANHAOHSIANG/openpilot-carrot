@@ -19,6 +19,7 @@ from cluster_models import (
     NaviGuidanceImage,
     NaviTrafficLightInfo,
 )
+from c4_hud_style import DEFAULT, read_appearance
 from cluster_navi import fresh_carrot_navi, parse_carrot_navi, resolve_navi_speed_limit
 from cluster_navi_source import NaviIpcMediaSource
 from cluster_route_replay import RouteLogParser, finite_float, frame_to_state, safe_get, safe_optional_float
@@ -347,6 +348,7 @@ class OpenpilotLiveSource:
                         self._external_compute_label = device_badge[0]
             except Exception:
                 pass
+            self._c4_appearance = read_appearance(params)
             self._next_egpu_param_read_t = now + 1.0
 
         device_state = self._service_data("deviceState")
@@ -474,8 +476,12 @@ class OpenpilotLiveSource:
         from hud_road_edges import filter_live_targets
         if self._service_alive("modelV2") and self._service_valid("modelV2"):
             state = filter_live_targets(state, self._service_receive_time("modelV2"), now)
+        appearance = getattr(self, "_c4_appearance", DEFAULT)
         return replace(
             state,
+            c4_appearance=appearance,
+            c4_received=(self._service_receive_time("carState") or 0.) if appearance.flow else 0.,
+            c4_fresh_until=self._c4_flow_deadline(car_state, now) if appearance.flow else 0.,
             onroad=onroad,
             ego_brake_lights=(bool(safe_get(car_state, "brakeLights", False))
                               if self._service_alive("carState") and self._service_valid("carState") else None),
@@ -502,6 +508,21 @@ class OpenpilotLiveSource:
             vehicle_navi_curve_is_ramp=vehicle_navi_curve_is_ramp,
             vehicle_navi_junction_badge=vehicle_navi_junction_badge,
         )
+
+    def _c4_flow_deadline(self, car_state, now):
+        if (not safe_get(car_state, "canValid", False) or safe_get(car_state, "brakePressed", True) or
+            str(safe_get(car_state, "gearShifter", "")).split(".")[-1].lower() != "drive"):
+            return 0.
+        valid = getattr(self.sm, "valid", {})
+        if not valid.get("deviceState", False):
+            return 0.
+        deadlines = []
+        for service, ttl in (("carState", .25), ("modelV2", .5), ("longitudinalPlan", .5), ("selfdriveState", .5)):
+            received = self._service_receive_time(service)
+            if not self._service_alive(service) or not valid.get(service, False) or received is None or received > now:
+                return 0.
+            deadlines.append(received + ttl)
+        return min(deadlines)
 
     def _live_cluster_alert(self, current_alert: ClusterAlert | None, onroad: bool) -> ClusterAlert | None:
         now = time.monotonic()

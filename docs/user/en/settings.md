@@ -131,7 +131,7 @@ The current `carrot_settings.json` contains **223 parameters**. The driver-monit
 |---|---:|---|
 | Driving control | 148 | Startup and auto, Tesla, buttons and presets, steering, speed and deceleration, cruise and following gap |
 | Vehicle and hardware | 32 | Hyundai/Kia, CAN FD/HDA, radar, driver monitoring, vehicle assistance, device hardware |
-| Display | 34 | Information, path, brightness/on-road view, external HUD |
+| Display | 57 | Information, path, brightness/on-road view, external HUD |
 | System | 9 | Recording/power, network/map, sound, software |
 
 ## Driving control
@@ -353,11 +353,13 @@ A saved change takes effect at the **next vehicle-parameter initialization**; it
 <a id="display"></a>
 ## Display
 
-Display contains 34 settings. External-HUD settings control the layout and output of separate display hardware.
+Display contains 57 settings. External-HUD settings control the layout and output of separate display hardware.
 
 `ClusterHud` (External HUD Display) switches a **direct USB HUD** on or off. A HUD connected to Jetson starts automatically even when this value is `0`, and normally turns its display off with ignition. Use the existing always-on `ClusterHudDebug` modes to keep it visible offroad. Brightness and layout settings also apply to the Jetson HUD.
 
 In Carrot Web → Settings → Display → External HUD, **C4 Direct HUD** and **Mac External HUD** have separate sections. The existing `ClusterHud` switch remains C4-only. `ClusterHudLanguage` selects device / Traditional Chinese / English / Korean for the direct HUD, and `ClusterHudIndicatorInfo` controls only the indicator diagnostic text (not turn lamps or safety alerts).
+
+In **C4 Direct HUD**, select the instrument and card design with `ClusterC4HudStyle` (0 restores Original). The acceleration effect selector `ClusterC4HudWarpStyle` offers Off, Classic and Sweep. AR, Tesla, BMW, Hyundai, Premium, Technology and Fusion support both effects. Both require sustained acceleration in Drive with fresh data. Braking, turn signals, blind spots, lane changes, camera views and warnings suppress the effect. Start, release and dwell default to 1.8 m/s², 1.2 m/s² and 350 ms. Keep release at least 0.1 m/s² below start. A partial threshold group disables the effect. Settings apply on the next local HUD preference poll.
 
 On an updated Mac helper, `ClusterMacHudEnabled` independently controls the display, retaining ignition/debug conditions and leaving JetLink inference active. `ClusterMacHudLanguage` overrides locally rendered labels; upstream-translated alerts remain as received. Mac style IDs 1–7 remain unchanged, and 8–11 select Premium, Technology, Clarity and Fusion. `ClusterMacHudWarp`, `ClusterHudMotionLevel` and `ClusterHudMotionAccel` control decorative acceleration effects; zero preserves Mac local settings. Strong streaks require non-off intensity, speed effects enabled and a supported theme, with all existing visual guards intact. Change these settings while parked; older Mac helpers ignore new values. Shared brightness, radar, screen and navigation settings remain shared.
 

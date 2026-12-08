@@ -61,7 +61,8 @@ def test_failed_write_preserves_settings(monkeypatch):
   assert service._mem_store['ClusterMacHudWarpThresholdSource']=='1'
 
 
-def test_api_returns_validation_error_without_write(monkeypatch):
+@pytest.mark.parametrize("name", ["ClusterMacHudWarpOnAccel", "ClusterC4HudWarpOnAccel", "ClusterC4HudWarpStyle"])
+def test_api_returns_validation_error_without_write(monkeypatch,name):
   # Load the actual API without booting unrelated camera/IPC feature packages.
   import importlib.util
   import sys
@@ -77,7 +78,7 @@ def test_api_returns_validation_error_without_write(monkeypatch):
   api=importlib.util.module_from_spec(spec)
   spec.loader.exec_module(api)
   class Request:
-    async def json(self):return {'name':'ClusterMacHudWarpOnAccel','value':'NaN'}
+    async def json(self):return {'name':name,'value':'NaN'}
   monkeypatch.setattr(api,'get_settings_cached',lambda:(CATALOG,{},BY_NAME,[]))
   with patch.object(api,'set_param_value') as write:
     response=asyncio.run(api.api_param_set(Request()))

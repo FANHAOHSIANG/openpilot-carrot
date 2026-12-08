@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
+from c4_hud_style import Appearance, DEFAULT
 from cluster_config import DEFAULT_LANE_WIDTH_M, WHITE
 
 CruiseDisplayState = Literal["off", "paused", "engaged"]
@@ -526,6 +527,9 @@ class ClusterUiState:
     recorded_cutin_active: bool = False
     recorded_cutin_sound: bool = False
     alert: ClusterAlert | None = None
+    c4_appearance: Appearance = DEFAULT
+    c4_received: float = 0.0
+    c4_fresh_until: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)

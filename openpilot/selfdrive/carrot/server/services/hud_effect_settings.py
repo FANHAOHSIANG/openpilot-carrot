@@ -1,4 +1,4 @@
-"""Validation for display-only Mac HUD controls. Never changes vehicle control."""
+"""Validation for display-only C4 and Mac HUD controls. Never changes vehicle control."""
 import math
 
 HUD_WARP_LIMITS = {
@@ -7,6 +7,14 @@ HUD_WARP_LIMITS = {
   "ClusterMacHudWarpOnAccel": (5, 40, 18),  # tenths of m/s²
   "ClusterMacHudWarpOffAccel": (1, 39, 12),
   "ClusterMacHudWarpDwellMs": (300, 2000, 350),
+}
+
+
+C4_LIMITS = {
+  "ClusterC4HudStyle": (0, 10, 0),
+  "ClusterC4HudWarpStyle": (0, 2, 0),
+  **{key.replace("ClusterMac", "ClusterC4"): bounds for key, bounds in HUD_WARP_LIMITS.items()
+     if key.endswith(("OnAccel", "OffAccel", "DwellMs"))},
 }
 
 
@@ -25,9 +33,10 @@ def hud_integer(value):
 
 def validate_hud_effect_update(name, value, read_values):
   """Validate before generic clamping; bad pairs do not silently change meaning."""
-  if name not in HUD_WARP_LIMITS:
+  limits = C4_LIMITS if name in C4_LIMITS else HUD_WARP_LIMITS
+  if name not in limits:
     return
-  lo, hi, _ = HUD_WARP_LIMITS[name]
+  lo, hi, _ = limits[name]
   number = hud_integer(value)
   if not lo <= number <= hi:
     raise ValueError(f"HUD 特效設定超出範圍 / outside range {lo}–{hi}")
@@ -35,16 +44,20 @@ def validate_hud_effect_update(name, value, read_values):
   check_pair = name in ("ClusterMacHudWarpOnAccel", "ClusterMacHudWarpOffAccel")
   if name == "ClusterMacHudWarpThresholdSource" and number == 1:
     check_pair = True
+  if limits is C4_LIMITS:
+    check_pair = name.endswith(("OnAccel", "OffAccel", "DwellMs")) or (name.endswith("WarpStyle") and number > 0)
   if not check_pair:
     return
   keys = ("ClusterMacHudWarpOnAccel", "ClusterMacHudWarpOffAccel", "ClusterMacHudWarpDwellMs")
-  defaults = {key: HUD_WARP_LIMITS[key][2] for key in keys}
+  if limits is C4_LIMITS:
+    keys = tuple(key.replace("ClusterMac", "ClusterC4") for key in keys)
+  defaults = {key: limits[key][2] for key in keys}
   current = read_values(list(keys), defaults)
   current = {**current, name: number}
   parsed = {}
   for key in keys:
     v = hud_integer(current.get(key, defaults[key]))
-    low, high, _ = HUD_WARP_LIMITS[key]
+    low, high, _ = limits[key]
     if not low <= v <= high:
       raise ValueError("HUD Web 門檻不完整或超出範圍，請先修正 / invalid threshold group")
     parsed[key] = v

@@ -11,7 +11,7 @@ test("independent HUD controls have distinct menu sections and localized choices
   const mac=group.groups.find(s=>s.id==="HUD_MAC");
   assert.equal(direct.zh,"C4 直連 HUD");
   assert.equal(mac.zh,"Mac 外接 HUD");
-  assert.deepEqual(direct.params,["ClusterHud","ClusterHudLanguage","ClusterHudIndicatorInfo"]);
+  assert.deepEqual(direct.params,["ClusterHud","ClusterHudLanguage","ClusterHudIndicatorInfo", "ClusterC4HudStyle", "ClusterC4HudWarpStyle", "ClusterC4HudWarpOnAccel", "ClusterC4HudWarpOffAccel", "ClusterC4HudWarpDwellMs"]);
   assert.equal(new Set([...direct.params,...mac.params]).size,direct.params.length+mac.params.length);
   for(const name of ["ClusterMacHudEnabled","ClusterMacHudLanguage","ClusterMacHudStyle",
     "ClusterMacHudWarp","ClusterHudMotionLevel","ClusterHudMotionAccel"]){

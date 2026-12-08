@@ -590,7 +590,7 @@ def test_external_hud_brightness_and_orientation_use_catalog_controls(settings, 
   ]
   direct = next(group for group in hud["groups"] if group["id"] == "HUD_C4_DIRECT")
   mac = next(group for group in hud["groups"] if group["id"] == "HUD_MAC")
-  assert direct["params"] == ["ClusterHud", "ClusterHudLanguage", "ClusterHudIndicatorInfo"]
+  assert direct["params"] == ["ClusterHud", "ClusterHudLanguage", "ClusterHudIndicatorInfo", "ClusterC4HudStyle", "ClusterC4HudWarpStyle", "ClusterC4HudWarpOnAccel", "ClusterC4HudWarpOffAccel", "ClusterC4HudWarpDwellMs"]
   assert mac["params"] == ["ClusterMacHudEnabled", "ClusterMacHudLanguage", "ClusterMacHudStyle",
                            "ClusterMacHudPanel", "ClusterMacHudPhoto", "ClusterMacHudPhotoOpacity",
                            "ClusterHudMotionLevel", "ClusterHudMotionAccel", "ClusterMacHudWarp",
