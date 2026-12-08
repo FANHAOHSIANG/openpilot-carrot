@@ -52,6 +52,7 @@ import c4_hud_art as art
 import c4_hud_scene as artwork
 from c4_hud_flow import monitor_safe_segments, streaks, streaks_classic
 from c4_hud_style import DEFAULT, STYLES, FlowGate, material
+from hud_cruise_flow import CruiseGate, eligible as cruise_eligible, cruise_streaks
 from cluster_config import (
     AMBER,
     BLUE,
@@ -1258,6 +1259,7 @@ class ClusterUiRenderer:
         self.title = title
         self.target_fps = target_fps
         self._c4_gate = FlowGate()
+        self._c4_cruise = CruiseGate()
         self.theme_mode = normalize_cluster_theme_mode(theme_mode)
         self.screen_mode = normalize_cluster_screen_mode(screen_mode)
         self.panel_layout = normalize_cluster_panel_layout(panel_layout)
@@ -1883,16 +1885,28 @@ class ClusterUiRenderer:
         """Draw one frame into the currently active raylib render target."""
         appearance = getattr(state, "c4_appearance", DEFAULT)
         self._c4_style = appearance.style if getattr(state, "gear_text", None) not in ("P", "R") else 0
-        if appearance.flow:
+        if appearance.flow or appearance.cruise:
             mode = self._effective_screen_mode(state)
             compatible = mode in (CLUSTER_SCREEN_MODE_DEFAULT, CLUSTER_SCREEN_MODE_DEBUG_SYSTEM,
                                   CLUSTER_SCREEN_MODE_TRIP_REPORT, CLUSTER_SCREEN_MODE_NAV_MODEL)
             if compatible and (not self._panel_swap_active() or self._world_view_shift_x(state)):
-                self._c4_gate.step(state, time.monotonic(), (self.screen_mode, mode, self.panel_layout))
+                now = time.monotonic()
+                context = (self.screen_mode, mode, self.panel_layout)
+                self._c4_gate.step(state, now, context)
+                self._c4_cruise.step(
+                    state.speed_kph, now, state.c4_received,
+                    enabled=bool(appearance.cruise and appearance.style in (1, 4, 5, 6, 7, 8, 10)
+                                 and cruise_eligible(state, now, state.c4_received,
+                                                     state.c4_fresh_until, "ego_brake_lights")),
+                    context=(appearance.style, appearance.cruise, context))
             else:
                 self._c4_gate.reset()
-        elif self._c4_gate.context is not None:
-            self._c4_gate.reset()
+                self._c4_cruise.reset()
+        else:
+            if self._c4_gate.context is not None:
+                self._c4_gate.reset()
+            if self._c4_cruise.context is not None:
+                self._c4_cruise.reset()
         if self._ev6_park_screen_active(state):  # EV6 HUD patch v13: parked screen replaces the road view in P
             self._ev6_draw_park_screen(state)
         elif self._ev6_reverse_screen_active(state):
@@ -2947,7 +2961,7 @@ class ClusterUiRenderer:
             if self._c4_style and not state.surround_view_active:
                 self._draw_c4_scene_art(state)
                 rl.rl_draw_render_batch_active()
-            if self._c4_gate.amount:
+            if self._c4_gate.amount or self._c4_cruise.amount:
                 self._draw_c4_flow(state)
                 # Submit screen-space strokes before the 3D viewport shifts.
                 rl.rl_draw_render_batch_active()
@@ -2962,8 +2976,10 @@ class ClusterUiRenderer:
         offset = self._driving_panel_offset_design_x() if shift else 0.
         cx = .5 - shift / width
         geom = streaks_classic if state.c4_appearance.flow == 1 else streaks
-        lines = geom(cx, self._c4_gate.phase, self._c4_gate.amount, STYLES[self._c4_style],
-                     current_cluster_theme(self.theme_mode).is_dark, NAVI_LIVE_PANEL_X / DESIGN_WIDTH)
+        choice = STYLES[self._c4_style]
+        night = current_cluster_theme(self.theme_mode).is_dark
+        right = NAVI_LIVE_PANEL_X / DESIGN_WIDTH
+        lines = geom(cx, self._c4_gate.phase, self._c4_gate.amount, choice, night, right)
         sx, sy = width / DESIGN_WIDTH, height / DESIGN_HEIGHT
         center = cx * DESIGN_WIDTH
         gauge_offset = 230. if self._c4_compact_navigation(state) else 0.
@@ -2973,7 +2989,14 @@ class ClusterUiRenderer:
                    (TPMS_STATUS_CENTER_X + gauge_offset - 65, 350, TPMS_STATUS_CENTER_X + gauge_offset + 65, DESIGN_HEIGHT),
                    (NAVI_LIVE_PANEL_X, 0, DESIGN_WIDTH, DESIGN_HEIGHT))
         boxes = tuple((l*sx, t*sy, r*sx, b*sy) for l,t,r,b in regions)
-        for x,y,xx,yy,thickness,rgb,alpha in monitor_safe_segments(lines, boxes, width, height):
+        lines = monitor_safe_segments(lines, boxes, width, height)
+        if not lines and self._c4_cruise.amount:
+            lines = monitor_safe_segments(
+                cruise_streaks(cx, self._c4_cruise.phase, self._c4_cruise.amount,
+                               art.FRAMES[choice][2], night, right,
+                               "low" if state.c4_appearance.cruise == 1 else "medium"),
+                boxes, width, height)
+        for x,y,xx,yy,thickness,rgb,alpha in lines:
             rl.draw_line_ex(rl.Vector2(x*width + offset*sx, y*height),
                             rl.Vector2(xx*width + offset*sx, yy*height), thickness*sy, rl.Color(*rgb, alpha))
 
