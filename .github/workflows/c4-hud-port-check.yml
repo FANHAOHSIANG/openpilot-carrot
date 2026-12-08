@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/c4-hud-port-check.yml'
       - 'tools/hud_port/**'
+      - 'openpilot/selfdrive/carrot/cluster/hud_*'
       - 'openpilot/selfdrive/carrot/cluster/c4_hud_*'
       - 'openpilot/selfdrive/carrot/cluster/cluster_*.py'
       - 'openpilot/selfdrive/carrot/server/services/hud_effect_settings.py'
@@ -15,6 +16,7 @@ on:
     paths:
       - 'tools/hud_port/**'
       - 'openpilot/selfdrive/carrot/cluster/hud_cruise_flow.py'
+      - 'openpilot/selfdrive/carrot/cluster/hud_*'
       - 'openpilot/selfdrive/carrot/cluster/c4_hud_*'
       - 'openpilot/selfdrive/carrot/cluster/cluster_*.py'
       - 'openpilot/selfdrive/carrot_settings.json'
@@ -66,9 +68,9 @@ jobs:
           xvfb-run -a python tools/hud_port/render_evidence.py hud-port-evidence
           xvfb-run -a python tools/hud_port/render_ar_cruise.py hud-port-evidence
           xvfb-run -a python tools/hud_port/render_theme_pairs.py hud-port-evidence/themes
-          python tools/hud_port/compare_themes.py hud-port-evidence/themes > hud-port-evidence/theme-errors.json
+          python tools/hud_port/compare_themes.py hud-port-evidence/themes --ar-redesign > hud-port-evidence/theme-errors.json
           cd hud-port-evidence
-          sha256sum *.png *.gif themes/*.png report.json theme-errors.json > SHA256SUMS
+          sha256sum *.png *.gif themes/*.png report.json theme-errors.json ar-cruise-native-report.json > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: c4-hud-port-evidence
