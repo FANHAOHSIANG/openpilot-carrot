@@ -46,6 +46,12 @@ def image(data):
     return Image.open(io.BytesIO(data)).convert("RGB")
 
 
+def luma(frame):
+    # Weighted RGB code values (Rec. 709 coefficients), not panel brightness in nits.
+    rgb = np.asarray(frame, dtype=np.float32)
+    return rgb[:, :, 0] * 0.2126 + rgb[:, :, 1] * 0.7152 + rgb[:, :, 2] * 0.0722
+
+
 def recorded_state(base, data, row, now):
     speed, accel, bits = row
     f = {key: bool(bits & (1 << i)) for i, key in enumerate(data["bit_names"])}
@@ -158,9 +164,13 @@ def run(out):
                 assert r._c4_gate.amount == 0
                 report["synthetic_mode_cuts"].append(change)
 
+            report["flow_visibility"] = {}
             for screen in (0, 2, 5):
                 r.screen_mode = screen
-                for swap in (0, 1):
+                layouts = [(0, 10), (1, 10)]
+                if screen in (0, 2):
+                    layouts.append((0, 5))
+                for swap, fps in layouts:
                     r.set_panel_layout(swap)
                     for flow, label in ((1, "classic"), (2, "sweep")):
                         r._c4_gate.reset()
@@ -203,8 +213,10 @@ def run(out):
                         ]
                         boxes.append((int(panel), 0, int(panel + native.NAVI_LIVE_PANEL_W), 462))
                         active_changes = 0
+                        bright_counts = []
+                        off_luma = luma(without)
                         for i in range(18):
-                            clock.now += 0.1
+                            clock.now += 1 / fps
                             s = replace(s, c4_received=clock.now, c4_fresh_until=clock.now + 0.25)
                             frame = image(capture(s))
                             diff = ImageChops.difference(frame, without)
@@ -212,6 +224,8 @@ def run(out):
                                 assert diff.getbbox() is None, (screen, swap, label, i)
                             else:
                                 active_changes += diff.getbbox() is not None
+                                if i / fps >= 0.8:
+                                    bright_counts.append(int(np.count_nonzero(luma(frame) - off_luma >= 32)))
                                 for box in boxes:
                                     assert diff.crop(box).getbbox() is None, (
                                         screen,
@@ -224,7 +238,14 @@ def run(out):
                                     report["synthetic_protected_checks"] += 1
                             frames.append(frame)
                         assert active_changes >= 10, (screen, swap, label, active_changes)
-                        if screen == 2 and swap == 0:
+                        median = float(np.median(bright_counts))
+                        report["flow_visibility"][f"screen{screen}-swap{swap}-{fps}fps-{label}"] = {
+                            "n": len(bright_counts), "median_pixels": median, "min_pixels": min(bright_counts),
+                        }
+                        # At 1920 × 462 the old night effect could pass a nonempty-diff
+                        # check with only a few dozen clearly visible pixels.
+                        assert median >= 1400 and min(bright_counts) >= 400, (screen, swap, fps, label, bright_counts)
+                        if screen == 2 and swap == 0 and fps == 10:
                             frames[-1].save(out / f"synthetic-{label}-on.png")
                             without.save(out / "synthetic-monitor-off.png")
                             frames[0].save(
@@ -244,7 +265,7 @@ def run(out):
                             ).getbbox()
                             is None
                         )
-                        if screen == 2 and swap == 0:
+                        if screen == 2 and swap == 0 and fps == 10:
                             with_alert.save(out / "synthetic-alert.png")
 
             data = json.loads(FIXTURE.read_text())

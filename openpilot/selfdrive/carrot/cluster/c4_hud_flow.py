@@ -1,4 +1,5 @@
 # Display geometry adapted from FANHAOHSIANG/carrotMAC-HUD, c7632dcdbf9e51f6f779b164dc89d84d0f6251ee.
+from functools import lru_cache
 from math import isfinite as finite
 from c4_hud_signature import SIGNATURES
 
@@ -40,115 +41,102 @@ def _exclude(seg, rect):
     return tuple(result)
 
 
-# Mac classic rays and sweep depth progression in driving-panel coordinates.
+@lru_cache(maxsize=len(THEMES) * 2)
+def _stroke_palette(theme, night):
+    tint = SIGNATURES.get(theme, SIGNATURES["technology"])[1]
+    # Keep the halo in the theme color. A lighter core stays readable after
+    # alpha blending and downsampling on the direct HUD.
+    core = tuple(round(channel + (255 - channel) * 0.42) for channel in tint)
+    cap = 205 if night else 245
+    return tint, core, cap * (0.88 if theme == "tesla" else 1.0)
+
+
+def _flank_planes(cx, side, right):
+    # Reserve the original widening road corridor; widget masks are applied
+    # in physical pixels after the rays are projected into the driving panel.
+    return (
+        (1, 0, -0.205),
+        (-1, 0, right),
+        (0, 1, -0.09),
+        (0, -1, 0.94),
+        (side, 0, -side * cx - 0.072),
+        (side, -0.27, -side * cx - 0.072 + 0.27 * 0.34),
+    )
+
+
 def streaks_classic(cx, phase, amount, theme, night, right):
-    """Screen-space background decoration. No world/road points or fake objects."""
-    if theme not in THEMES or not all(map(finite, (cx, phase, amount))):
+    """Long radial dashes with a colored shoulder and a distinct light core."""
+    if theme not in THEMES or not all(map(finite, (cx, phase, amount, right))):
         return ()
     if not 0.24 < cx < 0.55 or amount <= 0:
         return ()
     amount = min(1.0, amount)
-    rgb = SIGNATURES.get(theme, SIGNATURES["technology"])[1]
-    cap = 225 * (0.45 if night else 1.0)
-    if theme == "tesla":
-        cap *= 0.65
-    # Fixed current layout regions: never alter instrument, accel, TPMS or cards.
+    tint, core, cap = _stroke_palette(theme, night)
     result = []
     for side in (-1, 1):
-        planes = (
-            (1, 0, -0.205),
-            (-1, 0, right),
-            (0, 1, -0.09),
-            (0, -1, 0.94),
-            (side, 0, -side * cx - 0.072),
-            (side, -0.27, -side * cx - 0.072 + 0.27 * 0.34),
-        )
+        planes = _flank_planes(cx, side, right)
+        # End each fan at the usable flank, even when the monitor moves the
+        # vanishing point far to the left. Bright heads stay on the HUD.
+        edge = 0.195 if side < 0 else right
         for i in range(12):
-            target = (-0.22 if side < 0 else 1.22, -0.32 + i * 0.158)
+            dy = -0.60 + i * 0.148
             for j in range(2):
                 u = (phase + i * 0.073 + j * 0.5) % 1.0
-                start = 0.12 + 0.84 * u
-                end = min(1.2, start + 0.24 + 0.25 * u * amount)
-                seg = tuple(v for t in (start, end) for v in (cx + (target[0] - cx) * t, 0.34 + (target[1] - 0.34) * t))
-                seg = _clip(seg, planes)
+                tail = 0.10 + 0.96 * u
+                head = tail + 0.16 + 0.19 * u * amount
+                seg = _clip(
+                    (cx + (edge - cx) * tail, 0.34 + dy * tail, cx + (edge - cx) * head, 0.34 + dy * head), planes
+                )
                 if seg is None:
                     continue
-                alpha = round(cap * amount * min(1.0, u * 9.0, (1.0 - u) * 9.0))
-                if alpha <= 0:
-                    continue
-                thick = (1.4 + 5.5 * u * amount) if i % 3 == 0 else (0.9 + 2.5 * u * amount)
-                # No full-screen bloom. Limited halo, mid and bright core.
-                for width, gain in ((thick + 12.0, 0.10), (thick + 4.0, 0.26), (thick, 1.0)):
-                    result.append((*seg, width, rgb, round(alpha * gain)))
+                alpha = cap * amount * min(1.0, 8.0 * u, 10.0 * (1.0 - u))
+                width = (4.0 + 6.0 * u * amount) if i % 3 == 0 else (2.4 + 4.0 * u * amount)
+                for thickness, color, gain in ((width + 13, tint, 0.16), (width + 4, tint, 0.46), (width, core, 1.0)):
+                    opacity = round(alpha * gain)
+                    if opacity:
+                        result.append((*seg, thickness, color, opacity))
     return tuple(result[:MAX_DRAW_CALLS])
 
 
 def particle_segment(cx, side, lane, u, amount, right):
-    """One persistent ray, projected from decreasing depth. No vertical drift.
-
-    Dimensionless depth is decorative, never a measured distance. The bright
-    head is nearer than its tail. Perspective alone makes near streaks longer
-    and faster. Both ends leave the viewport before the particle respawns.
-    """
+    """Project one tapered trail along a fixed ray, with elapsed-time phase."""
     edge = 0.195 if side < 0 else right
     target_y = (-0.16, 0.02, 0.19, 0.37, 0.56, 0.76, 0.99, 1.23)[lane]
-    z = 4.0 - 3.8 * u
-    head = 1.0 / z
-    tail = 1.0 / (z + 0.42 + 0.36 * amount)
+    head = 1.0 / (2.55 - 2.18 * u)
+    tail = head * (0.67 - 0.18 * amount)
     dx, dy = edge - cx, target_y - 0.34
     return (cx + dx * tail, 0.34 + dy * tail, cx + dx * head, 0.34 + dy * head), head
 
 
 def streaks(cx, phase, amount, theme, night, right):
-    """Continuous rearward background flow; native information stays protected."""
-    if theme not in THEMES or not all(map(finite, (cx, phase, amount))):
+    """Perspective trails with a long colored tail and a widening, brighter head."""
+    if theme not in THEMES or not all(map(finite, (cx, phase, amount, right))):
         return ()
     if not 0.24 < cx < 0.55 or amount <= 0:
         return ()
     amount = min(1.0, amount)
-    rgb = SIGNATURES.get(theme, SIGNATURES["technology"])[1]
-    cap = 225 * (0.45 if night else 1.0)
-    if theme == "tesla":
-        cap *= 0.65
-    # Same protected layout as the baseline. Direction is fixed per ray:
-    # no sine in Y, no row hopping, and no opacity pulse at a fixed position.
+    tint, core, cap = _stroke_palette(theme, night)
     result = []
     for side in (-1, 1):
-        planes = (
-            (1, 0, -0.205),
-            (-1, 0, right),
-            (0, 1, -0.09),
-            (0, -1, 0.94),
-            (side, 0, -side * cx - 0.072),
-            (side, -0.27, -side * cx - 0.072 + 0.27 * 0.34),
-        )
+        planes = _flank_planes(cx, side, right)
         for i in range(8):
-            for j in range(2):
-                # Staggered births avoid a global flash or a vertical wave.
-                u = (phase + i * 0.38196601125 + j * 0.5 + (0.173 if side > 0 else 0.0)) % 1.0
-                raw, near = particle_segment(cx, side, i, u, amount, right)
-                x, y, xx, yy = raw
-                brightness = min(1.0, max(0.0, (near - 0.16) / 0.70))
-                alpha = cap * amount * brightness
-                if alpha < 1.0:
-                    continue
-                thick = 0.9 + 4.5 * min(1.0, near) * amount
-                if theme == "tesla":
-                    thick *= 0.72
-                # Tapered tail and bright moving head, with bounded local halo.
-                for lo, hi, gain, scale in ((0.0, 0.55, 0.42, 0.60), (0.55, 1.0, 1.0, 1.0)):
+            for j in range(3):
+                u = (phase + i * 0.38196601125 + j / 3.0 + (0.173 if side > 0 else 0.0)) % 1.0
+                (x, y, xx, yy), near = particle_segment(cx, side, i, u, amount, right)
+                alpha = cap * amount * min(1.0, u * 7.0, 0.28 + near)
+                width = 3.8 + 9.0 * min(1.0, near) * amount
+                for lo, hi, scale, gain, color in (
+                    (0, 0.38, 0.42, 0.48, tint),
+                    (0.38, 0.72, 0.74, 0.84, tint),
+                    (0.72, 1, 1.0, 1.0, core),
+                ):
                     seg = _clip((x + (xx - x) * lo, y + (yy - y) * lo, x + (xx - x) * hi, y + (yy - y) * hi), planes)
                     if seg is None:
                         continue
-                    for width, glow in (
-                        (thick * scale + 10.0, 0.10),
-                        (thick * scale + 3.0, 0.26),
-                        (thick * scale, 1.0),
-                    ):
-                        a = round(alpha * gain * glow)
+                    for thickness, rgb, opacity in ((width * scale + 12, tint, 0.22), (width * scale, color, 1.0)):
+                        a = round(alpha * gain * opacity)
                         if a:
-                            result.append((*seg, width, rgb, a))
-    # Fixed upper bound retained; tests ensure normal layouts do not hit it.
+                            result.append((*seg, thickness, rgb, a))
     return tuple(result[:MAX_DRAW_CALLS])
 
 
