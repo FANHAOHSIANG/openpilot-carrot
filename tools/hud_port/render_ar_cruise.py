@@ -23,10 +23,11 @@ def line(offset):
     return tuple(ModelPathPoint(float(d),offset) for d in range(0,81,4))
 base=replace(ClusterSimulator().update(SimulatorInput(),.05),onroad=True,gear_text="D",
              ego_brake_lights=False,road_edge_filter_active=True,accel_mps2=0.,
+             car_fingerprint="HYUNDAI_IONIQ_5",cruise_kph=80,speed_limit_kph=80,speed_limit_source="v",
              left_road_edge_points=line(-5.4),right_road_edge_points=line(5.4),
              left_road_edge_confidence=.95,right_road_edge_confidence=.95,model_path=line(0.),
              lanes=tuple(LaneMarking(i,color=(225,230,235),style="dashed",model_points=line(i*3.6)) for i in (-1.5,-.5,.5,1.5)),
-             detected_vehicles=(DetectedVehicle("fixture",24.,0.,source="radarState",primary=True,absolute_speed_kph=56.),))
+             detected_vehicles=(DetectedVehicle("L1",24.,0.,source="radarState",primary=True,absolute_speed_kph=68.),))
 r.open(hidden=True)
 report={}
 try:
@@ -55,6 +56,8 @@ try:
                     with patch.object(r,"_draw_c4_flow",lambda *_:None):
                         off=image(r.render_to_png_bytes(s))
                     on=image(r.render_to_png_bytes(s))
+                    if speed==60.:
+                        off.save(out/f"ar-{panel}-60-off.png")
                     diff=np.abs(luma(on)-luma(off))
                     count=int(np.count_nonzero(diff>12))
                     assert count>100,(panel,speed,count)
