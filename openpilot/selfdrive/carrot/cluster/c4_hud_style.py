@@ -40,6 +40,7 @@ class Appearance:
     start: float = 1.8
     release: float = 1.2
     dwell: float = 0.35
+    cruise: int = 0
 
 
 DEFAULT = Appearance()
@@ -53,17 +54,24 @@ def read_appearance(params):
         style = params.get("ClusterC4HudStyle")
         if type(style) is not int or not 0 < style < len(STYLES):
             return DEFAULT
+        # New speed-driven layer is independent of the sustained-acceleration
+        # gate. A missing key on an older Params build preserves the old look.
+        try:
+            cruise = params.get("ClusterC4HudCruiseFlow")
+        except Exception:
+            cruise = 0
+        cruise = cruise if type(cruise) is int and cruise in (1, 2) else 0
         flow = params.get("ClusterC4HudWarpStyle")
         if type(flow) is not int or flow not in (1, 2):
-            return Appearance(style)
+            return Appearance(style, cruise=cruise)
         values = tuple(params.get("ClusterC4Hud" + suffix) for suffix in ("WarpOnAccel", "WarpOffAccel", "WarpDwellMs"))
         if values == (None, None, None):
-            return Appearance(style, flow)
+            return Appearance(style, flow, cruise=cruise)
         if all(type(v) is int for v in values):
             start, release, dwell = values
             if 5 <= start <= 40 and 1 <= release < start and 300 <= dwell <= 2000:
-                return Appearance(style, flow, start / 10, release / 10, dwell / 1000)
-        return Appearance(style)
+                return Appearance(style, flow, start / 10, release / 10, dwell / 1000, cruise)
+        return Appearance(style, cruise=cruise)
     except Exception:
         # Older Params builds reject unknown keys during a rolling update.
         return DEFAULT
