@@ -1,0 +1,75 @@
+name: C4 HUD display port checks
+on:
+  push:
+    branches: [test/carrot-wip-upstream-20261104]
+    paths:
+      - '.github/workflows/c4-hud-port-check.yml'
+      - 'tools/hud_port/**'
+      - 'openpilot/selfdrive/carrot/cluster/c4_hud_*'
+      - 'openpilot/selfdrive/carrot/cluster/cluster_renderer.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: c4-hud-port-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  display-port:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: FANHAOHSIANG/carrotMAC-HUD
+          ref: c7632dcdbf9e51f6f779b164dc89d84d0f6251ee
+          path: .hud-port-mac
+          persist-credentials: false
+      - name: Collect reviewed display-only port inputs
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, pathlib, subprocess, zipfile
+          root=pathlib.Path.cwd()
+          out=root/'hud-port-evidence';out.mkdir()
+          selected=[]
+          for base in ('openpilot/selfdrive/carrot/cluster','openpilot/common','openpilot/cereal','openpilot/system/hardware'):
+              for p in (root/base).rglob('*'):
+                  if p.is_file() and p.suffix in ('.py','.capnp','.json','.obj','.mtl','.png') and '.vendor' not in p.parts:
+                      selected.append((p,'c4/'+p.relative_to(root).as_posix()))
+          for name in ('openpilot/selfdrive/carrot/carrot_settings.json','openpilot/common/params_keys.h','openpilot/selfdrive/carrot/cluster_autorun.py','openpilot/selfdrive/carrot/cluster_run.py','pyproject.toml'):
+              p=root/name
+              if p.is_file(): selected.append((p,'c4/'+name))
+          for base in ('MacVision','scripts'):
+              for p in (root/'.hud-port-mac'/base).rglob('*'):
+                  if p.is_file() and p.suffix in ('.py','.json','.md'):
+                      selected.append((p,'mac/'+p.relative_to(root/'.hud-port-mac').as_posix()))
+          for prefix,path in (('c4',root),('mac',root/'.hud-port-mac')):
+              for p in path.glob('LICENSE*'):
+                  if p.is_file(): selected.append((p,prefix+'/'+p.name))
+          seen={}
+          for p,name in selected: seen[name]=p
+          manifest={name:hashlib.sha256(p.read_bytes()).hexdigest() for name,p in sorted(seen.items())}
+          with zipfile.ZipFile(out/'display-port-inputs.zip','w',zipfile.ZIP_DEFLATED) as z:
+              for name,p in sorted(seen.items()): z.write(p,name)
+          report={'c4_sha':subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip(),
+                  'mac_sha':subprocess.check_output(['git','-C','.hud-port-mac','rev-parse','HEAD'],text=True).strip(),
+                  'scope':'display-only migration inputs; no runtime deployment or vehicle validation',
+                  'files':manifest,'font_files_exported':False,'private_logs_exported':False}
+          (out/'source-manifest.json').write_text(json.dumps(report,indent=2))
+          print('Reviewed source files:',len(manifest))
+          PY
+      - name: Port regression tests when implementation is present
+        run: |
+          if test -d tools/hud_port/tests; then
+            python3 -m unittest discover -s tools/hud_port/tests -v
+          else
+            echo 'Source-contract preparation only; runtime port not yet installed.'
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: c4-hud-port-evidence
+          path: hud-port-evidence/
+          if-no-files-found: error
+          retention-days: 7
