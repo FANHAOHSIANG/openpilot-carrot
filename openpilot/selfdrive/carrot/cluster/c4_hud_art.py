@@ -243,6 +243,9 @@ def material_vertex(choice, rgb, alpha, t, u):
     if spec is None:
         return (*rgb, alpha)
     kind, _, opacity = spec
+    if choice == "ar":
+        from hud_ar_finish import road_color
+        return road_color(tuple(rgb),alpha,t,u,opacity)
     fade = min(1.0, t / 0.12, (1.0 - t) / 0.24)
     fade = fade * fade * (3.0 - 2.0 * fade)
     center = 1.0 - abs(2.0 * u - 1.0)
