@@ -97,6 +97,47 @@ def synthetic_trace_report():
   return report
 
 
+def release_label_report():
+  """Falsify the assumed release flag against independent stipulated toy labels.
+
+  The labels are not derived from the flag or the proposal. No time, speed,
+  physical safety claim, road mapping, or actual fallback is modeled.
+  """
+  scenarios = {
+    'correct_release': ([False, True, True, True], [False, True, True, True]),
+    'early_release': ([False, False, False, True], [False, True, True, True]),
+    'missed_release': ([False, True, True, True], [False, False, False, False]),
+    'unknown_label': ([False, None, None, True], [False, True, True, True]),
+  }
+  report = {}
+  for name, (labels, flags) in scenarios.items():
+    arbiter = SyntheticArbiter()
+    proposals = [arbiter.step(f(i, (2 if i == 0 else 8,), release_verified=flag))
+                 for i, flag in enumerate(flags)]
+    report[name] = {
+      'proposal': proposals,
+      'false_release_frames': sum(label is False and p is not None and p > 2
+                                  for label, p in zip(labels, proposals)),
+      'missed_release_frames': sum(label is True and p is not None and p < 8
+                                   for label, p in zip(labels, proposals)),
+      'unknown_label_frames': labels.count(None),
+      'withdrawn_frames': proposals.count(None),
+    }
+  return report
+
+
+class ReleaseLabelTests(unittest.TestCase):
+  def test_release_label_falsification(self):
+    r = release_label_report()
+    self.assertEqual(r['correct_release']['proposal'], [2, 8, 8, 8])
+    self.assertEqual(r['correct_release']['false_release_frames'], 0)
+    self.assertEqual(r['early_release']['false_release_frames'], 2)
+    self.assertEqual(r['missed_release']['missed_release_frames'], 3)
+    self.assertEqual(r['unknown_label']['unknown_label_frames'], 2)
+    self.assertEqual(r['unknown_label']['false_release_frames'], 0)
+    self.assertEqual(r['unknown_label']['missed_release_frames'], 0)
+
+
 class ContractTests(unittest.TestCase):
   def test_wrong_frame_type_withdraws(self):
     for bad in (None, {}, object()):
