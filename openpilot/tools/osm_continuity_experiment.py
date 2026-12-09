@@ -24,10 +24,11 @@ def source(r):
 
 def audit(rows):
   """One segment only; count samples, not independent events or failures."""
-  rows = sorted((r for r in rows if r.get('kind') == 'speed' and finite(r.get('t'))), key=lambda r: r['t'])
+  # Preserve arrival order and invalid samples as barriers; never sort across a discontinuity.
+  rows = [r for r in rows if r.get('kind') == 'speed']
   out = Counter()
   for a, b in zip(rows, rows[1:]):
-    if not (a.get('valid') is True and b.get('valid') is True and 0 < b['t'] - a['t'] <= .20):
+    if not (a.get('valid') is True and b.get('valid') is True and finite(a.get('t')) and finite(b.get('t')) and 0 <= a['t'] < b['t'] and b['t'] - a['t'] <= .20):
       continue
     x, y = source(a), source(b)
     if x == y or x not in CURVE or y not in CURVE:
@@ -100,14 +101,16 @@ class ContinuousEvidence:
     self.tracks = []
 
   def step(self, t, route, stations, *, fresh=True):
-    if (fresh is not True or not finite(t) or not route or not stations
-        or any(not finite(s) or sign not in (-1, 1) for s, sign in stations)):
+    if (fresh is not True or not finite(t) or t < 0 or type(route) is not str or not route.strip()
+        or not isinstance(stations, (list, tuple)) or not stations
+        or any(not isinstance(pair, (list, tuple)) or len(pair) != 2
+               or not finite(pair[0]) or type(pair[1]) is not int or pair[1] not in (-1, 1) for pair in stations)):
       self.reset()
       return False
     if self.last is not None and (t <= self.last or t - self.last > .20 or route != self.route):
       self.reset()
     self.route, self.last = route, t
-    stations = list(stations)
+    stations = [tuple(pair) for pair in stations]
     if len(set(stations)) != len(stations):
       self.reset()
       return False
@@ -174,7 +177,14 @@ def self_test():
   assert audit([a, dict(b, valid=False)]) == {}
   assert audit([a, dict(b, t=.5)]) == {}
   assert audit([a, dict(b, geometry='nav')])['unknown_route_large_jump'] == 1
-  print('16 checks passed (synthetic and audit; no vehicle control)')
+  assert audit([a, dict(a, t=float('nan'), valid=False), b]) == {}
+  assert audit([b, a]) == {}
+  for bad in ([(9.8, True)], [(9.8,)], [(9.8, 1.0)]):
+    c = ContinuousEvidence()
+    assert not any(c.step(i*.05, 'A', bad) for i in range(10))
+  assert not ContinuousEvidence().step(-1, 'A', [(9.8, 1)])
+  assert not ContinuousEvidence().step(0, ['A'], [(9.8, 1)])
+  print('23 checks passed (synthetic and audit; no vehicle control)')
 
 
 def main():
