@@ -9,7 +9,12 @@ import unittest
 
 
 def valid(x):
-  return type(x) in (float, int) and math.isfinite(x) and x >= 0
+  if type(x) not in (float, int):
+    return False
+  try:
+    return math.isfinite(x) and x >= 0
+  except OverflowError:
+    return False
 
 
 @dataclass(frozen=True)
@@ -34,7 +39,7 @@ class SyntheticArbiter:
     self.session = None
 
   def step(self, frame):
-    if (type(frame.tick) is not int or frame.tick < 0 or
+    if (type(frame) is not Frame or type(frame.tick) is not int or frame.tick < 0 or
         type(frame.session) is not str or not frame.session.strip() or
         frame.fresh is not True or frame.handover is not False or
         type(frame.release_verified) is not bool or not valid(frame.baseline) or
@@ -56,7 +61,77 @@ def f(tick, caps=(5,), **kw):
   return Frame(tick, kw.pop('session', 'synthetic'), kw.pop('baseline', 10), caps, **kw)
 
 
+def synthetic_trace_report():
+  """Fixed toy traces; measure discontinuities, not physical acceleration.
+
+  The instantaneous reference ignores proposal history. Missing output is not
+  a numeric zero or a proven runtime fallback. Cross-gap differences are
+  reported separately and never counted as adjacent-frame changes.
+  """
+  cases = {
+    'alternating': [f(i, (4 if i % 2 == 0 else 7,), release_verified=i == 5) for i in range(6)],
+    'hold_without_release': [f(0, (2,))] + [f(i, (8,)) for i in range(1, 21)],
+    'stale_reacquisition': [f(0, (4,)), f(1, (7,), fresh=False), f(2, (8,))],
+    'handover_reacquisition': [f(0, (4,)), f(1, (7,), handover=True), f(2, (8,))],
+    'session_reacquisition': [f(0, (4,)), f(1, (7,), session='new'), f(2, (8,), session='new')],
+  }
+  report = {}
+  for name, frames in cases.items():
+    a = SyntheticArbiter()
+    proposal = [a.step(frame) for frame in frames]
+    reference = [min(frame.baseline, *frame.caps) if frame.fresh and not frame.handover else None
+                 for frame in frames]
+    paired = [(r, p) for r, p in zip(reference, proposal) if r is not None and p is not None]
+    adjacent = [i for i in range(1, len(frames))
+                if all(v is not None for v in (reference[i-1], reference[i], proposal[i-1], proposal[i]))]
+    valid_indices = [i for i, p in enumerate(proposal) if p is not None]
+    report[name] = {
+      'reference': reference, 'proposal': proposal,
+      'paired_frames': len(paired), 'adjacent_pairs': len(adjacent),
+      'reference_changes': sum(reference[i] != reference[i-1] for i in adjacent),
+      'proposal_changes': sum(proposal[i] != proposal[i-1] for i in adjacent),
+      'hold_deficit_frame_units': sum(r-p for r, p in paired),
+      'withdrawn_frames': proposal.count(None),
+      'cross_gap_deltas': [proposal[j]-proposal[i] for i, j in zip(valid_indices, valid_indices[1:]) if j > i+1],
+    }
+  return report
+
+
 class ContractTests(unittest.TestCase):
+  def test_wrong_frame_type_withdraws(self):
+    for bad in (None, {}, object()):
+      a = SyntheticArbiter()
+      a.step(f(0))
+      self.assertIsNone(a.step(bad))
+      self.assertIsNone(a.previous)
+
+  def test_oversized_integer_withdraws(self):
+    for bad in (f(1, (10**400,)), f(1, baseline=10**400)):
+      a = SyntheticArbiter()
+      a.step(f(0))
+      self.assertIsNone(a.step(bad))
+      self.assertIsNone(a.previous)
+
+  def test_trace_alternation_tradeoff(self):
+    r = synthetic_trace_report()['alternating']
+    self.assertEqual((r['reference_changes'], r['proposal_changes']), (5, 1))
+    self.assertEqual(r['hold_deficit_frame_units'], 6)
+    self.assertEqual(r['paired_frames'], 6)
+
+  def test_trace_unbounded_hold_is_exposed(self):
+    r = synthetic_trace_report()['hold_without_release']
+    self.assertEqual(r['hold_deficit_frame_units'], 120)
+    self.assertEqual(r['proposal'][-1], 2)
+
+  def test_trace_reacquisition_is_not_continuity(self):
+    report = synthetic_trace_report()
+    for name in ('stale_reacquisition', 'handover_reacquisition', 'session_reacquisition'):
+      with self.subTest(name=name):
+        r = report[name]
+        self.assertEqual(r['withdrawn_frames'], 1)
+        self.assertEqual(r['adjacent_pairs'], 0)
+        self.assertEqual(r['cross_gap_deltas'], [4])
+
   def test_source_reordering(self):
     a = SyntheticArbiter()
     self.assertEqual([a.step(f(i, caps)) for i, caps in enumerate([(4, 7), (7, 4), (4, 7)])], [4, 4, 4])
