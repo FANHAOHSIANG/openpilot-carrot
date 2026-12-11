@@ -68,8 +68,10 @@ def test_road_camera_radar_point_uses_simple_source_colored_square(monkeypatch):
   assert (square_color.r, square_color.g, square_color.b) == color
 
 
-def test_cluster_alert_is_centered_in_swapped_camera_panel(monkeypatch) -> None:
+@pytest.mark.parametrize(("language", "detail"), (("en", "Take Control"), ("zh-TW", "請接手駕駛")))
+def test_cluster_alert_is_centered_in_swapped_camera_panel(monkeypatch, language, detail) -> None:
   renderer = object.__new__(ClusterUiRenderer)
+  renderer.language = language
   renderer.width = cluster_renderer.DESIGN_WIDTH
   renderer.height = cluster_renderer.DESIGN_HEIGHT
   renderer.panel_layout = CLUSTER_PANEL_LAYOUT_DRIVING_RIGHT
@@ -88,7 +90,7 @@ def test_cluster_alert_is_centered_in_swapped_camera_panel(monkeypatch) -> None:
 
   camera_center_x = cluster_renderer.NAVI_LIVE_PANEL_W + cluster_renderer.CAMERA_BACKGROUND_W * 0.5
   assert {args[1] for args, _kwargs in labels} == {camera_center_x}
-  assert [args[0] for args, _kwargs in labels] == ["Steering Unavailable", "Take Control"]
+  assert [args[0] for args, _kwargs in labels] == ["Steering Unavailable", detail]
   assert all(args[5] == cluster_renderer.CLUSTER_ALERT_TEXT_STROKE for args, _kwargs in labels)
 
 
@@ -702,16 +704,25 @@ def test_egpu_indicator_draws_only_while_active(monkeypatch, active, external, e
 
 
 @pytest.mark.parametrize(
-  ("mode", "label", "color"),
+  ("language", "labels", "font_size"),
   (
-    (1, "연비", (0, 255, 0, 200)),
-    (2, "안전", (255, 165, 0, 200)),
-    (3, "일반", (255, 255, 255, 200)),
-    (4, "고속", (255, 0, 0, 200)),
+    ("ko", ("연비", "안전", "일반", "고속"), cluster_renderer.SPEED_DRIVING_MODE_FONT_SIZE),
+    ("en", ("ECO", "SAFE", "NORMAL", "SPORT"), 22.0),
+    ("zh-TW", ("節能", "安全", "標準", "動態"), 22.0),
   ),
 )
-def test_driving_mode_indicator_matches_c3x_style(mode, label, color) -> None:
+@pytest.mark.parametrize(
+  ("mode", "color"),
+  (
+    (1, (0, 255, 0, 200)),
+    (2, (255, 165, 0, 200)),
+    (3, (255, 255, 255, 200)),
+    (4, (255, 0, 0, 200)),
+  ),
+)
+def test_driving_mode_indicator_matches_c3x_style(mode, color, language, labels, font_size) -> None:
   renderer = object.__new__(ClusterUiRenderer)
+  renderer.language = language
   boxes = []
   texts = []
   renderer._rounded_rect = lambda *args, **kwargs: boxes.append((args, kwargs))
@@ -721,10 +732,10 @@ def test_driving_mode_indicator_matches_c3x_style(mode, label, color) -> None:
 
   assert boxes == []
   assert texts == [((
-    label,
+    labels[mode - 1],
     cluster_renderer.SPEED_DRIVING_MODE_CENTER_X,
     cluster_renderer.SPEED_DRIVING_MODE_CENTER_Y,
-    cluster_renderer.SPEED_DRIVING_MODE_FONT_SIZE,
+    font_size,
     color,
     (5, 9, 12),
     2,
