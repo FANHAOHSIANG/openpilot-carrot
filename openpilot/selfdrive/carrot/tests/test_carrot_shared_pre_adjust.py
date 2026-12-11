@@ -94,7 +94,7 @@ def test_full_shared_service(monkeypatch, source):
   serv = carrot_serv.CarrotServ()
   monkeypatch.setattr(serv, '_update_gps', lambda *_: 0.)
   monkeypatch.setattr(serv, 'update_nav_instruction', lambda _: None)
-  monkeypatch.setattr(serv, 'update_auto_turn', lambda *_: (45., 'turn right', 30., 40.))
+  monkeypatch.setattr(serv, 'update_auto_turn', lambda *_, **_kwargs: (45., 'turn right', 30., 40.))
   monkeypatch.setattr(serv, '_vehicle_navigation_display', lambda _: (False, 0, False))
   s = shared(source); s['items']['speed']['value'].pop('sdi')
 

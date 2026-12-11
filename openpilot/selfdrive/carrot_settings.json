@@ -2,6 +2,61 @@
   "apilot": 20220111,
   "menu": [
     {
+      "id": "ATC",
+      "ko": "ATC · 자동회전",
+      "en": "ATC · Auto Turn",
+      "zh": "ATC · 自動轉向",
+      "groups": [
+        {
+          "id": "ATC_GENERAL",
+          "ko": "공통 ATC",
+          "en": "General ATC",
+          "zh": "通用 ATC",
+          "params": [
+            "AutoTurnControl",
+            "AutoTurnControlRightLaneChange",
+            "AutoTurnControlSpeedTurn",
+            "AutoTurnControlAdaptiveSpeed",
+            "AutoTurnControlTurnEnd",
+            "AutoTurnMapChange"
+          ]
+        },
+        {
+          "id": "ATC_VNAVI",
+          "ko": "순정 내비 ATC",
+          "en": "Stock Navi ATC",
+          "zh": "原車導航 ATC",
+          "groups": [
+            {
+              "id": "VNAVI_SETTINGS",
+              "ko": "ATC 설정 출처",
+              "en": "ATC Settings Source",
+              "zh": "ATC 設置來源",
+              "params": [
+                "VehicleNaviAtcSeparateSettings"
+              ]
+            },
+            {
+              "id": "VNAVI_TBT",
+              "ko": "TBT · ATC 연동",
+              "en": "TBT & ATC",
+              "zh": "TBT · ATC 聯動",
+              "params": [
+                "VehicleNaviRouteDrive",
+                "VehicleNaviAtcMode",
+                "VehicleNaviAtcTurnSpeed",
+                "VehicleNaviAtcHighwaySpeed",
+                "UseHiPass",
+                "VehicleNaviAtcTurnEnd",
+                "VehicleNaviAtcMapChange",
+                "VehicleNaviAtcRightLaneChange"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "DRIVING",
       "ko": "주행 제어",
       "en": "Driving",
@@ -165,20 +220,14 @@
             },
             {
               "id": "STEER_LANECHANGE",
-              "ko": "차로 변경 (자동 턴)",
-              "en": "Lane Change (Auto Turn)",
-              "zh": "變換車道 (自動轉向)",
+              "ko": "차로 변경",
+              "en": "Lane Change",
+              "zh": "變道",
               "params": [
                 "LaneChangeNeedTorque",
                 "LaneChangeDelay",
                 "LaneChangeBsd",
-                "LaneLineCheck",
-                "AutoTurnControl",
-                "AutoTurnControlRightLaneChange",
-                "AutoTurnControlSpeedTurn",
-                "AutoTurnControlAdaptiveSpeed",
-                "AutoTurnControlTurnEnd",
-                "AutoTurnMapChange"
+                "LaneLineCheck"
               ]
             },
             {
@@ -254,17 +303,6 @@
               "en": "Speed Camera",
               "zh": "測速攝影機",
               "params": [
-                "VehicleNaviCanControl",
-                "VehicleNaviSchoolZoneControl",
-                "VehicleNaviDecelCancel",
-                "VehicleNaviDecelCancelBox",
-                "VehicleNaviDecelCancelMobileZone",
-                "VehicleNaviDecelCancelBump",
-                "VehicleNaviDecelCancelUnknown",
-                "VehicleNaviDecelCancelEarlyWarning",
-                "VehicleNaviSectionAvgControl",
-                "VehicleSpeedCameraControlMode",
-                "VehicleSpeedCameraDistanceTime",
                 "AutoNaviSpeedCtrlMode",
                 "AutoNaviSpeedCtrlEnd",
                 "AutoNaviRearCameraHoldDistance",
@@ -306,13 +344,7 @@
                 "TurnSpeedControlMode",
                 "OsmCurveSpeedEnabled",
                 "MapTurnSpeedFactor",
-                "ApplyModelSpeed",
-                "VehicleNaviCurveControl",
-                "VehicleNaviCurveMppControl",
-                "VehicleNaviRampCurveControl",
-                "VehicleNaviCurveSpeedFactor",
-                "VehicleNaviCurveCtrlEnd",
-                "VehicleNaviJunctionAssist"
+                "ApplyModelSpeed"
               ]
             },
             {
@@ -325,6 +357,47 @@
                 "SignalAssistMode",
                 "LeadBrakeLights",
                 "TrafficStopDistanceAdjust"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "VNAVI",
+          "ko": "순정 내비 (vNAVI)",
+          "en": "Stock Navi (vNAVI)",
+          "zh": "原車導航 (vNAVI)",
+          "groups": [
+            {
+              "id": "VNAVI_CAMERA",
+              "ko": "카메라·구간·스쿨존",
+              "en": "Camera, Section & School Zone",
+              "zh": "測速·區間·學區",
+              "params": [
+                "VehicleNaviCanControl",
+                "VehicleSpeedCameraControlMode",
+                "VehicleSpeedCameraDistanceTime",
+                "VehicleNaviSectionAvgControl",
+                "VehicleNaviSchoolZoneControl",
+                "VehicleNaviDecelCancel",
+                "VehicleNaviDecelCancelBox",
+                "VehicleNaviDecelCancelMobileZone",
+                "VehicleNaviDecelCancelBump",
+                "VehicleNaviDecelCancelUnknown",
+                "VehicleNaviDecelCancelEarlyWarning"
+              ]
+            },
+            {
+              "id": "VNAVI_CURVE",
+              "ko": "커브·램프·분기",
+              "en": "Curve, Ramp & Junction",
+              "zh": "彎道·匝道·分流",
+              "params": [
+                "VehicleNaviCurveControl",
+                "VehicleNaviCurveMppControl",
+                "VehicleNaviRampCurveControl",
+                "VehicleNaviCurveSpeedFactor",
+                "VehicleNaviCurveCtrlEnd",
+                "VehicleNaviJunctionAssist"
               ]
             }
           ]
@@ -472,9 +545,7 @@
               "zh": "輸出裝置",
               "params": [
                 "CanfdBlinkerKick",
-                "CanfdBlinkerKickMode",
-                "CanfdBlinkerControl",
-                "CanfdBlinkerTest"
+                "CanfdBlinkerKickMode"
               ]
             },
             {
@@ -1602,13 +1673,13 @@
       "group": "조향일반",
       "name": "ManualLaneChangeIndicator",
       "title": "수동 차선변경 깜박이(시험)",
-      "descr": "수동 차선변경 자동깜박이는 좌측 차선 색상·중앙선 분류와 우측 로드에지 거리로 점등을 제한하지 않습니다. 5km/h 이상, 같은 방향 조향 의도와 실제 차선 접근, 차로 폭·경계 연속성·최근 차선 신뢰도 조건은 유지합니다. 자동조향은 요청하지 않습니다. 2초 이내 끝난 접근 신호 뒤에도 같은 방향의 실제 수동 턴을 별도로 확인해 새 요청을 만들며, 반대 방향의 새 차선접근은 연속 1초 소등 후 다시 확인할 수 있습니다. 운전자 레버·반대 램프·입력 오류·취소가 우선하며 자동조향 피드백 격리는 유지합니다. 중앙선 접근이나 도로 밖으로 움직이는 경우에도 표시될 수 있습니다.",
+      "descr": "수동 차선변경 자동깜박이는 좌측 차선 색상·중앙선 분류와 우측 로드에지 거리로 점등을 제한하지 않습니다. 5km/h 이상, 같은 방향 조향 의도와 실제 차선 접근, 차로 폭·경계 연속성·최근 차선 신뢰도 조건은 유지합니다. 자동조향은 요청하지 않습니다. 2초 이내 끝난 접근 신호 뒤에도 같은 방향의 실제 수동 턴을 별도로 확인해 새 요청을 만들며, 반대 방향의 새 차선접근은 연속 1초 소등 후 다시 확인할 수 있습니다. 운전자 레버·반대 램프·입력 오류·취소가 우선하며 자동조향 피드백 격리는 유지합니다. 중앙선 접근이나 도로 밖으로 움직이는 경우에도 표시될 수 있습니다.\n기존 수동 점등 중 최근 0.25초 안에 경계 0.5m 이내까지 접근했다면, 경계가 잠깐 물러나는 현상을 최대 0.25초 확인합니다. 양쪽 차선의 같은 방향 재배정이 확인된 Panda/SPAS 요청은 기존 첫 송신 기준 최소 2초를 적용하고, 재점등 대기는 확인된 차선 넘김 시점을 기준으로 계산합니다. 실제 반대 조향·레버·입력 오류는 즉시 취소합니다.",
       "egroup": "LATSET",
       "etitle": "Manual lane-change indicator (trial)",
-      "edescr": "Manual lane-change indication no longer excludes OEM left marking colours or centre-line classifications, or right road-edge clearance. The 5km/h minimum, driver intent, measured boundary approach, valid lane width, continuity and recent target-line confidence remain required. It never requests automatic steering. After a boundary attempt ends within two seconds, an independently confirmed same-side manual turn can create a new request; a fresh opposite boundary approach can rearm after one continuous dark second. Driver lever, opposite lamps, invalid inputs and cancellation retain priority; steering-feedback isolation remains. Centre-line approaches and movements beyond the road can also indicate.",
+      "edescr": "Manual lane-change indication no longer excludes OEM left marking colours or centre-line classifications, or right road-edge clearance. The 5km/h minimum, driver intent, measured boundary approach, valid lane width, continuity and recent target-line confidence remain required. It never requests automatic steering. After a boundary attempt ends within two seconds, an independently confirmed same-side manual turn can create a new request; a fresh opposite boundary approach can rearm after one continuous dark second. Driver lever, opposite lamps, invalid inputs and cancellation retain priority; steering-feedback isolation remains. Centre-line approaches and movements beyond the road can also indicate.\nDuring an existing manual indication, a boundary observed within 0.5m in the last 0.25s can bridge up to 0.25s of retreat. A confirmed paired lane reassignment on Panda/SPAS uses the existing two-second minimum from first submission, with rearm measured from the confirmed crossing. Opposite driver steering, stalk intervention and invalid inputs still cancel immediately.",
       "cgroup": "轉向設定",
       "ctitle": "手動變換車道轉向燈（試驗）",
-      "cdescr": "手動變換車道轉向燈不再以左側線色或中央線分類、右側道路邊緣間距限制點燈。仍要求車速至少5km/h、駕駛員意圖、實際邊界接近、有效車道寬度、連續性和近期目標線可信度，不請求自動轉向。兩秒內結束的接近請求後，獨立確認的同向手動轉彎可發出新請求；新的反向邊界接近在雙燈連續熄滅一秒後可重新確認。撥杆、反向燈、無效輸入和取消仍優先，保留轉向反饋隔離。接近中央線或駛向路外也可能點燈。",
+      "cdescr": "手動變道轉向燈不再以左側線色或中央線分類、右側道路邊緣間距限制點燈。仍要求車速至少5km/h、駕駛員意圖、實際邊界接近、有效車道寬度、連續性和近期目標線可信度，不請求自動轉向。兩秒內結束的接近請求後，獨立確認的同向手動轉彎可發出新請求；新的反向邊界接近在雙燈連續熄滅一秒後可重新確認。撥杆、反向燈、無效輸入和取消仍優先，保留轉向反饋隔離。接近中央線或駛向路外也可能點燈。\n已有手動指示期間，若最近0.25秒內接近邊界至0.5米以內，可等待最多0.25秒確認短暫回退。Panda/SPAS確認雙側車道同向重新分配後，沿用首次發送起至少兩秒的保持，重新允許點燈的等待從確認跨線時計算。駕駛員反向轉向、撥杆操作和無效輸入仍立即取消。",
       "min": 0,
       "max": 1,
       "default": 0,
@@ -1687,7 +1758,8 @@
       "unit": 50,
       "control": "slider",
       "risk": "high",
-      "detail_parent": "AutoTurnControl"
+      "detail_parent": "AutoTurnControl",
+      "display_unit": "distanceM"
     },
     {
       "group": "조향일반",
@@ -1726,6 +1798,23 @@
     },
     {
       "group": "조향일반",
+      "name": "UseHiPass",
+      "title": "하이패스 사용",
+      "descr": "켜면 톨게이트 구간에서 ATC 강제 감속을 끕니다(앞차·커브·운전자 속도에 맡김). 끄면 기존처럼 톨게이트 제한속도에 맞춰 ATC 감속합니다.",
+      "egroup": "LATSET",
+      "etitle": "Use Hi-Pass (skip tollgate ATC decel)",
+      "edescr": "When enabled, disables ATC deceleration at tollgates so speed is left to lead following, curve control, and the driver. When off, uses the existing road-limit tollgate deceleration.",
+      "cgroup": "轉向設置",
+      "ctitle": "使用 ETC / Hi-Pass（跳過收費站 ATC 減速）",
+      "cdescr": "開啟後在收費站關閉 ATC 強制減速，由前車跟隨、彎道控制和駕駛員控制車速。關閉時沿用原有收費站限速減速。",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "unit": 1,
+      "control": "toggle"
+    },
+    {
+      "group": "조향일반",
       "name": "AutoTurnControlTurnEnd",
       "title": "ATC: 시간거리(3)",
       "descr": "NOO완료 시간거리(속도*시간)",
@@ -1739,6 +1828,142 @@
       "max": 30,
       "default": 6,
       "unit": 1
+    },
+    {
+      "group": "순정 내비 (vNAVI)",
+      "name": "VehicleNaviRouteDrive",
+      "title": "vNAVI 경로주행",
+      "descr": "호환되는 순정 안내를 ATC와 지도 도로로 구성한 주변 경로에 사용합니다. 기본 꺼짐이며 외부 내비가 우선합니다. 현대·기아 CAN-FD는 유효한 24바이트 TBT를 우선하며, TBT가 없는 차량은 선택된 ADASIS 안내 경로의 뚜렷한 좌·우회전도 사용합니다. 목적지 없는 예상 경로는 제외하고 재탐색·안내 종료·수신 만료 시 후보를 버립니다. 차종명 대신 프로토콜로 판단하며 순정 내비의 전체 경로를 가져오지는 않습니다.",
+      "egroup": "Stock Navi (vNAVI)",
+      "etitle": "vNAVI Route Driving",
+      "edescr": "Use compatible stock guidance for ATC and a local route synthesized from map roads. Off by default; external navigation takes priority. Hyundai/Kia CAN-FD prioritizes valid 24-byte TBT; cars without TBT can also use clear left/right turns on a selected ADASIS route. Unguided predicted paths are excluded; recalculation, cancellation and expired reception discard candidates. Support depends on protocol rather than model name. This does not recover the entire stock route.",
+      "cgroup": "原車導航 (vNAVI)",
+      "ctitle": "vNAVI 路線駕駛",
+      "cdescr": "將兼容的原車導航提示用於ATC及基於地圖道路構建的局部路線。默認關閉，外部導航優先。現代/起亞CAN-FD優先使用有效24字節TBT；沒有TBT的車輛也可使用ADASIS已選導航路線中的明確左轉或右轉。不使用無目的地的預測路線，重新規劃、取消導航或接收超時會清除候選。按協議而非車型判斷兼容性，不恢復原車完整路線。",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "unit": 1,
+      "control": "toggle"
+    },
+    {
+      "group": "순정 내비 (vNAVI)",
+      "name": "VehicleNaviAtcSeparateSettings",
+      "title": "vNAVI 전용 ATC 설정 사용",
+      "descr": "켜면 아래 TBT·ATC 섹션의 vNAVI 전용 값을 사용합니다. 끄면 당근내비의 ATC 설정을 따릅니다. 순정 내비 경로 사용 여부는 vNAVI 경로주행에서 조절합니다.",
+      "egroup": "Stock Navi (vNAVI)",
+      "etitle": "Use vNAVI ATC settings",
+      "edescr": "On uses the dedicated vNAVI values under TBT & ATC. Off follows the Carrot navigation ATC settings. Use vNAVI Route Driving to enable stock guidance.",
+      "cgroup": "原車導航 (vNAVI)",
+      "ctitle": "使用 vNAVI 專用 ATC 設置",
+      "cdescr": "開啟後使用 TBT·ATC 中的 vNAVI 專用設置。關閉時沿用 Carrot 導航的 ATC 設置。原車導航聯動由原車導航 ATC 開關控制。",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "unit": 1,
+      "control": "toggle"
+    },
+    {
+      "group": "순정 내비 (vNAVI)",
+      "name": "VehicleNaviAtcMode",
+      "title": "ATC 동작 모드",
+      "descr": "0:사용안함\n1:차선변경·턴\n2:차선변경·턴+속도\n3:속도\n우회전 전 자동 차선변경 거리는 세부 설정에서 조정합니다. 0m는 끄기입니다. 추가 기능은 1·2번에서만 작동합니다.",
+      "egroup": "Stock Navi (vNAVI)",
+      "etitle": "ATC mode",
+      "edescr": "0: off, 1: lane change/turn, 2: lane change/turn + speed, 3: speed. Set the right lane-change distance in details. Zero metres disables it. The add-on operates with mode 1 or 2.",
+      "cgroup": "原車導航 (vNAVI)",
+      "ctitle": "ATC 模式",
+      "cdescr": "0: 關閉，1: 變道/轉彎，2: 變道/轉彎+速度，3: 速度。右轉前自動變道距離在詳細設置中調整，0米關閉，僅在模式1或2下工作。",
+      "min": 0,
+      "max": 3,
+      "default": 0,
+      "unit": 1
+    },
+    {
+      "group": "순정 내비 (vNAVI)",
+      "name": "VehicleNaviAtcTurnSpeed",
+      "title": "ATC 회전 속도",
+      "descr": "ATC 턴시 적용속도\n0:사용안함",
+      "egroup": "Stock Navi (vNAVI)",
+      "etitle": "ATC turn speed",
+      "edescr": "(APN)0: not use, Turn Speed",
+      "cgroup": "原車導航 (vNAVI)",
+      "ctitle": "ATC 轉彎速度",
+      "cdescr": "(APN) 0: 不使用, 轉向速度",
+      "min": 0,
+      "max": 100,
+      "default": 20,
+      "unit": 5,
+      "display_unit": "speedKph"
+    },
+    {
+      "group": "순정 내비 (vNAVI)",
+      "name": "VehicleNaviAtcHighwaySpeed",
+      "title": "vNAVI ATC 고속도로·자동차전용도로 속도",
+      "descr": "확인된 고속도로·자동차전용도로에서 ATC 회전·분기 목표속도에 적용합니다. 0은 기존 속도 설정을 따릅니다.",
+      "egroup": "Stock Navi (vNAVI)",
+      "etitle": "vNAVI ATC motorway/expressway speed",
+      "edescr": "Sets the ATC turn and fork target on confirmed motorways and expressways. Zero uses the existing speed behavior.",
+      "cgroup": "原車導航 (vNAVI)",
+      "ctitle": "vNAVI ATC 高速公路及快速路速度",
+      "cdescr": "在確認的高速公路和快速路上設置 ATC 轉彎與分岔目標速度。設為 0 時沿用原有速度邏輯。",
+      "min": 0,
+      "max": 120,
+      "default": 0,
+      "unit": 5,
+      "display_unit": "speedKph"
+    },
+    {
+      "group": "순정 내비 (vNAVI)",
+      "name": "VehicleNaviAtcTurnEnd",
+      "title": "ATC 감속 유지 시간(초)",
+      "descr": "NOO완료 시간거리(속도*시간)",
+      "egroup": "Stock Navi (vNAVI)",
+      "etitle": "ATC speed-control time distance",
+      "edescr": "(APN) NOO Completion Time Distance (Speed × Time)",
+      "cgroup": "原車導航 (vNAVI)",
+      "ctitle": "ATC 減速距離時間",
+      "cdescr": "(APN) NOO 完成時間距離 (速度 × 時間)",
+      "min": 0,
+      "max": 30,
+      "default": 6,
+      "unit": 1
+    },
+    {
+      "group": "순정 내비 (vNAVI)",
+      "name": "VehicleNaviAtcMapChange",
+      "title": "ATC 자동 지도 전환",
+      "descr": "ATC 작동시 자동맵전환",
+      "egroup": "Stock Navi (vNAVI)",
+      "etitle": "ATC automatic map display",
+      "edescr": "(APN) Turn On Map When ATC",
+      "cgroup": "原車導航 (vNAVI)",
+      "ctitle": "ATC 自動切換地圖",
+      "cdescr": "(APN) ATC 激活時開啟地圖",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "unit": 1,
+      "control": "toggle"
+    },
+    {
+      "group": "순정 내비 (vNAVI)",
+      "name": "VehicleNaviAtcRightLaneChange",
+      "title": "우회전 전 자동 차선변경 거리",
+      "descr": "0m는 끄기입니다. 최신 고속도로 정보가 확인되면 설정 거리, 일반도로 또는 도로 정보 미확인 시에는 최대 500m를 사용합니다. 기존 ATC 차선변경 조건을 적용합니다.",
+      "egroup": "Stock Navi (vNAVI)",
+      "etitle": "Automatic lane-change distance before right turns",
+      "edescr": "Zero metres disables this feature. The selected distance applies on confirmed highways, capped at 500m otherwise. Existing ATC lane-change conditions apply.",
+      "cgroup": "原車導航 (vNAVI)",
+      "ctitle": "右轉前自動變道距離",
+      "cdescr": "0米關閉。確認是高速公路時使用設定距離，其他情況最多500米。適用現有 ATC 變道條件。",
+      "min": 0,
+      "max": 2000,
+      "default": 0,
+      "unit": 50,
+      "control": "slider",
+      "risk": "high",
+      "display_unit": "distanceM"
     },
     {
       "group": "조향일반",
@@ -1867,19 +2092,19 @@
       "max": 100,
       "default": 10,
       "unit": 1,
-      "display_unit": "speedKph"
+      "display_unit": "speedSelected"
     },
     {
       "group": "버튼설정",
       "name": "CruiseButtonLongDelay",
       "title": "크루즈버튼롱딜레이(40)",
-      "descr": "버튼을 길게 눌렀을 때 기능이 작동하기 전까지의 지연 시간입니다.",
+      "descr": "버튼을 길게 눌렀을 때 기능이 작동하기 전까지의 지연 시간입니다. 길게 누르는 속도 조절은 미터법에서 10km/h, 영미 단위에서 10mph 경계로 이동합니다.",
       "egroup": "Button Settings",
       "etitle": "Cruise Button Long Delay (40)",
-      "edescr": "Delay before the long-press action is triggered.",
+      "edescr": "Delay before the long-press action is triggered. Long-press speed adjustment moves to 10 km/h boundaries in metric mode or 10 mph boundaries in imperial mode.",
       "cgroup": "按鍵設定",
       "ctitle": "巡航按鍵長按延遲(40)",
-      "cdescr": "長按按鈕後，功能觸發前的延遲時間。",
+      "cdescr": "長按按鈕後，功能觸發前的延遲時間。 長按調速在公制下按10公里/小時、英制下按10英里/小時的整數邊界調整。",
       "min": 30,
       "max": 100,
       "default": 40,
@@ -1900,7 +2125,7 @@
       "max": 100,
       "default": 10,
       "unit": 1,
-      "display_unit": "speedKph"
+      "display_unit": "speedSelected"
     },
     {
       "group": "버튼설정",
@@ -1917,7 +2142,7 @@
       "max": 160,
       "default": 10,
       "unit": 10,
-      "display_unit": "speedKph"
+      "display_unit": "speedSelected"
     },
     {
       "group": "버튼설정",
@@ -1934,7 +2159,7 @@
       "max": 160,
       "default": 10,
       "unit": 10,
-      "display_unit": "speedKph"
+      "display_unit": "speedSelected"
     },
     {
       "group": "버튼설정",
@@ -1951,7 +2176,7 @@
       "max": 160,
       "default": 10,
       "unit": 10,
-      "display_unit": "speedKph"
+      "display_unit": "speedSelected"
     },
     {
       "group": "버튼설정",
@@ -1968,7 +2193,7 @@
       "max": 160,
       "default": 10,
       "unit": 10,
-      "display_unit": "speedKph"
+      "display_unit": "speedSelected"
     },
     {
       "group": "버튼설정",
@@ -1985,7 +2210,7 @@
       "max": 160,
       "default": 10,
       "unit": 10,
-      "display_unit": "speedKph"
+      "display_unit": "speedSelected"
     },
     {
       "group": "버튼설정",
@@ -2050,7 +2275,7 @@
       "max": 200,
       "default": 0,
       "unit": 5,
-      "display_unit": "speedKph"
+      "display_unit": "speedSelected"
     },
     {
       "group": "오토크루즈",
@@ -2067,7 +2292,7 @@
       "max": 200,
       "default": 30,
       "unit": 5,
-      "display_unit": "speedKph"
+      "display_unit": "speedSelected"
     },
     {
       "group": "오토크루즈",
@@ -2121,13 +2346,13 @@
       "group": "시작",
       "name": "TeslaAutoSpeedLimit",
       "title": "Tesla 자동 속도 휠",
-      "descr": "기본 꺼짐, 변경 후 전체 재시작. 추가 차량 CAN과 alpha 종제어가 있는 지원 Tesla에서 크루즈·carrotpilot 작동 중 차량 DAS 제한속도에 맞춰 설정속도를 1km/h 또는 1mph씩 조절합니다. 끄면 자동 휠 송신과 해당 Panda 권한을 설정하지 않으며 수동 휠은 유지됩니다. 기존 자동 활성화도 이제 이 설정을 켜야 합니다. 내비·Carrot 속도 제어 중에는 일시 중지합니다. 수동 휠은 자동 조절을 중지하고 1초 안에 반대 방향까지 돌리거나 해제·재진입하면 재개합니다. 브레이크·오래된 입력·응답 없음 보호는 유지하며 실차·도로 검증을 뜻하지 않습니다.",
+      "descr": "기본 꺼짐, 변경 후 전체 재시작. 추가 차량 CAN과 alpha 종제어가 있는 지원 Tesla에서 크루즈·carrotpilot 작동 중 차량 DAS 제한속도에 맞춰 설정속도를 1km/h 또는 1mph씩 조절합니다. 끄면 자동 휠 송신과 해당 Panda 권한을 설정하지 않으며 수동 휠은 유지됩니다. 기존 자동 활성화도 이제 이 설정을 켜야 합니다. 내비·Carrot 속도 제어 중에도 설정속도를 조절하며 실제 주행 목표에는 기존 내비 감속 제한을 유지합니다. 수동 휠은 자동 조절을 중지하고 1초 안에 반대 방향까지 돌리거나 해제·재진입하면 재개합니다. 브레이크·오래된 입력·응답 없음 보호는 유지하며 실차·도로 검증을 뜻하지 않습니다.",
       "egroup": "START",
       "etitle": "Tesla Automatic Speed Wheel",
-      "edescr": "Default OFF; full restart required. On supported Tesla with additional vehicle CAN and alpha longitudinal control, follows the vehicle DAS speed limit while cruise and carrotpilot are engaged, adjusting set speed by 1 km/h or 1 mph per step. OFF omits automatic wheel output and its Panda permission; manual scrolling remains. Previously automatic activation now also requires this switch. Active navigation/Carrot speed control pauses it. Manual scrolling pauses it; scroll in opposite directions within one second or disengage/re-engage to resume. Existing braking, stale-input and missing-feedback protections remain. Not vehicle or road acceptance.",
+      "edescr": "Default OFF; full restart required. On supported Tesla with additional vehicle CAN and alpha longitudinal control, follows the vehicle DAS speed limit while cruise and carrotpilot are engaged, adjusting set speed by 1 km/h or 1 mph per step. OFF omits automatic wheel output and its Panda permission; manual scrolling remains. Previously automatic activation now also requires this switch. Set-speed adjustment continues during navigation/Carrot speed control; existing navigation slowdown limits still constrain the actual driving target. Manual scrolling pauses it; scroll in opposite directions within one second or disengage/re-engage to resume. Existing braking, stale-input and missing-feedback protections remain. Not vehicle or road acceptance.",
       "cgroup": "啟動設定",
       "ctitle": "特斯拉自動滾輪調速",
-      "cdescr": "預設關閉，修改後需完整重啟。支援的 Tesla 需額外車輛 CAN 及 alpha 縱向控制；巡航與 carrotpilot 已啟用時，按原車 DAS 速限以每次1km/h或1mph調整巡航設定速度。關閉不配置自動滾輪傳送及對應 Panda 許可權，手動滾輪保留。此前自動啟用的車輛現在也必須開啟此開關。導航／Carrot 速度控制啟用時暫停。手動滾輪暫停自動調速；1秒內先向一側再向反側滾動，或退出後重新啟用可恢復。保留剎車、輸入過期及無反饋保護；不代表實車或道路驗收。",
+      "cdescr": "默認關閉，修改後需完整重啟。支持的 Tesla 需額外車輛 CAN 及 alpha 縱向控制；巡航與 carrotpilot 已激活時，按原車 DAS 限速以每次1km/h或1mph調整巡航設定速度。關閉不配置自動滾輪發送及對應 Panda 權限，手動滾輪保留。此前自動啟用的車輛現在也必須打開此開關。導航／Carrot 速度控制激活時仍調整設定速度，實際行駛目標仍受現有導航減速限制約束。手動滾輪暫停自動調速；1秒內先向一側再向反側滾動，或退出後重新激活可恢復。保留剎車、輸入過期及無反饋保護；不代表實車或道路驗收。",
       "min": 0,
       "max": 1,
       "default": 0,
@@ -2205,49 +2430,15 @@
     },
     {
       "group": "시작",
-      "name": "CanfdBlinkerTest",
-      "title": "정차 SPAS 깜박이 시험",
-      "descr": "SPAS 사용 설정 후 재부팅해야 합니다. 0 취소, 1/2 ECU 응답 확인 후 좌/우 연속, 3/4 응답 확인 후 짧은 신호+유지. 아이오닉5PE 정차 비교: 5/6 연속 3초, 7/8 0.2초 송신+기존 유지(총 10초), 9/10 0.2초만 송신. 11/12 순정 수신 직후 시작 신호를 수신당 한 번씩 점등 확인 후 0.1초까지(최대 0.5초) 보내고 기존 유지(총 10초). 13/14 순정 수신 직후 SPAS만 반복해 최대 10초 유지(기존 유지 신호 없음). 동시 송신 시험은 ECU 정지 명령을 보내지 않습니다. P·속도 0·제어 비활성을 계속 확인하며 시작 후 30초 대기합니다. 취소 또는 재시도는 0을 선택하세요. 시작 시 0으로 초기화합니다. 15/16: 첨부 원본 패치 순서(APRK 1003→5프레임 뒤 288301, 응답 대기 없이 SPAS 50Hz) 좌/우 정차 시험. 실제 제어 프레임과 원본 패커 사용, 최대 10초 후 1001 복구. CAN 오류·차량 상태 변화 시 중단. 17/18: parked left/right 0x3C1 lever replay at 20Hz, max 10s; no APRK/SPAS, cancel on driver/input/CAN change.",
-      "egroup": "START",
-      "etitle": "Parked SPAS indicator test",
-      "edescr": "With SPAS enabled after reboot: 1/2 acknowledged continuous left/right, 3/4 acknowledged short-plus-hold. Parked coexistence comparisons on Ioniq5PE only: 5/6 continuous, 7/8 0.2-second pulse plus existing hold, 9/10 pulse only. 11/12 one packet per new stock receipt, ending 0.1s after lamp confirmation and at most 0.5s, then existing confirmed hold for a 10-second total. 13/14 repeat only SPAS after fresh stock reception for up to 10 seconds, without the existing hold. Coexistence tests send no ECU diagnostics. P, zero speed and inactive controls required throughout; 7/8/11/12/13/14 last 10 seconds total, others at most 3 seconds; coexistence cooldown is 30 seconds from start. Select 0 to cancel or before repeating. Resets at startup. 15/16: supplied-patch left/right parked comparison: APRK 1003, then 288301 after five controller frames, SPAS on even frames without waiting for replies. Uses actual controller frame/native packer, at most 10 seconds, 1001 restore on end or CAN/vehicle guard failure. 17/18: parked left/right 0x3C1 lever replay at 20Hz, max 10s; no APRK/SPAS, cancel on driver/input/CAN change.",
-      "cgroup": "啟動設定",
-      "ctitle": "停車時 SPAS 方向燈測試",
-      "cdescr": "重新啟動後啟用 SPAS：1/2 為已確認的左／右持續輸出，3/4 為已確認的短脈衝加保持。僅限 Ioniq5PE 的停車共存比較：5/6 持續輸出、7/8 為 0.2 秒脈衝加既有保持、9/10 僅脈衝。11/12 在每次新原車訊息接收後傳送一個封包，於燈號確認後 0.1 秒結束且最長 0.5 秒，之後沿用既有已確認的保持機制，合計 10 秒。13/14 僅在收到新原車訊息後重複 SPAS，最長 10 秒，不使用既有保持。共存測試不傳送 ECU 診斷。全程必須為 P 檔、零車速且控制未啟用；7/8/11/12/13/14 合計 10 秒，其餘最長 3 秒；共存測試自開始起冷卻 30 秒。選擇 0 可取消，重複測試前也須選擇 0。開機時重設。15/16：提供之補丁的左／右停車比較：APRK 1003，五個控制器影格後為 288301，偶數影格傳送 SPAS，不等待回應。使用實際控制器影格及原生封包組裝器，最長 10 秒，結束或 CAN／車輛保護條件失效時以 1001 還原。17/18：停車時左／右 0x3C1 撥桿重播，20Hz，最長 10 秒；不使用 APRK/SPAS，駕駛操作、輸入或 CAN 改變時取消。",
-      "min": 0,
-      "max": 18,
-      "default": 0,
-      "unit": 1,
-      "risk": "high"
-    },
-    {
-      "group": "시작",
-      "name": "CanfdBlinkerControl",
-      "title": "CAN-FD SPAS 깜박이 사용(시험)",
-      "descr": "ECAN의 SPAS1/2 규격과 운전자 입력이 확인되는 현대·기아·제네시스 CAN-FD 차량에서 콤마로 깜박이를 제어합니다. 기본 꺼짐이며 변경 후 재부팅해야 합니다. 선택하면 Jetson USB2CAN 깜박이 경로는 중지됩니다. 깜박이 요청 중 주차 ECU를 잠시 정지하고 종료 후 복구합니다. 기존 자동 깜박이 제어 단계가 적용되며 차종별 실차 확인이 필요합니다.",
-      "egroup": "START",
-      "etitle": "CAN-FD SPAS indicators (trial)",
-      "edescr": "Use comma SPAS indicators on Hyundai/Kia/Genesis CAN-FD vehicles with matching ECAN SPAS1/2 and valid driver input. Default OFF; reboot required. Disables the Jetson USB2CAN blinker path. The parking ECU is temporarily paused only during a requested signal and restored afterwards. Existing AutoBlinkerControl modes apply. Vehicle acceptance is required.",
-      "cgroup": "啟動設定",
-      "ctitle": "CAN-FD SPAS 方向燈（試驗）",
-      "cdescr": "在符合 ECAN SPAS1/2 且駕駛輸入有效的 Hyundai/Kia/Genesis CAN-FD 車輛上使用 comma SPAS 方向燈。預設關閉，需重新啟動。停用 Jetson USB2CAN 方向燈路徑。僅在要求方向燈期間暫停停車 ECU，之後還原。沿用既有 AutoBlinkerControl 模式。必須經車輛驗收。",
-      "min": 0,
-      "max": 1,
-      "default": 0,
-      "unit": 1,
-      "risk": "high"
-    },
-    {
-      "group": "시작",
       "name": "CanfdBlinkerKick",
       "title": "Panda/SPAS 깜박이 출력",
-      "descr": "Panda를 통해 차량 SPAS 메시지로 공통 깜박이 요청을 송신합니다. 기본 꺼짐. 차종명 제한 없이 ECAN의 SPAS 0x165(24바이트)·0x16A(32바이트)와 레버 0x3C1(8바이트)가 확인된 카메라 SCC CAN-FD 구성에서 지원합니다.\n자동 점등은 「깜박이 자동제어」와 「수동 차선변경 깜박이」·「수동 회전 깜박이」·모델 관찰 설정을 따릅니다. 점등 시작·유지·종료는 USB2CAN·BT2CAN과 같은 공통 판단을 사용합니다. 자동 깜박이 0에서는 자동 요청이 꺼지며 D단에서 명시적인 블루투스 깜박이 버튼은 단발 요청으로 처리합니다.\n켜기는 다음 OnRoad 시작부터, 끄기는 즉시 적용됩니다. 갱신된 Panda 펌웨어가 필요합니다. 켜면 USB2CAN·BT2CAN 출력이 중단되며 외부 명령 만료와 독점 소유권을 확인한 후 송신합니다. 다음 OnRoad 시작 때 기존 CanfdBlinkerControl을 끕니다.\n실제 레버 조작은 자동 출력을 중단합니다. 자동 램프 피드백은 조향 요청과 격리하며 검증된 실제 레버 입력은 우선 처리합니다. 공통 요청 종료 시 SPAS 송신을 종료하고 ECU 기본 세션을 복구합니다. 실제 램프의 잔여 점멸 시간은 차량에 따라 달라집니다.\n기존 저장값과 공통 자동 점등 설정은 그대로 사용합니다. 이전 모델 차로변경 전용 횟수 설정은 제거되었으며 점등 조건은 공통 설정에서 선택합니다.\n수동 차로변경·회전의 정상 완료가 빨라도 Panda/SPAS 출력은 첫 송신 요청부터 최소 2초 유지합니다. 실제 레버 조작, 취소, 입력·차선 오류에는 즉시 종료합니다. 실제 점멸 횟수는 차량에 따라 달라집니다.\n새 요청 전 CRC와 연속 카운터가 유효한 순정 SPAS 프레임 10개 및 최신 중립 레버를 확인합니다. ECU 통신을 일시 중단한 동안에도 레버 수신은 계속 필요합니다. 같은 CAN 주소만으로 호환성을 보장하지 않습니다.",
+      "descr": "Panda를 통해 차량 SPAS 메시지로 공통 깜박이 요청을 송신합니다. 기본 꺼짐. 차종명 제한 없이 ECAN의 SPAS 0x165(24바이트)·0x16A(32바이트)와 레버 0x3C1 또는 0x417(각 8바이트)가 확인된 카메라 SCC CAN-FD 구성에서 지원합니다.\n자동 점등은 「깜박이 자동제어」와 「수동 차선변경 깜박이」·「수동 회전 깜박이」·모델 관찰 설정을 따릅니다. 점등 시작·유지·종료는 USB2CAN·BT2CAN과 같은 공통 판단을 사용합니다. 자동 깜박이 0에서는 자동 요청이 꺼지며 D단에서 명시적인 블루투스 깜박이 버튼은 단발 요청으로 처리합니다.\n켜기는 다음 OnRoad 시작부터, 끄기는 즉시 적용됩니다. 갱신된 Panda 펌웨어가 필요합니다. 켜면 USB2CAN·BT2CAN 출력이 중단되며 외부 명령 만료와 독점 소유권을 확인한 후 송신합니다. 이전 SPAS 출력과 정차 시험은 삭제되었습니다. 이전 출력만 켜져 있던 경우 새 출력이나 USB2CAN·BT2CAN으로 자동 전환하지 않습니다. 지원 차량에서 이 출력을 직접 켜고 재시작하면 이전 선택을 정리합니다.\n실제 레버 조작은 자동 출력을 중단합니다. 자동 램프 피드백은 조향 요청과 격리하며 검증된 실제 레버 입력은 우선 처리합니다. 공통 요청 종료 시 SPAS 송신을 종료하고 ECU 기본 세션을 복구합니다. 실제 램프의 잔여 점멸 시간은 차량에 따라 달라집니다.\n기존 저장값과 공통 자동 점등 설정은 그대로 사용합니다. 이전 모델 차로변경 전용 횟수 설정은 제거되었으며 점등 조건은 공통 설정에서 선택합니다.\n수동 차로변경·회전의 정상 완료가 빨라도 Panda/SPAS 출력은 첫 송신 요청부터 최소 2초 유지합니다. 실제 레버 조작, 취소, 입력·차선 오류에는 즉시 종료합니다. 실제 점멸 횟수는 차량에 따라 달라집니다.\n새 요청 전 CRC와 연속 카운터가 유효한 순정 SPAS 프레임 10개 및 최신 중립 레버를 확인합니다. ECU 통신을 일시 중단한 동안에도 레버 수신은 계속 필요합니다. 같은 CAN 주소만으로 호환성을 보장하지 않습니다.\n블루투스 깜박이 버튼의 유효한 단발 요청은 실제 같은 방향 램프가 켜지면 기존 차선변경 판단으로 전달합니다. 시속 30km 이상에서 조향 보조와 기존 차선·사각지대·조향 확인 조건을 만족해야 시작하며, 모델 관찰·수동 회전 자동 점등은 차선변경 요청으로 바꾸지 않습니다. 요청 종료나 리모컨 연결 끊김 뒤의 잔여 점멸은 새 차선변경을 시작하지 않습니다.\nPanda/SPAS의 BT 단발 요청은 정상 입력에서 실제 램프의 켜짐·꺼짐 3회를 확인하고 종료합니다. 그 요청으로 시작한 같은 방향 차선변경은 시작부터 마무리까지 깜박이를 유지하며, 일찍 완료되어도 3회 점멸을 채웁니다. 레버 조작·입력 오류·연결 끊김이 우선하며, 진행 중 조향 보조 해제·취소·반대 조향에는 즉시 중단합니다. 램프 피드백이 없거나 고정되면 4초, 차선변경 상태가 끝나지 않으면 최대 15초로 제한합니다. 점등 연장이 새로운 차선변경 요청을 만들지는 않습니다.\nPanda/SPAS는 카니발 로그에서 확인한 ECAN 0x417(8바이트) 레버 입력도 지원합니다. 시작할 때 확인된 레버 규격 하나를 선택하고, 0x3C1과 0x417이 모두 있으면 0x3C1을 우선합니다. 선택된 신호의 체크섬·최신 수신·중립 상태를 확인하며, 램프 상태인 0x413을 레버 입력으로 대신 쓰지 않습니다. 적용 후 재시작이 필요하며 실제 점등은 차량에서 확인해야 합니다.",
       "egroup": "START",
       "etitle": "Panda/SPAS Indicator Output",
-      "edescr": "Sends common indicator requests through Panda using vehicle SPAS messages. Default off. Supported on camera-SCC CAN-FD with ECAN SPAS 0x165 (24 bytes), 0x16A (32 bytes) and stalk 0x3C1 (8 bytes), without a model-name restriction.\nAutomatic indication follows Automatic turn signals, Manual Lane-change Indicator, Manual Turn Indicator and model observation settings. Start, hold and completion use the same policy as USB2CAN and BT2CAN. Auto Blinker 0 disables automatic requests and retains explicit Bluetooth indicator buttons as single taps in D.\nEnabling applies on the next onroad start; disabling applies immediately. Updated Panda firmware is required. Enabling suspends USB2CAN/BT2CAN output and waits for outstanding external commands and exclusive ownership. CanfdBlinkerControl is disabled on the next onroad start.\nPhysical lever operation ends automatic output. Automatic lamp feedback is isolated from steering requests, with verified physical lever input taking priority. Ending the common request stops SPAS output and restores the ECU default session. Residual lamp flashing depends on the vehicle.\nExisting saved output and common indication values are retained. The former model-only flash-count setting is retired. Select indication behavior through the common settings.\nFor manual lane changes and turns, normal completion waits for a minimum of two seconds from the first Panda/SPAS transmission request. Physical lever input, cancellation and input or lane errors end the request immediately. Actual flash count depends on the vehicle.\nBefore a new request, requires ten CRC-valid advancing stock SPAS frames and a fresh neutral stalk. Stalk reception remains required while the ECU is temporarily silenced. Matching CAN IDs alone does not establish compatibility.",
+      "edescr": "Sends common indicator requests through Panda using vehicle SPAS messages. Default off. Supported on camera-SCC CAN-FD with ECAN SPAS 0x165 (24 bytes), 0x16A (32 bytes) and stalk 0x3C1 or 0x417 (8 bytes each), without a model-name restriction.\nAutomatic indication follows Automatic turn signals, Manual Lane-change Indicator, Manual Turn Indicator and model observation settings. Start, hold and completion use the same policy as USB2CAN and BT2CAN. Auto Blinker 0 disables automatic requests and retains explicit Bluetooth indicator buttons as single taps in D.\nEnabling applies on the next onroad start; disabling applies immediately. Updated Panda firmware is required. Enabling suspends USB2CAN/BT2CAN output and waits for outstanding external commands and exclusive ownership. The legacy SPAS output and parked trials are removed. A legacy-only selection does not automatically switch to this output or USB2CAN/BT2CAN. On a supported vehicle, explicitly enable this output and restart to clear the retired selection.\nPhysical lever operation ends automatic output. Automatic lamp feedback is isolated from steering requests, with verified physical lever input taking priority. Ending the common request stops SPAS output and restores the ECU default session. Residual lamp flashing depends on the vehicle.\nExisting saved output and common indication values are retained. The former model-only flash-count setting is retired. Select indication behavior through the common settings.\nFor manual lane changes and turns, normal completion waits for a minimum of two seconds from the first Panda/SPAS transmission request. Physical lever input, cancellation and input or lane errors end the request immediately. Actual flash count depends on the vehicle.\nBefore a new request, requires ten CRC-valid advancing stock SPAS frames and a fresh neutral stalk. Stalk reception remains required while the ECU is temporarily silenced. Matching CAN IDs alone does not establish compatibility.\nA valid explicit Bluetooth indicator tap enters ordinary lane-change admission once its matching physical lamp is on. Starting requires at least 30 km/h, active lateral control and the existing lane, blind-spot and steering-confirmation conditions. Model observation and automatic manual-turn indications do not become lane-change requests. Residual flashes after the request ends or the remote disconnects cannot start a new lane change.\nWith Panda/SPAS, a BT tap normally ends after three observed lamp on/off cycles. A same-direction lane change started by that request keeps its indicator through starting and finishing; an early completion still finishes three flashes. Lever input, invalid inputs and remote disconnection take priority; losing lateral control, cancellation or opposite steering during the change ends the output immediately. Missing or stuck lamp phase is bounded to four seconds, and a continuing lane-change state to fifteen seconds. Extending indication does not create a new lane-change request.\nPanda/SPAS also supports the ECAN 0x417 (8-byte) lever input identified in Carnival logs. It selects one observed lever protocol at startup, preferring 0x3C1 when both are present. The selected input must have a valid checksum, fresh reception and an established neutral state; lamp status 0x413 is not a substitute for driver input. Restart after updating and verify physical indication on the vehicle.",
       "cgroup": "啟動設定",
       "ctitle": "Panda/SPAS 轉向燈輸出",
-      "cdescr": "透過Panda使用車輛SPAS報文傳送共用轉向燈請求。預設關閉。支援ECAN上確認SPAS 0x165（24位元組）、0x16A（32位元組）及撥杆0x3C1（8位元組）的攝影機SCC CAN-FD配置，不按車型名稱限制。\n自動點亮使用自動轉向燈、手動變換車道轉向燈、手動轉彎轉向燈及模型觀察設定，與USB2CAN和BT2CAN共用啟動、保持和結束判斷。自動轉向燈0關閉自動請求，保留藍芽按鈕的單次請求。\n開啟在下次OnRoad啟動生效，關閉立即生效，需要更新後的Panda韌體。開啟會停止USB2CAN和BT2CAN輸出，等待舊請求到期及獨佔輸出權，並在下次OnRoad關閉CanfdBlinkerControl。\n真實撥杆優先並終止自動輸出。自動燈光反饋與轉向請求隔離。共用請求結束後停止SPAS輸出並恢復ECU預設會話，剩餘閃爍時間取決於車輛。\n保留已有輸出和共用設定值。舊模型變換車道閃爍次數設定已移除，請使用共用設定。\n手動變換車道和轉彎正常提前完成時，Panda/SPAS從首次傳送請求起至少保持2秒。實際撥杆操作、取消、輸入或車道錯誤會立即結束請求。實際閃爍次數取決於車輛。\n每次新請求前需確認10幀CRC正確且計數器連續的原車SPAS報文及新鮮中立撥杆；ECU暫停通訊時仍需持續接收撥杆。僅CAN地址相同不代表相容。",
+      "cdescr": "通過Panda使用車輛SPAS報文發送共用轉向燈請求。默認關閉。支持ECAN上確認SPAS 0x165（24字節）、0x16A（32字節）及撥杆0x3C1或0x417（均為8字節）的攝像頭SCC CAN-FD配置，不按車型名稱限制。\n自動點亮使用自動轉向燈、手動變道轉向燈、手動轉彎轉向燈及模型觀察設置，與USB2CAN和BT2CAN共用啟動、保持和結束判斷。自動轉向燈0關閉自動請求，保留藍牙按鈕的單次請求。\n開啟在下次OnRoad啟動生效，關閉立即生效，需要更新後的Panda固件。開啟會停止USB2CAN和BT2CAN輸出，等待舊請求到期及獨佔輸出權，。舊SPAS輸出及駐車試驗已刪除。僅選擇舊輸出時，不會自動切換至新輸出或USB2CAN/BT2CAN。在支持的車輛上手動開啟此輸出並重啟後清除舊選擇。\n真實撥杆優先並終止自動輸出。自動燈光反饋與轉向請求隔離。共用請求結束後停止SPAS輸出並恢復ECU默認會話，剩餘閃爍時間取決於車輛。\n保留已有輸出和共用設置值。舊模型變道閃爍次數設置已移除，請使用共用設置。\n手動變道和轉彎正常提前完成時，Panda/SPAS從首次發送請求起至少保持2秒。實際撥杆操作、取消、輸入或車道錯誤會立即結束請求。實際閃爍次數取決於車輛。\n每次新請求前需確認10幀CRC正確且計數器連續的原車SPAS報文及新鮮中立撥杆；ECU暫停通信時仍需持續接收撥杆。僅CAN地址相同不代表兼容。\n有效的藍牙轉向燈按鈕單次請求，在同方向實際燈光點亮後進入原有變道判斷。需車速至少30km/h、橫向控制激活，並滿足原有車道、盲區及轉向確認條件。模型觀察或手動轉彎自動點燈不會變成變道請求；請求結束或遙控器斷開後的剩餘閃爍不會觸發新的變道。\nPanda/SPAS的藍牙單次請求在正常輸入下確認實際燈光亮滅3次後結束。由該請求啟動的同方向變道從開始到收尾持續點燈，提前完成仍補足3次閃爍。撥杆操作、輸入錯誤及遙控器斷開優先；變道中橫向控制解除、取消或反向轉向會立即停止。燈光反饋缺失或固定時限4秒，變道狀態持續時最長15秒。延長點燈不會產生新的變道請求。\nPanda/SPAS也支持在嘉華日誌中確認的ECAN 0x417（8字節）撥杆輸入。啟動時選擇一種已檢測到的協議，兩者同時存在時優先0x3C1。所選輸入必須校驗正確、接收及時且先確認中立狀態，不把0x413燈光狀態當作駕駛員輸入。更新後需重啟，實際點燈需在車輛上確認。",
       "min": 0,
       "max": 1,
       "default": 0,
@@ -2269,7 +2460,22 @@
       "min": 0,
       "max": 1,
       "default": 1,
-      "unit": 1
+      "unit": 1,
+      "control": "select",
+      "options": {
+        "ko": [
+          "ECU 응답 필수",
+          "피기백 허용"
+        ],
+        "en": [
+          "ECU reply required",
+          "Allow piggyback"
+        ],
+        "zh": [
+          "必須有ECU應答",
+          "允許搭載發送"
+        ]
+      }
     },
     {
       "group": "시작",
@@ -2863,7 +3069,7 @@
       "max": 200,
       "default": 0,
       "unit": 1,
-      "display_unit": "speedKph"
+      "display_unit": "speedSelected"
     },
     {
       "group": "레인모드",
@@ -3038,13 +3244,13 @@
       "group": "조향일반",
       "name": "AutoBlinkerControl",
       "title": "깜박이 자동제어",
-      "descr": "0: 끄기(블루투스 원터치 유지). 1: 5km/h 이하 블루투스 입력을 회전 완료까지 유지하고 ATC audioTurn 알림 시점부터 교차로 정차 중에도 유지하며 실제 회전 후 핸들이 중앙으로 돌아오면 자동 해제. 2: 1번 + ATC 차선변경이 실제 시작될 때부터 완료까지 점멸(대기 중 제외). 같은 방향 버튼으로 유지 취소, 반대 버튼으로 전환. 순정 레버 우선. 지원하는 젯슨 USB-CAN/B1 차량 전용. ATC는 전송 확인 후 미점등일 때 한 번만 재요청합니다. 유효한 TBT 좌표·차량 GPS로 직진 통과가 확인되면 자동 취소합니다. 위치가 불확실하면 위치 기반 취소는 사용하지 않습니다. TBT 턴은 audioTurn 당시 거리와 이동 거리로 턴 지점 이후 30m를 추적합니다. 단 해당 방향 조향 30도 초과 및 차체 회전 20도 이상을 확인한 뒤, 1km/h 이상에서 핸들이 ±15도 안으로 돌아오면 즉시 유지 요청을 종료합니다. 턴 진입 전 신호 대기에서는 유지합니다. 새 다음 턴 안내는 현재 턴 완료 후 이어받으며, 해당 방향으로 30도 이상 조향한 뒤 운전자가 반대 토크로 조향각을 반대쪽 0도 너머로 넘기면 취소합니다. 전송 승인과 점등을 확인한 TBT 신호는 수신부 driver_override만으로 해제하지 않습니다. 순정 램프의 즉시 소등은 보장하지 않습니다. 크루즈 CANCEL을 누르면 자동 깜빡이 요청과 유지가 중단됩니다. 주차 중 핸들을 돌려도 새로 켜지지 않으며, SET/RES 또는 +/−로 기존 크루즈 취소 상태를 해제하면 새 동작부터 재개합니다. 직접 쓰는 레버와 블루투스 깜빡이 버튼은 계속 사용할 수 있습니다.\n지원되는 Panda/SPAS 출력에서도 같은 설정과 판단을 사용합니다. Panda/SPAS 출력은 차종명 제한 없이 ECAN의 SPAS 0x165(24바이트)·0x16A(32바이트)와 레버 0x3C1(8바이트)가 확인된 카메라 SCC CAN-FD 구성에서 선택할 수 있습니다.\nUSB2CAN·BT2CAN의 확인된 TBT 유지에는 기존 수신기 driver_override 처리를 적용합니다. Panda/SPAS에서 확인한 실제 레버 조작은 TBT 유지도 종료합니다.",
+      "descr": "0: 끄기(블루투스 원터치 유지). 1: 5km/h 이하 블루투스 입력을 회전 완료까지 유지하고 ATC audioTurn 알림 시점부터 교차로 정차 중에도 유지하며 실제 회전 후 핸들이 중앙으로 돌아오면 자동 해제. 2: 1번 + ATC 차선변경이 실제 시작될 때부터 완료까지 점멸(대기 중 제외). 같은 방향 버튼으로 유지 취소, 반대 버튼으로 전환. 순정 레버 우선. 지원하는 젯슨 USB-CAN/B1 차량 전용. ATC는 전송 확인 후 미점등일 때 한 번만 재요청합니다. 유효한 TBT 좌표·차량 GPS로 직진 통과가 확인되면 자동 취소합니다. 위치가 불확실하면 위치 기반 취소는 사용하지 않습니다. TBT 턴은 audioTurn 당시 거리와 이동 거리로 턴 지점 이후 30m를 추적합니다. 단 해당 방향 조향 30도 초과 및 차체 회전 20도 이상을 확인한 뒤, 1km/h 이상에서 핸들이 ±20도 안으로 돌아오면 즉시 유지 요청을 종료합니다. 턴 진입 전 신호 대기에서는 유지합니다. 새 다음 턴 안내는 현재 턴 완료 후 이어받으며, 해당 방향으로 30도 이상 조향한 뒤 운전자가 반대 토크로 조향각을 반대쪽 0도 너머로 넘기면 취소합니다. 전송 승인과 점등을 확인한 TBT 신호는 수신부 driver_override만으로 해제하지 않습니다. 순정 램프의 즉시 소등은 보장하지 않습니다. 크루즈 CANCEL을 누르면 자동 깜빡이 요청과 유지가 중단됩니다. 주차 중 핸들을 돌려도 새로 켜지지 않으며, SET/RES 또는 +/−로 기존 크루즈 취소 상태를 해제하면 새 동작부터 재개합니다. 직접 쓰는 레버와 블루투스 깜빡이 버튼은 계속 사용할 수 있습니다.\n지원되는 Panda/SPAS 출력에서도 같은 설정과 판단을 사용합니다. Panda/SPAS 출력은 차종명 제한 없이 ECAN의 SPAS 0x165(24바이트)·0x16A(32바이트)와 레버 0x3C1(8바이트)가 확인된 카메라 SCC CAN-FD 구성에서 선택할 수 있습니다.\nUSB2CAN·BT2CAN의 확인된 TBT 유지에는 기존 수신기 driver_override 처리를 적용합니다. Panda/SPAS에서 확인한 실제 레버 조작은 TBT 유지도 종료합니다.",
       "egroup": "LAT",
       "etitle": "Automatic turn signals",
-      "edescr": "0: Off (Bluetooth one-touch remains). 1: Hold Bluetooth signals started at or below 5 km/h until the turn completes; indicate from the ATC audioTurn cue through intersection stops until the vehicle turns and the steering returns near center. 2: Also indicate during actual ATC lane changes, excluding waiting. Same direction cancels a hold; opposite direction switches. Stock lever has priority. Requires a supported Jetson USB-CAN/B1 vehicle. ATC permits one retry after confirmed transmission without illumination. A confirmed straight passage using a valid TBT point and raw vehicle GPS cancels the indication. Uncertain location disables this location-based cancellation. TBT turns track the audioTurn distance and wheel-speed travel through 30m past the turn. After selected-side steering exceeds 30 degrees and heading rotates at least 20 degrees, wheel return within ±15 degrees at 1km/h or above immediately ends the hold. Pre-turn traffic-light waits remain held. A fresh next-turn cue is handed over at completion; after steering at least 30 degrees toward the turn, driver torque carrying the wheel across zero into the opposite direction cancels it. A TBT hold with confirmed transmission and illumination continues through a receiver driver_override status. Immediate OEM lamp extinction is not guaranteed. Cruise CANCEL stops automatic indicator requests and releases an automatic hold. Parking maneuvers no longer trigger an indication until SET/RES or +/− clears the cruise cancel state. The stock lever and explicit Bluetooth indicator buttons remain available.\nThe supported Panda/SPAS output uses these same settings and decisions. It is available on camera-SCC CAN-FD with ECAN SPAS 0x165 (24 bytes), 0x16A (32 bytes) and stalk 0x3C1 (8 bytes), without a model-name restriction.\nConfirmed USB2CAN/BT2CAN TBT holds retain the existing receiver driver_override handling. A verified physical lever operation on Panda/SPAS ends the TBT hold.",
+      "edescr": "0: Off (Bluetooth one-touch remains). 1: Hold Bluetooth signals started at or below 5 km/h until the turn completes; indicate from the ATC audioTurn cue through intersection stops until the vehicle turns and the steering returns near center. 2: Also indicate during actual ATC lane changes, excluding waiting. Same direction cancels a hold; opposite direction switches. Stock lever has priority. Requires a supported Jetson USB-CAN/B1 vehicle. ATC permits one retry after confirmed transmission without illumination. A confirmed straight passage using a valid TBT point and raw vehicle GPS cancels the indication. Uncertain location disables this location-based cancellation. TBT turns track the audioTurn distance and wheel-speed travel through 30m past the turn. After selected-side steering exceeds 30 degrees and heading rotates at least 20 degrees, wheel return within ±20 degrees at 1km/h or above immediately ends the hold. Pre-turn traffic-light waits remain held. A fresh next-turn cue is handed over at completion; after steering at least 30 degrees toward the turn, driver torque carrying the wheel across zero into the opposite direction cancels it. A TBT hold with confirmed transmission and illumination continues through a receiver driver_override status. Immediate OEM lamp extinction is not guaranteed. Cruise CANCEL stops automatic indicator requests and releases an automatic hold. Parking maneuvers no longer trigger an indication until SET/RES or +/− clears the cruise cancel state. The stock lever and explicit Bluetooth indicator buttons remain available.\nThe supported Panda/SPAS output uses these same settings and decisions. It is available on camera-SCC CAN-FD with ECAN SPAS 0x165 (24 bytes), 0x16A (32 bytes) and stalk 0x3C1 (8 bytes), without a model-name restriction.\nConfirmed USB2CAN/BT2CAN TBT holds retain the existing receiver driver_override handling. A verified physical lever operation on Panda/SPAS ends the TBT hold.",
       "cgroup": "轉向",
       "ctitle": "自動轉向燈",
-      "cdescr": "0：關閉（保留藍芽輕觸）。1：低於5km/h藍芽保持至轉彎結束，從ATC audioTurn提示開始保持，路口停車時不熄滅，實際轉彎後方向盤回正時解除。2：另含實際開始的ATC變換車道，等待時不亮。同方向取消保持，反方向切換。原車撥杆優先。需要支援的Jetson USB-CAN/B1車輛。 ATC在確認傳送完成但未亮燈時最多重試一次。有效TBT座標與車輛GPS確認直行透過後自動取消；位置不可靠時不使用該位置取消判斷。 TBT按audioTurn距離及行駛距離跟蹤至轉彎點後30米。確認對應方向轉角超過30度且車身方向變化至少20度後，車速至少1km/h時方向盤回到±15度以內立即結束保持。進入轉彎前的訊號燈停車仍保持。新的下一轉彎提示在當前轉彎結束後接續；對應方向轉角達到30度後，駕駛員反向施力使轉角越過零點進入反方向時取消。已確認傳送及亮燈的TBT保持不因接收端driver_override狀態單獨解除。不能保證原車燈立即熄滅。 按巡航 CANCEL 會停止自動轉向燈請求並解除自動保持。泊車轉動方向盤不會重新觸發；用 SET/RES 或 +/− 解除巡航取消狀態後，新動作才可觸發。原車撥杆和藍芽轉向燈按鈕仍可手動使用。\n支援的Panda/SPAS輸出使用相同設定和判斷，適用於ECAN上確認SPAS 0x165（24位元組）、0x16A（32位元組）及撥杆0x3C1（8位元組）的攝影機SCC CAN-FD配置，不按車型名稱限制。\nUSB2CAN/BT2CAN已確認的TBT保持沿用接收器driver_override處理。Panda/SPAS確認真實撥杆操作後結束TBT保持。",
+      "cdescr": "0：關閉（保留藍牙輕觸）。1：低於5km/h藍牙保持至轉彎結束，從ATC audioTurn提示開始保持，路口停車時不熄滅，實際轉彎後方向盤回正時解除。2：另含實際開始的ATC變道，等待時不亮。同方向取消保持，反方向切換。原車撥杆優先。需要支持的Jetson USB-CAN/B1車輛。 ATC在確認發送完成但未亮燈時最多重試一次。有效TBT座標與車輛GPS確認直行通過後自動取消；位置不可靠時不使用該位置取消判斷。 TBT按audioTurn距離及行駛距離跟蹤至轉彎點後30米。確認對應方向轉角超過30度且車身方向變化至少20度後，車速至少1km/h時方向盤回到±20度以內立即結束保持。進入轉彎前的信號燈停車仍保持。新的下一轉彎提示在當前轉彎結束後接續；對應方向轉角達到30度後，駕駛員反向施力使轉角越過零點進入反方向時取消。已確認發送及亮燈的TBT保持不因接收端driver_override狀態單獨解除。不能保證原車燈立即熄滅。 按巡航 CANCEL 會停止自動轉向燈請求並解除自動保持。泊車轉動方向盤不會重新觸發；用 SET/RES 或 +/− 解除巡航取消狀態後，新動作才可觸發。原車撥杆和藍牙轉向燈按鈕仍可手動使用。\n支持的Panda/SPAS輸出使用相同設置和判斷，適用於ECAN上確認SPAS 0x165（24字節）、0x16A（32字節）及撥杆0x3C1（8字節）的攝像頭SCC CAN-FD配置，不按車型名稱限制。\nUSB2CAN/BT2CAN已確認的TBT保持沿用接收器driver_override處理。Panda/SPAS確認真實撥杆操作後結束TBT保持。",
       "min": 0,
       "max": 2,
       "default": 0,
@@ -4105,15 +4311,15 @@
       "group": "감속제어",
       "name": "VehicleNaviCurveSpeedFactor",
       "title": "차량 내비 커브 목표속도 배율(100%)",
-      "descr": "순정 내비 커브 목표속도에 적용하는 비율입니다. 낮추면 목표속도가 낮아지고 높이면 높아집니다. 커브 최저속도 설정도 함께 적용됩니다.",
+      "descr": "외부 내비와 동일한 커브 곡률-속도 테이블(V_CURVE_LOOKUP)에 적용하는 순정 내비 전용 비율입니다. 낮추면 커브에서 더 많이 감속하고 높이면 더 빠르게 통과합니다. 커브 최저속도 설정도 함께 적용됩니다.",
       "egroup": "FDIST",
       "etitle": "Stock Navi Curve Speed Factor (100%)",
-      "edescr": "Scales the stock-navigation curve target speed. Lower values reduce the target; higher values increase it. The curve minimum-speed setting also applies.",
+      "edescr": "Dedicated stock-navigation scale factor applied to the same curvature-speed table (V_CURVE_LOOKUP) used by external navigation. Lower values slow down more in curves; higher values pass faster. The curve minimum-speed setting also applies.",
       "cgroup": "跟車距離",
       "ctitle": "原車導航彎道目標速度倍率 (100%)",
-      "cdescr": "調整原車導航彎道目標速度倍率。降低時目標速度更低，提高時更高，同時受彎道最低速度設定約束。",
+      "cdescr": "應用於與外部導航相同曲率-速度表(V_CURVE_LOOKUP)的原車導航專用倍率。降低時減速更多，提高時通過更快，同時受彎道最低速度設置約束。",
       "min": 50,
-      "max": 200,
+      "max": 300,
       "default": 100,
       "unit": 5,
       "display_unit": "percent"
@@ -4263,7 +4469,8 @@
       "max": 300,
       "default": 100,
       "unit": 10,
-      "risk": "high"
+      "risk": "high",
+      "display_unit": "distanceM"
     },
     {
       "group": "감속제어",
@@ -4476,13 +4683,13 @@
       "group": "감속제어",
       "name": "VehicleNaviSectionAvgControl",
       "title": "차량 내비 구간단속 평균속도 제어",
-      "descr": "외부 내비가 연결되지 않았을 때만 적용합니다. 순정 내비 CAN 구간단속 중에는 평소처럼 구간 제한속도(× 안전계수)로 고정합니다. openpilot 작동 중이고 크루즈 설정 속도가 그보다 높을 때 크루즈 + 버튼을 한 번 누르거나 악셀톡을 하면 그 구간의 고정을 풀고, 구간 진입 후 평균속도가 구간 제한속도 이하로 유지되는 범위에서만 설정 속도까지 허용합니다. 정체 등으로 늦게 간 시간만 쓸 수 있고, 적립이 없으면 기존 제한과 같습니다. 이 입력은 설정 속도를 올리지 않습니다. 크루즈 - 버튼을 길게 누르면 설정 속도는 그대로 두고 다시 고정합니다(짧게 누르면 평소처럼 설정 속도를 내립니다). 구간이 끝나면 초기화됩니다. 종점 카메라는 약 2km 전 예고 후 지점 감속합니다. 구간 시작은 평균속도 신호가 켜진 시점으로 잡는 실험 기능입니다.",
+      "descr": "외부 내비가 연결되지 않았을 때만 적용합니다. 구간 제한속도에 안전계수를 곱한 값을 목표 평균속도로 사용합니다. 정체 등으로 목표보다 느리게 달려 여유 시간이 생기면 크루즈 설정 속도까지 자동으로 허용합니다. 여유 시간이 줄면 구간 상한으로 돌아가며, 구간 종료 시 계산을 초기화합니다. 크루즈 버튼과 가속페달은 기존대로 작동합니다. 시작·중간·종점 카메라 앞에서는 지점 감속도 적용합니다.",
       "egroup": "SPEED",
       "etitle": "Stock Navigation Section Average-speed Control",
-      "edescr": "Applies only when external navigation is disconnected. A stock-navigation CAN section stays capped at its limit (x safety factor) as before. While engaged and with the cruise set speed above that cap, one press of cruise + or a gas tap unlocks the section: up to the set speed is then allowed only while the average since entering the section stays at or below the section limit. Only time banked by driving slower (e.g. congestion) can be spent; without it the cap is unchanged. The input does not raise the set speed. A long press of cruise - locks the section again without changing the set speed (a short press still lowers it as usual), and leaving the section resets it. The end camera still decelerates to the spot limit after its preview about 2 km ahead. The section start is taken when the average-speed signal appears; experimental.",
+      "edescr": "Applies when external navigation is disconnected. The section limit multiplied by the safety factor is the target average speed. Time gained by driving below the target can automatically be used up to the cruise set speed. When the time runs out, the section cap applies again. Leaving the section resets the calculation. Cruise and accelerator inputs retain their normal behavior. Point-camera deceleration also applies at the start, intermediate and end cameras.",
       "cgroup": "速度控制",
       "ctitle": "原車導航區間測速平均速度控制",
-      "cdescr": "僅在外部導航未連線時應用。原車導航 CAN 區間測速期間照常固定在區間速限（× 安全係數）。openpilot 啟用且巡航設定速度高於該上限時，按一次巡航 + 鍵或輕踩油門即解除該區間的固定，僅在進入區間後的平均速度保持在區間速限以下的範圍內允許達到設定速度。只能使用因擁堵等積累的餘量；沒有餘量時與原限制相同。此輸入不會提高設定速度。長按巡航 - 鍵重新固定且不改變設定速度（短按仍照常降低設定速度），離開區間時復位。終點攝影機約提前 2km 預告後按點位減速。區間起點取平均速度訊號出現的時刻，為實驗功能。",
+      "cdescr": "僅在外部導航未連接時生效。區間限速乘以安全係數作為目標平均速度。低於目標速度行駛積累的時間可自動用於提高車速，最高不超過巡航設定速度。餘量用盡後恢復區間上限，離開區間時重置計算。巡航按鍵和油門保持原有操作。起點、中間及終點攝像頭仍應用點位減速。",
       "min": 0,
       "max": 1,
       "default": 0,
@@ -4558,7 +4765,10 @@
       "max": 100,
       "default": -1,
       "unit": 1,
-      "display_unit": "speedKph"
+      "display_unit": "speedKph",
+      "unit_sentinels": [
+        -1
+      ]
     },
     {
       "group": "감속제어",
@@ -4598,10 +4808,10 @@
       "group": "감속제어",
       "name": "AutoNaviSpeedBumpEndDistance",
       "title": "방지턱 감속 조기 종료 거리(200cm)",
-      "descr": "외부 내비 연결 중에는 외부 내비의 남은 거리만 기준으로 해제하며, 미연결 시에는 순정 내비 거리를 사용합니다. 차량 순정 내비 또는 Carrot Navi가 보낸 방지턱의 남은 거리가 이 값 이하가 되면 방지턱 감속 제한을 먼저 해제합니다. 저장값과 표시 단위는 cm이며 0은 수신 지점까지 유지합니다. 지도상 방지턱 위치가 실제 위치보다 뒤에 있을 때 통과 후 속도 복원이 늦는 현상을 보정합니다. 값을 너무 크게 설정하면 실제 방지턱 전에 가속할 수 있습니다.",
+      "descr": "외부 내비 연결 중에는 외부 내비의 남은 거리만 기준으로 해제하며, 미연결 시에는 순정 내비 거리를 사용합니다. 차량 순정 내비 또는 Carrot Navi가 보낸 방지턱의 남은 거리가 이 값 이하가 되면 방지턱 감속 제한을 먼저 해제합니다. 저장 단위는 cm이며 영미 단위 화면에서는 ft로 환산합니다. 0은 수신 지점까지 유지합니다. 지도상 방지턱 위치가 실제 위치보다 뒤에 있을 때 통과 후 속도 복원이 늦는 현상을 보정합니다. 값을 너무 크게 설정하면 실제 방지턱 전에 가속할 수 있습니다.",
       "egroup": "SPEED",
       "etitle": "Speed Bump Early Release Distance (200 cm)",
-      "edescr": "While external navigation is connected, release uses only its remaining distance; otherwise it uses stock-navigation distance. Release the speed-bump deceleration limit when the remaining distance from stock navigation or Carrot Navi is at or below this value. The stored and displayed unit is cm; 0 keeps control until the received point. This compensates when the mapped bump lies behind the physical bump and speed recovery otherwise starts late. Setting it too high can allow acceleration before the actual bump.",
+      "edescr": "While external navigation is connected, release uses only its remaining distance; otherwise it uses stock-navigation distance. Release the speed-bump deceleration limit when the remaining distance from stock navigation or Carrot Navi is at or below this value. Stored in cm and displayed in ft in imperial mode; 0 keeps control until the received point. This compensates when the mapped bump lies behind the physical bump and speed recovery otherwise starts late. Setting it too high can allow acceleration before the actual bump.",
       "cgroup": "速度控制",
       "ctitle": "減速帶減速提前解除距離（200釐米）",
       "cdescr": "外部導航連線期間僅按其剩餘距離解除減速，否則使用原車導航距離。 當原車導航或 Carrot Navi 提供的減速帶剩餘距離小於或等於此值時，提前解除減速限制。儲存值和顯示單位為釐米；0 表示保持控制直到接收的位置。此設定可補償地圖中的減速帶位置晚於實際位置而導致透過後恢復速度過慢的問題。設定過大可能會在實際減速帶前開始加速。",
@@ -4616,13 +4826,13 @@
       "group": "감속제어",
       "name": "AutoNaviSpeedDecelRate",
       "title": "과속카메라 감속율 x0.01m/s^2(120)",
-      "descr": "카메라·방지턱 접근 시 감속 곡선 계산에 사용하는 값입니다. 저장값에 0.01m/s²를 곱하며 120은 1.2m/s²입니다. 낮추면 더 먼 거리에서 감속을 시작하고, 높이면 더 가까이서 시작합니다. 기존에 저장된 설정은 업데이트만으로 바뀌지 않습니다.",
+      "descr": "카메라·방지턱 접근 시 감속 곡선 계산에 직접 사용하는 값입니다. 순정·외부 내비 모두 고정 2초 선행 보정이나 감속률 80% 보정을 추가하지 않습니다. 저장값에 0.01m/s²를 곱하며 120은 1.2m/s²입니다. 낮추면 더 먼 거리에서 감속을 시작하고, 높이면 더 가까이서 시작합니다. 기존에 저장된 설정은 업데이트만으로 바뀌지 않습니다.",
       "egroup": "SPEED",
       "etitle": "NaviSpeedDecelRate 0.01m/s^2x(120)",
-      "edescr": "Used to calculate the deceleration curve when approaching cameras and speed bumps. The stored value is multiplied by 0.01 m/s², so 120 means 1.2 m/s². Lower values start slowing farther away; higher values start closer. Updating the software does not change an existing saved setting.",
+      "edescr": "Used directly to calculate the approach curve for cameras and speed bumps. Neither stock nor external navigation adds a fixed two-second lead or scales this rate to 80%. The stored value is multiplied by 0.01 m/s², so 120 means 1.2 m/s². Lower values start slowing farther away; higher values start closer. Updating the software does not change an existing saved setting.",
       "cgroup": "速度控制",
       "ctitle": "導航減速效率 0.01m/s^2x(120)",
-      "cdescr": "用於計算接近攝影機和減速帶時的減速曲線。儲存值乘以 0.01 m/s²，120 表示 1.2 m/s²。數值越低，開始減速的距離越遠；數值越高，開始減速的距離越近。軟體更新不會更改已儲存的設定。",
+      "cdescr": "直接用於計算接近攝像頭和減速帶時的減速曲線。原車及外部導航均不額外增加固定兩秒提前量，也不將此值縮減為80%。存儲值乘以 0.01 m/s²，120 表示 1.2 m/s²。數值越低，開始減速的距離越遠；數值越高，開始減速的距離越近。軟件更新不會更改已保存的設置。",
       "min": 50,
       "max": 300,
       "default": 120,

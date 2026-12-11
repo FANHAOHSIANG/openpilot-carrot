@@ -89,12 +89,12 @@ def select_with_production_code(navi, **values):
   method = next(n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == 'update_navi')
   def assigns(n, name):
     return isinstance(n, ast.Assign) and any(isinstance(v, ast.Name) and v.id == name for t in n.targets for v in ast.walk(t))
-  start = next(i for i,n in enumerate(method.body) if assigns(n, 'speed_n_sources'))
+  start = next(i for i,n in enumerate(method.body) if assigns(n, 'atc_source'))
   end = next(i for i,n in enumerate(method.body) if assigns(n, 'desired_speed'))
   block = ast.Module(body=method.body[start:end+1], type_ignores=[])
   env = dict(shared_pre_speed=250, pre_adjust_candidate=pre_adjust_candidate, math=__import__('math'),
              time=SimpleNamespace(monotonic_ns=lambda: 10_100_000_000),
-             self=SimpleNamespace(carrot_navi_active=True, carrot_navi_control=navi,
+             self=SimpleNamespace(carrot_navi_active=True, carrot_navi_control=navi, vehicle_navi_tbt_active=False,
                                   external_navigation_active=True, autoNaviSpeedCtrlMode=1,
                                   turnSpeedControlMode=0, autoCurveSpeedLowerLimit=30,
                                   debugText='', pre_advisory_guard=PreAdvisoryGuard(),
@@ -153,7 +153,7 @@ def test_full_service_publication_and_cached_item_expiry(monkeypatch):
   serv = carrot_serv.CarrotServ()
   monkeypatch.setattr(serv, '_update_gps', lambda *_: 0.)
   monkeypatch.setattr(serv, 'update_nav_instruction', lambda _: None)
-  monkeypatch.setattr(serv, 'update_auto_turn', lambda *_: (250., 'none', 250., 0.))
+  monkeypatch.setattr(serv, 'update_auto_turn', lambda *_, **_kwargs: (250., 'none', 250., 0.))
   monkeypatch.setattr(serv, '_vehicle_navigation_display', lambda _: (False, 0, False))
   s = snapshot(); s['items']['speed']['value'].pop('sdi')
 

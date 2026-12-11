@@ -319,6 +319,22 @@ struct CarState {
   vehicleNaviJunctionLane @135 :UInt8; # 1-indexed lane number from 0x094/0x4B7 ptype=16 v1>>1 (0 unknown)
   vehicleNaviFrwInfo @136 :UInt8; # fresh 0x364/0x4A3 Frwinfo (0 none, 1..4 fork within ~500 m)
 
+  vehicleNaviTurnInfo @137 :Int8; # stock guidance: -1 inactive, 1..8 Carrot xTurnInfo, 9 straight, 10 roundabout guidance
+  vehicleNaviTurnDistance @138 :Float32; # dead-reckoned stock turn distance, m; ADASIS may hold through -35m
+  vehicleNaviTurnNextDistance @139 :Float32; # distance to 2nd upcoming stock-navi 0x2A3 turn point, m
+  vehicleNaviTurnDisplayType @140 :UInt8; # raw 0x2A3 TBT_DISPLAY_TYPE byte 8 (0 when inactive)
+  vehicleNaviControlledAccessRoad @141 :Bool;
+  vehicleNaviCurrentLane @142 :UInt8; # EV4 camera estimate, counted from the left; 0 unknown
+  vehicleNaviLaneCount @143 :UInt8; # estimated number of lanes; 0 unknown
+  vehicleNaviExitPoints @144 :List(VehicleNaviExitPoint); # raw stock-navi exit stubs (branch points) and exit tapers ahead
+  vehicleNaviTurnSource @145 :UInt8; # 0 unavailable/older producer, 1 explicit TBT, 2 ADASIS receiver (including inactive)
+
+  struct VehicleNaviExitPoint {
+    source @0 :UInt8; # 1 stub (0x09A/0x4B5 branch point), 2 taper (0x094 ptype 16 lane zone start)
+    side @1 :UInt8; # stubs: 0 unknown, 1 left, 2 right; tapers: 0
+    distance @2 :Float32; # meters from the car (negative once passed)
+    length @3 :Float32; # taper length, m (0 for stubs)
+  }
 
   struct TeslaTrafficControl {
     available @0 :Bool;

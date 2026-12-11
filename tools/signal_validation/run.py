@@ -20,6 +20,8 @@ class IsolatedParams:
     return "en-US"
 
   def get_int(self, key):
+    if key == "SoundVolumeAdjustEngage":
+      return 100
     assert key == "LateralTorqueCustom", key
     return 0  # pinned Params default; never a persisted device value
 

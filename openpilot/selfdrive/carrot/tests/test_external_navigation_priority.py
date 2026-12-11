@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+import math
 
 import pytest
 
@@ -37,11 +38,12 @@ def navigation_update(monkeypatch):
   monkeypatch.setattr(serv, "_update_carrot_navi", lambda _sm: False)
   monkeypatch.setattr(serv, "_update_gps", lambda *_args: 0.)
   monkeypatch.setattr(serv, "update_nav_instruction", lambda _sm: None)
-  monkeypatch.setattr(serv, "update_auto_turn", lambda *_args: (250., "none", 250., 0.))
+  monkeypatch.setattr(serv, "update_auto_turn", lambda *_args, **_kwargs: (250., "none", 250., 0.))
   CS = _car_state(speed_limit=0, distance=0, v_ego=22 / 3.6)
   CS.vehicleNaviActive = CS.vehicleNaviAvailable = True
 
   class SubMaster(dict):
+    valid = {"carState": True}
     alive = {"carState": True, "selfdriveState": True, "navInstruction": False}
 
   sm = SubMaster(carState=CS, selfdriveState=SimpleNamespace(distanceTraveled=0.))
@@ -75,7 +77,7 @@ def test_stock_warning_keeps_mapbox_instruction(navigation_update, warning, acti
   message.navInstruction.maneuverPrimaryText = 'Coordinate destination'
   update.sm['navInstruction'] = message.navInstruction
   update.sm.alive['navInstruction'] = True
-  update.sm.valid = {'navInstruction': True}
+  update.sm.valid['navInstruction'] = True
   if warning == 'camera':
     CS.speedLimit, CS.speedLimitDistance = 30, 10
   elif warning == 'bump':
@@ -90,6 +92,34 @@ def test_stock_warning_keeps_mapbox_instruction(navigation_update, warning, acti
   instruction = update.sent['navInstructionCarrot']
   assert instruction.valid
   assert instruction.navInstructionCarrot.maneuverPrimaryText == 'Coordinate destination'
+
+
+@pytest.mark.parametrize('source', ['cam', 'bump', 'hda', 'hda_bump'])
+@pytest.mark.parametrize('speed_kph', [20., 40., 80.])
+@pytest.mark.parametrize('distance', [75.3, 150., 250.])
+def test_camera_and_bump_keep_configured_approach_curve(navigation_update, source, speed_kph, distance):
+  serv, CS, update = navigation_update
+  serv.update_params = lambda: None
+  serv.autoNaviSpeedBumpSpeed = 25.
+  serv.autoNaviSpeedBumpTime = 5.
+  serv.autoNaviSpeedCtrlEnd = 6.
+  serv.autoNaviSpeedDecelRate = 1.5
+  CS.vEgo = speed_kph / 3.6
+  bump = source in ('bump', 'hda_bump')
+  target, margin_sec = (25., 5.) if bump else (50., 6.)
+  if source in ('cam', 'bump'):
+    serv.active_count, serv.active_sdi_count = 80, 200
+    serv.xSpdType, serv.xSpdLimit, serv.xSpdDist = (22 if bump else 1), target, distance
+  elif bump:
+    CS.speedBumpDistance = distance
+  else:
+    CS.speedLimit, CS.speedLimitDistance = target, distance
+  result = update()
+  # Historical kinematic curve: no extra ego-speed lead or implicit rate scaling.
+  target_ms = target / 3.6
+  expected = math.sqrt(target_ms**2 + 3. * max(0., distance - target_ms * margin_sec)) * 3.6
+  assert result.desiredSource == source
+  assert result.desiredSpeed == int(expected)
 
 
 @pytest.mark.parametrize("sdi_type", (75, 76))

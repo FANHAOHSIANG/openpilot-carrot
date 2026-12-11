@@ -22,7 +22,7 @@ from openpilot.selfdrive.car.voice_indicator import set_lane_change_blinkers
 from openpilot.selfdrive.controls.lib.curve_centering import CurveCentering, MIN_SPEED as CURVE_CENTERING_MIN_SPEED
 from opendbc.car.hyundai.phase1 import phase1_enabled
 from openpilot.selfdrive.controls.lib.hkg_phase1 import low_speed_response_tau, smooth_curvature
-from openpilot.selfdrive.controls.lib.drive_helpers import clip_curvature, get_lag_adjusted_curvature, is_volkswagen_meb
+from openpilot.selfdrive.controls.lib.drive_helpers import clip_curvature, get_lag_adjusted_curvature, is_volkswagen_meb, laneless_curvature_smooth_tau
 from openpilot.selfdrive.controls.lib.latcontrol import LatControl, MIN_LATERAL_CONTROL_SPEED
 from openpilot.selfdrive.controls.lib.latcontrol_pid import LatControlPID
 from openpilot.selfdrive.controls.lib.latcontrol_angle import LatControlAngle, STEER_ANGLE_SATURATION_THRESHOLD
@@ -279,10 +279,11 @@ class Controls:
       else:
         curvature = get_lag_adjusted_curvature(self.CP, CS.vEgo, lat_plan.psis, lat_plan.curvatures, steer_actuator_delay + lat_smooth_seconds, lat_plan.distances)
         new_desired_curvature = smooth_value(curvature, self.desired_curvature, lat_smooth_seconds)
-    else:      
+    else:
       model_target = model_v2.action.desiredCurvature
       if self.curve_centering_delta:
         model_target += self.curve_centering_delta
+      laneless_tau = laneless_curvature_smooth_tau(CS.vEgo, model_target, self.desired_curvature)
       # Model branch only. Preserve lane planner delay, actuator and Panda limits.
       assist = (getattr(self, 'hkg_phase1_enabled', False) and CS.canValid and not CS.canTimeout
                 and CS.gearShifter == 'drive' and not CS.standstill
@@ -290,10 +291,10 @@ class Controls:
                 and self.sm.all_checks(['carState', 'modelV2', 'liveParameters'])
                 and 0. <= time.monotonic() - self.sm.recv_time['modelV2'] <= .25)
       if assist:
-        tau = low_speed_response_tau(model_target, self.desired_curvature, CS.vEgo, .1)
+        tau = low_speed_response_tau(model_target, self.desired_curvature, CS.vEgo, laneless_tau)
         new_desired_curvature = smooth_curvature(model_target, self.desired_curvature, CS.vEgo, DT_CTRL, tau)
       else:
-        new_desired_curvature = smooth_value(model_target, self.desired_curvature, 0.1)
+        new_desired_curvature = smooth_value(model_target, self.desired_curvature, laneless_tau)
 
     self.desired_curvature, curvature_limited = clip_curvature(CS.vEgo, self.desired_curvature, new_desired_curvature, lp.roll)
 

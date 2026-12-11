@@ -33,6 +33,9 @@ const WORDS = {
     gapAdjustCruiseLong: "長按跟車距離（循環切換駕駛模式）", lfaButton: "LFA 按鍵", lfaButtonLong: "長按 LFA（切換車道線模式）",
     cancelCruise: "取消巡航", cancelLong: "長按取消（解除巡航及轉向輔助）",
     buttonHelp: "巡航輔助關閉時，巡航＋／－會依既有啟用條件提出啟用請求。原廠按鍵長按動作可獨立選擇，例如遙控器短按可執行一次巡航＋長按動作，不必額外等待。LFA 及跟車距離動作遵循既有設定。",
+    b1State_idle: "空閒", b1State_connecting: "連接中", b1State_ready: "就緒", b1State_sending: "發送中",
+    b1State_waiting: "等待響應", b1State_driver_override: "駕駛員接管優先", b1State_error: "錯誤", b1State_missing: "未連接",
+    keyPrefix: "按鍵", swipePrefix: "滑動", tapPrefix: "點擊",
   },
   ko: {
     fwCurrent: "펌웨어 최신", fwUpdating: "펌웨어 업데이트 중", fwVerify: "업데이트 확인 대기",
@@ -66,6 +69,9 @@ const WORDS = {
     gapAdjustCruiseLong: "갭 길게 (주행 모드 순환)", lfaButton: "LFA 버튼", lfaButtonLong: "LFA 길게 (차선 모드 전환)",
     cancelCruise: "크루즈 취소", cancelLong: "취소 길게 (크루즈·조향 해제)",
     buttonHelp: "크루즈 +/−는 크루즈가 꺼져 있으면 기존 활성화 조건을 거쳐 켜기를 요청합니다. 버튼의 ‘길게’ 동작도 기능 목록에서 선택할 수 있습니다. 예: 리모컨 짧게 누르기 → 크루즈 + 길게. 이 경우 추가로 기다리지 않고 핸들 버튼의 롱 동작을 한 번 실행합니다. LFA와 갭의 동작은 기존 설정을 따릅니다.",
+    b1State_idle: "대기", b1State_connecting: "연결 중", b1State_ready: "준비됨", b1State_sending: "전송 중",
+    b1State_waiting: "응답 대기", b1State_driver_override: "운전자 조작 우선", b1State_error: "오류", b1State_missing: "미연결",
+    keyPrefix: "키", swipePrefix: "스와이프", tapPrefix: "터치",
   },
   en: {
     fwCurrent: "Firmware current", fwUpdating: "Updating firmware", fwVerify: "Awaiting firmware verification",
@@ -99,6 +105,9 @@ const WORDS = {
     gapAdjustCruiseLong: "Gap long (cycle driving mode)", lfaButton: "LFA button", lfaButtonLong: "LFA long (toggle lane-line mode)",
     cancelCruise: "Cancel cruise", cancelLong: "Cancel long (cruise and lateral off)",
     buttonHelp: "Cruise +/− request engagement through existing checks when cruise is off. Native long-button actions are separate choices: for example, a short remote press can run Cruise + long once, with no additional hold delay. LFA and gap actions follow existing settings.",
+    b1State_idle: "Idle", b1State_connecting: "Connecting", b1State_ready: "Ready", b1State_sending: "Sending",
+    b1State_waiting: "Waiting", b1State_driver_override: "Driver override", b1State_error: "Error", b1State_missing: "Missing",
+    keyPrefix: "Key", swipePrefix: "Swipe", tapPrefix: "Tap",
   },
 };
 const DEFAULTS = { up: "accelCruise", down: "decelCruise", left: "laneLeft", right: "laneRight", center: "paddleDecel", "1": "gapAdjustCruise", "2": "none" };
@@ -106,7 +115,19 @@ const ACTIONS = REMOTE_ACTIONS;
 let dialog, state, selected, draft, timer, devicesSignature, busy = false, promptId, dirty = false;
 const t = (key) => WORDS[typeof LANG !== "undefined" && Object.hasOwn(WORDS, LANG) ? LANG : "zh"][key] || key;
 const actionLabel = (action) => t(action === "cancel" ? "cancelCruise" : action);
-const tokenLabel = (token) => { const [base, gesture] = splitGesture(token); return `${t(base)} · ${t(gesture)}`; };
+const buttonLabel = (base) => {
+  if (base.startsWith("key:")) return `${t("keyPrefix")} ${base.slice(4)}`;
+  if (base.startsWith("swipe:")) return `${t("swipePrefix")} ${base.slice(6).toUpperCase()}`;
+  if (base.startsWith("tap:")) return `${t("tapPrefix")} (${base.slice(4).replace(":", ", ")})`;
+  return t(base);
+};
+const tokenLabel = (token) => { const [base, gesture] = splitGesture(token); return `${buttonLabel(base)} · ${t(gesture)}`; };
+const b1StateLabel = (value) => {
+  if (!value) return "";
+  const [state, ...details] = value.split(" · ");
+  const key = `b1State_${state}`, label = t(key);
+  return [label === key ? state : label, ...details].join(" · ");
+};
 let seenEvents = new Set();
 const element = (tag, text, className) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (className) e.className = className; return e; };
 const part = (id) => dialog.querySelector(`[data-bt="${id}"]`);
@@ -174,7 +195,7 @@ function renderEditor() {
 function renderMappings() {
   const rows = part("mapping"); rows.replaceChildren();
   for (const base of mappingButtons(draft.mapping)) {
-    const row = element("fieldset", null, "bt-mapping-row"); row.append(element("legend", t(base)));
+    const row = element("fieldset", null, "bt-mapping-row"); row.append(element("legend", buttonLabel(base)));
     for (const gesture of ["single", "double", "long"]) {
       const token = gestureToken(base, gesture), label = element("label", t(gesture)), select = element("select"); select.dataset.mutation = "true";
       select.dataset.gestureDisabled = String(gesture !== "single" && !draft.gestures[gesture]);
@@ -197,7 +218,8 @@ function renderDevices() {
   if (!state.devices.length) list.append(element("p", t("empty")));
   for (const device of devices) {
     const card = element("div", null, "bt-device"), name = element("strong", device.name || device.address);
-    card.append(name, element("div", `${device.address} · ${device.connected ? t("connected") : device.paired ? t("paired") : ""}${device.battery != null ? ` · ${t("battery")} ${device.battery}%` : ""}`));
+    const meta = [device.address, device.connected ? t("connected") : device.paired ? t("paired") : "", device.battery != null ? `${t("battery")} ${device.battery}%` : ""].filter(Boolean);
+    card.append(name, element("div", meta.join(" · ")));
     if (state.config.devices[device.address]) card.append(element("div", `${t(state.config.devices[device.address].enabled ? "mappingOn" : "mappingOff")}${state.runtime.grabbed?.includes(device.address) ? ` · ${t("receiving")}` : ""}`));
     const actions = element("div", null, "bt-actions");
     if (device.name === "Carrot-B1" && device.uuids?.includes("db340a90-804c-4ead-af37-8a0e6af754a1")) {
@@ -209,7 +231,7 @@ function renderDevices() {
       actions.append(button(device.connected ? "disconnect" : "connect", () => api(device.connected ? "disconnect" : "connect", { address: device.address })),
         button("forget", async () => {
           await api("forget", { address: device.address });
-          if (selected === device.address) { selected = draft = null; renderEditor(); }
+          if (selected === device.address) { selected = draft = null; dirty = false; renderEditor(); }
         }), button("profile", () => selectDevice(device), false));
     }
     card.append(actions); list.append(card);
@@ -235,7 +257,7 @@ async function refresh() {
   part("radio").textContent = t(state.radioEnabled ? "off" : "on");
   part("service").textContent = [state.error, !state.runtime.alive && t("noService"), ...Object.values(state.runtime.errors || {}), state.pair?.error].filter(Boolean).join(" · ");
   const firmwareLabel = { current: "fwCurrent", updating: "fwUpdating", "waiting for reboot": "fwVerify", "waiting for build identity": "fwVerify" }[state.b1?.firmware];
-  part("b1Status").textContent = state.b1?.address ? ["Carrot-B1", state.b1.address, state.b1.state, firmwareLabel && t(firmwareLabel)].filter(Boolean).join(" · ") : "";
+  part("b1Status").textContent = state.b1?.address ? ["Carrot-B1", state.b1.address, b1StateLabel(state.b1.state), firmwareLabel && t(firmwareLabel)].filter(Boolean).join(" · ") : "";
   part("b1Forget").hidden = !state.b1?.address;
   renderDevices(); renderPrompt();
   const learning = state.runtime.learning;
@@ -274,4 +296,19 @@ function open() {
     finally { if (dialog.open) timer = setTimeout(poll, 250); }
   }; poll();
 }
-globalThis.CarrotBluetooth = { init() { const button = document.getElementById("btnToolsBluetooth"); if (button) { button.textContent = t("title"); button.onclick = open; } } };
+globalThis.CarrotBluetooth = {
+  init() {
+    const syncButton = () => {
+      const button = document.getElementById("btnToolsBluetooth");
+      if (button) {
+        button.textContent = t("title");
+        button.onclick = open;
+      }
+    };
+    syncButton();
+    if (!globalThis.__carrotBluetoothLangBound) {
+      globalThis.__carrotBluetoothLangBound = true;
+      window.addEventListener("carrot:languagechange", syncButton);
+    }
+  },
+};

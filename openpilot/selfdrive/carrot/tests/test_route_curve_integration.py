@@ -21,6 +21,8 @@ from openpilot.selfdrive.carrot.gps_sources import GPSSources
 from openpilot.selfdrive.carrot.carrot_pre_adjust import pre_adjust_candidate, shared_pre_adjust_candidate
 from openpilot.selfdrive.carrot.pre_advisory_guard import PreAdvisoryGuard, PreTransitionPreview
 from openpilot.selfdrive.carrot.route_curve import RouteCurveSpeed
+from openpilot.selfdrive.carrot.route_speed import RouteGeometry, backward_route_speed, route_horizon, route_turn_speed_preview
+from openpilot.selfdrive.carrot.signal_road_policy import ROAD_TIMEOUT, navi_motorway
 from openpilot.selfdrive.carrot.osm_curve import OsmCurveClient, read_message
 from openpilot.selfdrive.carrot.osmd import OsmWorker
 from openpilot.selfdrive.carrot.osm_map import Road
@@ -73,15 +75,19 @@ def pipeline(tmp_path):
              'pre_adjust_candidate': pre_adjust_candidate, 'shared_pre_adjust_candidate': shared_pre_adjust_candidate,
              'PreAdvisoryGuard': PreAdvisoryGuard, 'PreTransitionPreview': PreTransitionPreview,
              'CarrotNaviControl': CarrotNaviControl, 'parse_carrot_navi_control': parse_carrot_navi_control,
+             'read_ramp_status': lambda: None, 'read_turn_status': lambda: None,
+             'RouteGeometry': RouteGeometry, 'route_horizon': route_horizon, 'route_turn_speed_preview': route_turn_speed_preview,
+             'backward_route_speed': backward_route_speed, 'ROAD_TIMEOUT': ROAD_TIMEOUT, 'navi_motorway': navi_motorway,
              'messaging': NS(new_message=new_message), 'RouteCurveSpeed': RouteCurveSpeed,
              'Any': Any, 'Dict': dict, 'List': list, 'Optional': Optional}
   serv_cls = load_class('carrot_serv.py', 'CarrotServ', env)
-  # CarrotMan's module constants include hardware/config expressions; only its
-  # unchanged complete method is needed to exercise the route calculation link.
+  # Keep the real native navigation preview and matched-route method together.
   man_tree = ast.parse((CARROT / 'carrot_man.py').read_text())
   cls = next(n for n in man_tree.body if isinstance(n, ast.ClassDef) and n.name == 'CarrotMan')
-  method = next(n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == 'carrot_navi_route')
-  exec(compile(ast.Module(body=[method], type_ignores=[]), str(CARROT / 'carrot_man.py'), 'exec'), env)
+  methods = [n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name in ('carrot_navi_route', '_route_turn_preview')]
+  helpers = [n for n in man_tree.body if isinstance(n, ast.FunctionDef)
+             and n.name in ('haversine', 'closest_point_on_segment', 'get_path_after_distance')]
+  exec(compile(ast.Module(body=helpers + methods, type_ignores=[]), str(CARROT / 'carrot_man.py'), 'exec'), env)
   serv = serv_cls()
   cs = car.CarState.new_message(vEgo=25., vCluRatio=1.)
   gps = new_message('gpsLocation').gpsLocation
@@ -99,7 +105,9 @@ def pipeline(tmp_path):
   sm.logMonoTime = {'modelV2': int(now[0] * 1e9)}
   sm.recv_time = {'gpsLocation': now[0]}
   man = NS(osm_curve=OsmCurveClient(tmp_path / 'ipc'), params=Params(), carrot_serv=serv, sm=sm, route_curve_speed=RouteCurveSpeed(),
-           navi_points=lonlat(xy), navi_points_active=True, nav_route_id=1, autoCurveSpeedFactor=1.)
+           navi_points=lonlat(xy), navi_points_start_index=0, navd_active=True, navi_points_active=True, nav_route_id=1,
+           autoCurveSpeedFactor=1.)
+  man._route_turn_preview = lambda: env['_route_turn_preview'](man)
   sent = {}
   pm = NS(send=lambda name, msg: sent.update({name: msg}))
 
@@ -122,6 +130,7 @@ def test_route_participates_without_tbt_and_keeps_visual_lower_cap(pipeline):
   assert result.desiredSource == 'route'
   assert 70 < result.desiredSpeed < 90
   assert 'rc=matched:' in result.szPosRoadName
+  assert '/preview=' in result.szPosRoadName
   assert result.naviPaths
   result = pipeline(45.)
   assert (result.desiredSource, result.desiredSpeed) == ('vturn', 45)
@@ -221,6 +230,7 @@ def test_navigation_geometry_takes_priority_over_osm(pipeline, tmp_path):
     worker.step(read_message(worker.shared / 'request.json'), pipeline.now[0])
   assert result.desiredSource == 'route'
   assert 'rc=matched:' in result.szPosRoadName
+  assert '/preview=' in result.szPosRoadName
   assert read_message(worker.shared / 'response.json')['status'] == 'navigation_priority'
 
 
