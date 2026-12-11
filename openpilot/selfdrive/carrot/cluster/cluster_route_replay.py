@@ -44,6 +44,7 @@ from cluster_models import (
     ModelPathPoint,
     ModelRiskPoint,
     RadarPoint,
+    RADAR_CROSS_TRAFFIC_MIN_LATERAL_SPEED_MPS,
     RADAR_MOVING_VEHICLE_MIN_SPEED_KPH,
     RouteOverlay,
     TpmsInfo,
@@ -107,6 +108,7 @@ class DbcSignalSpec:
 
 MODEL_LEAD_MIN_PROB = 0.50
 RADAR_POINT_STALE_S = 0.25
+CROSS_TRAFFIC_PAINT_RELEASE_S = 0.35
 CORNER_DETECTION_STALE_S = 0.8
 RADAR_MIN_LONGITUDINAL_M = 0.0
 RADAR_FRONT_MAX_LONGITUDINAL_M = 180.0
@@ -603,6 +605,7 @@ class RouteReplayFrame:
     memory_used_percent: float | None = None
     disk_used_percent: float | None = None
     alert: ClusterAlert | None = None
+    car_fingerprint: str = ""
 
 
 @dataclass
@@ -1608,6 +1611,7 @@ class RouteLogParser:
         self.adrv_lane_changing_t = -999.0
         self.corner_radar_supported = False
         self.car_brand = ""
+        self.car_fingerprint = ""
         self.corner_radar_tracks_seen = False
         self.raw_corner_tracker = StableCornerObjectTracker()
         self.raw_corner_objects: dict[tuple[str, int], RawCornerObject] = {}
@@ -1761,6 +1765,7 @@ class RouteLogParser:
         )
 
         return RouteReplayFrame(
+            car_fingerprint=self.car_fingerprint,
             t=event_t,
             speed_kph=speed_kph,
             accel_mps2=accel_mps2,
@@ -2214,6 +2219,7 @@ class RouteLogParser:
 
     def _update_car_params(self, car_params: Any) -> None:
         self.car_brand = str(safe_get(car_params, "brand", "") or "").lower()
+        self.car_fingerprint = str(safe_get(car_params, "carFingerprint", "") or "")
         wheelbase_m = safe_optional_float(car_params, "wheelbase")
         if wheelbase_m is not None and 1.5 <= wheelbase_m <= 5.0:
             self.wheelbase_m = wheelbase_m
@@ -2431,6 +2437,18 @@ class RouteLogParser:
                 allow_legacy_corner_ids=self.car_brand == "hyundai",
             )
             if point is not None and not (self.front_radar_only and point.source == CORNER_OBJECT_SOURCE):
+                if point.source == "liveTracks" and point.valid and safe_optional_int(track, "trackId") is not None:
+                    # Only carry paint for an uninterrupted measured front track. Heading, selection,
+                    # reported speed and the lifetime of the point all follow the current packet.
+                    previous = self.live_track_radar_points.get(point.label)
+                    if abs(point.lateral_speed_mps or 0.0) >= RADAR_CROSS_TRAFFIC_MIN_LATERAL_SPEED_MPS:
+                        point = replace(point, cross_traffic_paint_until_s=event_t + CROSS_TRAFFIC_PAINT_RELEASE_S)
+                    elif (previous is not None and previous.cross_traffic_paint_until_s is not None
+                          and event_t < previous.cross_traffic_paint_until_s
+                          and 0.0 <= event_t - self.live_track_radar_t < RADAR_POINT_STALE_S
+                          and abs(point.lateral_m - previous.lateral_m) <= 1.2
+                          and abs(point.longitudinal_m - previous.longitudinal_m) <= 4.0):
+                        point = replace(point, cross_traffic_paint_until_s=previous.cross_traffic_paint_until_s)
                 points[point.label] = point
                 if point.source == CORNER_OBJECT_SOURCE:
                     self.corner_radar_tracks_seen = True
@@ -3100,7 +3118,12 @@ class RouteLogParser:
         if live_tracks_fresh:
             if self.corner_radar_active_for_display():
                 return ()
-            return sorted_radar_points(self.live_track_radar_points.values())
+            return sorted_radar_points(
+                replace(point, cross_traffic_paint_until_s=None)
+                if point.cross_traffic_paint_until_s is not None and event_t >= point.cross_traffic_paint_until_s
+                else point
+                for point in self.live_track_radar_points.values()
+            )
         return ()
 
     def _raw_corner_points_from_current_state(self, event_t: float) -> tuple[RadarPoint, ...]:
@@ -3319,6 +3342,8 @@ class RouteLogParser:
 
     def _speed_limit_kph_from_car_state(self, car_state: Any) -> int | None:
         speed_limit = safe_float(car_state, "speedLimit", 0.0)
+        if speed_limit <= 0.0 and safe_get(car_state, "canValid", False):
+            speed_limit = safe_float(car_state, "speedLimitClusterKph", 0.0)
         if speed_limit <= 0.0:
             return None
         return int(round(speed_limit))
@@ -3740,6 +3765,7 @@ def frame_to_state(frame: RouteReplayFrame) -> ClusterUiState:
     )
 
     return ClusterUiState(
+        car_fingerprint=frame.car_fingerprint,
         speed_kph=frame.speed_kph,
         accel_mps2=frame.accel_mps2,
         steering=frame.steering,
@@ -3945,6 +3971,7 @@ def blend_frames(left: RouteReplayFrame, right: RouteReplayFrame, amount: float)
     else:
         lane_change_progress = discrete.lane_change_progress
     return RouteReplayFrame(
+        car_fingerprint=discrete.car_fingerprint,
         t=lerp(left.t, right.t),
         speed_kph=lerp(left.speed_kph, right.speed_kph),
         display_speed_kph=lerp_optional(left.display_speed_kph, right.display_speed_kph),

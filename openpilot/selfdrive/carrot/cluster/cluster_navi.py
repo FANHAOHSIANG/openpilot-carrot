@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import json
 import math
+import re
 import time
 from dataclasses import replace
 from typing import Any
@@ -218,7 +220,11 @@ def parse_carrot_navi(
                     max(0, _int(speed_item, "secondarySdiSpeedLimitKph"))
                     if bool(_get(speed_item, "secondarySdiPresent")) else None
                 ),
-                section_active=bool(_get(speed_item, "sectionActive", False)),
+                section_active=(
+                    bool(_get(speed_item, "sectionActive", False))
+                    and not bool(_get(speed_item, "sectionSuspended", False))
+                    and not bool(_get(speed_item, "sectionOffRoute", False))
+                ),
                 section_speed_limit_kph=(
                     max(0, _int(speed_item, "sectionSpeedLimitKph")) if bool(_get(speed_item, "sectionPresent")) else None
                 ),
@@ -263,6 +269,13 @@ def parse_carrot_navi(
                 right_on=bool(_get(traffic_item, "rightOn")) if bool(_get(traffic_item, "rightValid")) else None,
                 uturn_on=bool(_get(traffic_item, "uturnOn")) if bool(_get(traffic_item, "uturnValid")) else None,
                 meta=traffic_meta,
+                counter_s=(
+                    _int(traffic_item, "uiCounterRemainSec")
+                    if bool(_get(traffic_item, "uiCounterValid")) else None
+                ),
+                source=_text(traffic_item, "source"),
+                experimental_phase_raw=_int(traffic_item, "experimentalPhaseRaw", -1),
+                experimental_phase_deadline_s=_int(traffic_item, "experimentalPhaseDeadlineMonoTimeNanos") / 1e9,
             )
 
     crossroad_item = _get(data, "crossroad")
@@ -320,6 +333,35 @@ def parse_carrot_navi(
                 route_present=bool(_get(status_item, "routePresent", False)),
             )
 
+    # Optional Amap display metadata. All existing guidance and lane semantics remain unchanged.
+    exit_name, exit_deadline = "", 0.0
+    exit_direction, route_remaining = "", ""
+    exit_info = _get(data, "amapExitInfo")
+    if status is not None and status.guidance_active and not status.off_route and bool(_get(exit_info, "valid", False)):
+        deadline = _int(exit_info, "deadlineMonoTimeNanos") / 1e9
+        raw = _text(exit_info, "fieldsJson")
+        if 0 < deadline - now <= 2.0 and 0 < len(raw) <= 16000:
+            try:
+                fields = json.loads(raw)
+                candidate = fields.get("EXIT_NAME_INFO") if isinstance(fields, dict) else None
+                if isinstance(candidate, str) and candidate.strip() and len(candidate) <= 160 and all(
+                    ord(c) >= 32 and ord(c) != 127 and not 0xd800 <= ord(c) <= 0xdfff for c in candidate
+                ):
+                    exit_name, exit_deadline = candidate.strip(), deadline
+                    # Only show explicit provider text; unknown numeric codes are not directions.
+                    direction = fields.get("EXIT_DIRECTION_INFO")
+                    if direction in ("左側", "左侧", "左側出口", "左侧出口"):
+                        exit_direction = "左側"
+                    elif direction in ("右側", "右侧", "右側出口", "右侧出口"):
+                        exit_direction = "右側"
+                    remaining = fields.get("ROUTE_REMAIN_DIS_AUTO")
+                    if isinstance(remaining, str) and len(remaining) <= 24 and re.fullmatch(
+                        r"[0-9]{1,7}(?:\.[0-9]{1,3})?\s*(?:km|m|公里|米|公尺)", remaining.strip(), re.I
+                    ):
+                        route_remaining = remaining.strip()
+            except (ValueError, TypeError, RecursionError):
+                pass
+
     state = NaviLiveState(
         generation=max(0, _int(data, "generation")),
         session_id=session_id,
@@ -345,6 +387,10 @@ def parse_carrot_navi(
         crossroad=crossroad,
         route=route,
         status=status,
+        amap_exit_name=exit_name,
+        amap_exit_deadline_s=exit_deadline,
+        amap_exit_direction=exit_direction,
+        amap_route_remaining_text=route_remaining,
     )
     return fresh_carrot_navi(state, now)[0]
 
@@ -377,6 +423,10 @@ def fresh_carrot_navi(state: NaviLiveState | None, now: float | None = None) -> 
     crossroad = fresh(state.crossroad, LIVE_TTL_S)
     route = fresh(state.route, ROUTE_TTL_S)
     status = fresh(state.status, STATUS_TTL_S)
+    show_exit = bool(state.amap_exit_name and current is not None and status is not None and
+                     status.guidance_active and not status.off_route and 0 < state.amap_exit_deadline_s - now <= 2.0)
+    if show_exit:
+        deadlines.append(state.amap_exit_deadline_s)
 
     if not any((vehicle, current, next_guidance, lane_current, lane_ahead, speed, traffic, crossroad, route, status)):
         return None, math.inf
@@ -392,5 +442,9 @@ def fresh_carrot_navi(state: NaviLiveState | None, now: float | None = None) -> 
         crossroad=crossroad,
         route=route,
         status=status,
+        amap_exit_name=state.amap_exit_name if show_exit else "",
+        amap_exit_deadline_s=state.amap_exit_deadline_s if show_exit else 0.0,
+        amap_exit_direction=state.amap_exit_direction if show_exit else "",
+        amap_route_remaining_text=state.amap_route_remaining_text if show_exit else "",
     )
     return effective, min(deadlines, default=math.inf)

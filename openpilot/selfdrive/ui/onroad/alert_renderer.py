@@ -1,11 +1,12 @@
 import time
 import pyray as rl
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from openpilot.cereal import messaging, log
+from openpilot.common.hud_locale_zh_tw import localize_alert_zh_tw
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.system.hardware import TICI
 from openpilot.system.ui.lib.application import gui_app, FontWeight, TextAlignment, TextAlignmentVertical
-from openpilot.system.ui.lib.multilang import tr
+from openpilot.system.ui.lib.multilang import multilang, tr
 from openpilot.system.ui.lib.text_measure import measure_text_cached
 from openpilot.system.ui.widgets import Widget
 from openpilot.system.ui.widgets.label import Label
@@ -148,6 +149,8 @@ class AlertRenderer(Widget):
       rl.draw_rectangle_rec(rect, color)
 
   def _draw_text(self, rect: rl.Rectangle, alert: Alert) -> None:
+    if multilang.language == "zh-CHT":
+      alert = replace(alert, text1=localize_alert_zh_tw(tr(alert.text1)), text2=localize_alert_zh_tw(tr(alert.text2)))
     if alert.size == AlertSize.small:
       self._draw_centered(alert.text1, rect, self.font_bold, ALERT_FONT_MEDIUM)
 

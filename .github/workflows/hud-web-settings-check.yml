@@ -1,0 +1,76 @@
+name: HUD Web settings integration
+on:
+  push:
+    branches: [test/carrot-wip-upstream-20261104]
+    paths:
+      - 'openpilot/common/params_keys.h'
+      - 'openpilot/selfdrive/carrot_settings.json'
+      - 'openpilot/selfdrive/carrot/server/**'
+      - 'openpilot/selfdrive/carrot/web/**'
+      - 'tools/jetlink/hud_protocol.py'
+      - 'tools/jetlink/test_hud.py'
+      - 'tools/hud_web_settings/**'
+      - '.github/workflows/hud-web-settings-check.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  display-settings:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: python -m pip install pytest aiohttp pycapnp==2.1.0 numpy requests pillow
+      - name: Validated settings and unchanged snapshot contracts
+        env:
+          PYTHONPATH: .
+          PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
+        run: |
+          set -euo pipefail
+          mkdir -p hud-web-evidence
+          python -m pytest -c /dev/null --noconftest -q \
+            openpilot/selfdrive/carrot/server/tests/test_hud_effect_settings.py \
+            openpilot/selfdrive/carrot/server/tests/test_settings_schema.py \
+            openpilot/selfdrive/carrot/server/tests/test_params_compat.py \
+            openpilot/selfdrive/carrot/server/tests/test_params_int_coercion.py \
+            openpilot/selfdrive/carrot/server/tests/test_param_type_resolution.py \
+            tools/docs/wiki_settings/tests \
+            tools/jetlink/test_hud.py | tee hud-web-evidence/python-tests.txt
+          python tools/hud_web_settings/check_snapshot.py hud-web-evidence/producer-snapshot.json
+      - name: Build and test actual Web assets
+        working-directory: openpilot/selfdrive/carrot/web
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run check
+          git diff --exit-code -- generated js/generated css/generated
+      - name: Actual mobile and desktop Web screenshots (synthetic read-only API)
+        run: |
+          # Browser screenshots need real CJK coverage, not just translated DOM.
+          if ! fc-list :lang=zh-tw | grep -q .; then
+            sudo timeout 90s apt-get -o Acquire::Retries=0 -o Acquire::http::Timeout=20 update -qq
+            sudo timeout 120s apt-get -o Acquire::Retries=0 -o Acquire::http::Timeout=20 install -y --no-install-recommends fonts-noto-cjk
+          fi
+          fc-match -f '%{family}\n' ':lang=zh-tw' | tee hud-web-evidence/cjk-font-family.txt
+          python tools/hud_web_settings/preview.py > hud-web-evidence/http.log 2>&1 &
+          SERVER=$!
+          google-chrome --headless=new --no-sandbox --disable-gpu --disable-dev-shm-usage \
+            --remote-debugging-port=18954 --user-data-dir="$RUNNER_TEMP/hud-web-chrome" \
+            about:blank > hud-web-evidence/chrome.log 2>&1 &
+          BROWSER=$!
+          trap 'kill "$SERVER" "$BROWSER" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:18954/json/list >/dev/null && break; sleep 1; done
+          node tools/hud_web_settings/capture.mjs "$GITHUB_WORKSPACE/hud-web-evidence"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hud-web-settings-evidence
+          path: hud-web-evidence/
+          if-no-files-found: error

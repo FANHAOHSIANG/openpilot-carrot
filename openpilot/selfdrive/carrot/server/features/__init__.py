@@ -1,6 +1,11 @@
 from aiohttp import web
 
 from . import (
+  adas_readonly,
+  assistant_connection,
+  assistant_drive,
+  assistant_settings,
+  assistant_tools,
   bluetooth,
   carrot_navi,
   cars,
@@ -32,6 +37,13 @@ from . import (
 
 
 def register_all(app: web.Application) -> None:
+  from . import forced_offroad
+  forced_offroad.register(app)
+  adas_readonly.register(app)
+  assistant_connection.register(app)
+  assistant_drive.register(app)
+  assistant_settings.register(app)
+  assistant_tools.register(app)
   bluetooth.register(app)
   static.register(app)
   intro.register(app)

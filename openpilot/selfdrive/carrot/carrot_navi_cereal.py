@@ -6,6 +6,10 @@ import threading
 import time
 from typing import Any, TYPE_CHECKING
 
+from openpilot.selfdrive.carrot.amap_exit_display import amap_exit_display_payload
+from openpilot.selfdrive.carrot.amap_link_phase_display import link_phase_payload
+from openpilot.selfdrive.carrot.carrot_pre_adjust import pre_adjust_payload, shared_pre_adjust_payload
+
 if TYPE_CHECKING:
   from openpilot.selfdrive.carrot.carrot_navi import CarrotNaviReceiver
 
@@ -16,7 +20,7 @@ PUBLISH_COALESCE_SECONDS = 0.05
 MEDIA_REQUEST_POLL_SECONDS = 0.25
 MAX_AHEAD_LANES = 8
 MAX_LANE_VALUES = 16
-MAX_ROUTE_POINTS = 256
+MAX_ROUTE_POINTS = 4096
 MAX_ROAD_LIMIT_KPH = 200
 ROAD_LIMIT_STEP_KPH = 10
 WEB_BOOTSTRAP_KIND = "web_render"
@@ -158,6 +162,8 @@ def build_carrot_navi_payload(snapshot: dict[str, Any], publish_mono_ns: int | N
   section = _dict(speed.get("section"))
   road_limit_kph = _valid_road_limit_kph(speed.get("road_limit_kph"))
   road_limit_valid = road_limit_kph is not None
+  publish_mono_ns = time.monotonic_ns() if publish_mono_ns is None else publish_mono_ns
+  pre_target, pre_deadline = pre_adjust_payload(speed_record, publish_mono_ns)
 
   traffic_record = _record(snapshot, "traffic_signal")
   traffic = _dict(traffic_record.get("value")) if traffic_record.get("present") else {}
@@ -168,24 +174,37 @@ def build_carrot_navi_payload(snapshot: dict[str, Any], publish_mono_ns: int | N
   right_valid, right_on, right_remain = _signal_light(lights.get("right"))
   uturn_valid, uturn_on, uturn_remain = _signal_light(lights.get("uturn"))
   ui_counter = _dict(traffic.get("ui_counter"))
+  ui_remain = ui_counter.get("remain_sec")
+  if traffic.get("source") == "amap_link" and (type(ui_remain) is not int or not 1 <= ui_remain <= 999):
+    ui_remain = None
 
   crossroad_record = _record(snapshot, "crossroad")
   crossroad = _dict(crossroad_record.get("value")) if crossroad_record.get("present") else {}
 
   route_record = _record(snapshot, "route")
   route = _dict(route_record.get("value")) if route_record.get("present") else {}
+  # Preserve the complete external route. Never clamp bad coordinates or
+  # silently truncate a long route into a different destination.
   polyline = []
-  for point_value in _list(route.get("polyline"))[:MAX_ROUTE_POINTS]:
-    point = _dict(point_value)
-    if point.get("lat") is None or point.get("lon") is None:
-      continue
-    polyline.append({
-      "latitude": _finite(point.get("lat"), minimum=-90.0, maximum=90.0),
-      "longitude": _finite(point.get("lon"), minimum=-180.0, maximum=180.0),
-    })
+  raw_points = _list(route.get("polyline"))
+  route_invalid = len(raw_points) > MAX_ROUTE_POINTS
+  if not route_invalid:
+    for point_value in raw_points:
+      point = _dict(point_value)
+      lat, lon = point.get("lat"), point.get("lon")
+      if (isinstance(lat, bool) or isinstance(lon, bool)
+          or not isinstance(lat, (int, float)) or not isinstance(lon, (int, float))
+          or not -90 <= lat <= 90 or not -180 <= lon <= 180):
+        route_invalid = True
+        break
+      polyline.append({"latitude": float(lat), "longitude": float(lon)})
+  if route_invalid:
+    polyline = []
+    route_record = {**route_record, "present": False}
 
   status_record = _record(snapshot, "navigation_status")
   status = _dict(status_record.get("value")) if status_record.get("present") else {}
+  shared_source, shared_deadline = shared_pre_adjust_payload(status_record, _record(snapshot, "guidance_current"), publish_mono_ns)
 
   return {
     "schemaVersion": SCHEMA_VERSION,
@@ -204,6 +223,7 @@ def build_carrot_navi_payload(snapshot: dict[str, Any], publish_mono_ns: int | N
     },
     "guidanceCurrent": _guidance(snapshot, "guidance_current"),
     "guidanceNext": _guidance(snapshot, "guidance_next"),
+    "amapExitInfo": amap_exit_display_payload(snapshot, publish_mono_ns),
     "laneCurrent": _lane(lane_record, lane_value),
     "laneAhead": [
       _lane(ahead_record, value)
@@ -213,6 +233,9 @@ def build_carrot_navi_payload(snapshot: dict[str, Any], publish_mono_ns: int | N
       "meta": _meta(speed_record),
       "currentKph": _finite(speed.get("current_kph"), minimum=0.0, maximum=300.0),
       "roadLimitValid": road_limit_valid,
+      "preAdjustValid": pre_target > 0,
+      "preAdjustKph": pre_target,
+      "preAdjustDeadlineMonoTimeNanos": pre_deadline,
       "roadLimitKph": _integer(road_limit_kph, minimum=0, maximum=MAX_ROAD_LIMIT_KPH),
       "sdiPresent": bool(sdi),
       "sdiType": _integer(sdi.get("type"), default=-1, minimum=-1, maximum=100_000),
@@ -261,8 +284,9 @@ def build_carrot_navi_payload(snapshot: dict[str, Any], publish_mono_ns: int | N
       "uturnValid": uturn_valid,
       "uturnOn": uturn_on,
       "uturnRemainSec": uturn_remain,
-      "uiCounterValid": ui_counter.get("remain_sec") is not None,
-      "uiCounterRemainSec": _integer(ui_counter.get("remain_sec"), minimum=0, maximum=999),
+      **link_phase_payload(snapshot, publish_mono_ns),
+      "uiCounterValid": ui_remain is not None,
+      "uiCounterRemainSec": _integer(ui_remain, minimum=0, maximum=999),
     },
     "crossroad": {
       "meta": _meta(crossroad_record),
@@ -286,6 +310,8 @@ def build_carrot_navi_payload(snapshot: dict[str, Any], publish_mono_ns: int | N
       "guidanceActive": bool(status.get("guidance_active", False)),
       "offRoute": bool(status.get("off_route", False)),
       "routePresent": bool(status.get("route_present", False)),
+      "sharedPreAdjustSource": shared_source,
+      "sharedPreAdjustDeadlineMonoTimeNanos": shared_deadline,
     },
   }
 
@@ -421,3 +447,4 @@ class CarrotNaviCerealPublisher:
       except Exception as exc:
         self.receiver.record_cereal_publish(str(exc))
         last_publish = time.monotonic()
+

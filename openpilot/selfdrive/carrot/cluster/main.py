@@ -53,7 +53,7 @@ from cluster_gamepad import DualSenseSimulator
 from cluster_git_status import GitBranchStatusProvider
 from cluster_gles_dmabuf import DirectNv12DmabufError
 from cluster_gles_readback import DirectNv12ReadbackError
-from cluster_display import CLUSTER_LANGUAGE_KO, normalize_cluster_language, normalize_metric_setting
+from cluster_display import CLUSTER_LANGUAGE_ZH_TW, normalize_cluster_language, normalize_metric_setting
 from cluster_h264_pipeline import (
     DEFAULT_H264_DEVICE,
     DEFAULT_H264_ENCODER_ALIGN,
@@ -252,19 +252,30 @@ class ClusterDisplayPreferencesParamReader:
 
     def read(self) -> tuple[str, bool]:
         if self._params is None:
-            return CLUSTER_LANGUAGE_KO, True
+            return CLUSTER_LANGUAGE_ZH_TW, True
         try:
             language = normalize_cluster_language(
                 self._params.get("LanguageSetting", return_default=True),
-                default=CLUSTER_LANGUAGE_KO,
+                default=CLUSTER_LANGUAGE_ZH_TW,
             )
+            # Direct display override is not included in the remote HUD snapshot.
+            # Older installations or invalid values fall back to device language.
+            try:
+                override = self._params.get("ClusterHudLanguage", return_default=True)
+                if isinstance(override, bytes):
+                    override = override.decode("ascii")
+                language = {"1": "zh-TW", "2": "en", "3": "ko"}.get(str(override), language)
+            except Exception:
+                # A native Params extension from before this optional key was
+                # registered can raise UnknownKeyName, not KeyError.
+                pass
             is_metric = normalize_metric_setting(
                 self._params.get("IsMetric", return_default=True),
                 default=True,
             )
             return language, is_metric
         except Exception:
-            return CLUSTER_LANGUAGE_KO, True
+            return CLUSTER_LANGUAGE_ZH_TW, True
 
 
 class ClusterClockVisibilityParamReader:
@@ -419,6 +430,25 @@ class ClusterPanelLayoutParamReader:
             return normalize_cluster_panel_layout(self._params.get_int(CLUSTER_PANEL_LAYOUT_PARAM))
         except Exception:
             return CLUSTER_PANEL_LAYOUT_DRIVING_LEFT
+
+
+class ClusterDrivingOverlayParamReader:
+    def __init__(self) -> None:
+        try:
+            from openpilot.common.params import Params
+            self._params = Params()
+        except Exception:
+            self._params = None
+
+    def visible(self, key: str, default: bool) -> bool:
+        if self._params is None:
+            return default
+        try:
+            value = self._params.get(key)
+            return bool(int(value)) if value is not None else default
+        except Exception:
+            # Optional presentation preferences must not stop HUD output.
+            return default
 
 
 class ClusterRadarInfoParamReader:
@@ -790,10 +820,10 @@ def run_demo(
     param_language, param_is_metric = (
         display_pref_param_reader.read()
         if display_pref_param_reader is not None
-        else (CLUSTER_LANGUAGE_KO, True)
+        else (CLUSTER_LANGUAGE_ZH_TW, True)
     )
     active_language = (
-        normalize_cluster_language(language, default=CLUSTER_LANGUAGE_KO)
+        normalize_cluster_language(language, default=CLUSTER_LANGUAGE_ZH_TW)
         if language is not None
         else param_language
     )
@@ -836,6 +866,7 @@ def run_demo(
         if panel_layout_override is not None
         else panel_layout_param_reader.read()
     )
+    overlay_params = ClusterDrivingOverlayParamReader()
     radar_info_param_reader = ClusterRadarInfoParamReader()
     active_radar_info_mode = radar_info_param_reader.read()
     radar_display_param_reader = ClusterRadarDisplayParamReader()
@@ -857,6 +888,7 @@ def run_demo(
         language=active_language,
         is_metric=active_is_metric,
     )
+    renderer.show_indicator_info = overlay_params.visible("ClusterHudIndicatorInfo", True)
     print(
         f"Display preferences initial: language={active_language} units={'metric' if active_is_metric else 'imperial'}",
         flush=True,
@@ -1182,7 +1214,7 @@ def run_demo(
             if display_pref_param_reader is not None and now >= next_display_pref_param_read:
                 param_language, param_is_metric = display_pref_param_reader.read()
                 next_language = (
-                    normalize_cluster_language(language, default=CLUSTER_LANGUAGE_KO)
+                    normalize_cluster_language(language, default=CLUSTER_LANGUAGE_ZH_TW)
                     if language is not None
                     else param_language
                 )
@@ -1244,6 +1276,9 @@ def run_demo(
                     renderer.set_panel_layout(next_panel_layout)
                 next_panel_layout_param_read = now + PANEL_LAYOUT_PARAM_POLL_SECONDS
             if now >= next_radar_param_read:
+                renderer.show_indicator_info = overlay_params.visible("ClusterHudIndicatorInfo", True)
+                renderer.show_floating_arrows = overlay_params.visible("ClusterHudFloatingArrows", False)
+                renderer.show_speed_limit_sign = overlay_params.visible("ClusterHudSpeedLimitSign", True)
                 next_radar_info_mode = radar_info_param_reader.read()
                 if next_radar_info_mode != active_radar_info_mode:
                     print(
@@ -2315,7 +2350,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--language",
-        choices=("ko", "en"),
+        choices=("ko", "en", "zh-TW"),
         default=None,
         help="Cluster text language override. Default follows LanguageSetting.",
     )

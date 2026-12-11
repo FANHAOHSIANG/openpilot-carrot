@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
+from c4_hud_style import Appearance, DEFAULT
 from cluster_config import DEFAULT_LANE_WIDTH_M, WHITE
 
 CruiseDisplayState = Literal["off", "paused", "engaged"]
@@ -204,6 +205,10 @@ class NaviLiveState:
     crossroad: NaviCrossroadInfo | None = None
     route: NaviRouteInfo | None = None
     status: NaviStatusInfo | None = None
+    amap_exit_name: str = ""
+    amap_exit_deadline_s: float = 0.0
+    amap_exit_direction: str = ""
+    amap_route_remaining_text: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -230,6 +235,10 @@ class NaviTrafficLightInfo:
     right_on: bool | None = None
     uturn_on: bool | None = None
     meta: NaviItemMeta | None = None
+    counter_s: int | None = None
+    source: str = ""
+    experimental_phase_raw: int = -1
+    experimental_phase_deadline_s: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -319,6 +328,7 @@ class RadarPoint:
     in_my_lane: int | None = None
     motion_consistent: bool | None = None
     promotion_held: bool = False
+    cross_traffic_paint_until_s: float | None = None
 
 
 RADAR_ZERO_POSITION_EPS_M = 1e-3
@@ -393,10 +403,13 @@ class ClusterUiState:
     surround_view_active: bool
     lanes: tuple[LaneMarking, ...]
     onroad: bool = False
+    car_fingerprint: str = ""
+    ego_brake_lights: bool | None = None
     active_lane_line: bool | None = None
     camera_view_mode: int = 0
     extra_left_lane_visible: bool = False
     extra_right_lane_visible: bool = False
+    road_edge_filter_active: bool = False
     left_road_edge_offset: float | None = None
     right_road_edge_offset: float | None = None
     left_road_edge_points: tuple[ModelPathPoint, ...] = ()
@@ -508,9 +521,15 @@ class ClusterUiState:
     cruise_override_kph: float | None = None
     cruise_override_label: str | None = None
     cruise_override_color_mode: int = 0
+    vehicle_navi_curve_speed_kph: float | None = None
+    vehicle_navi_curve_is_ramp: bool = False
+    vehicle_navi_junction_badge: str = ""
     recorded_cutin_active: bool = False
     recorded_cutin_sound: bool = False
     alert: ClusterAlert | None = None
+    c4_appearance: Appearance = DEFAULT
+    c4_received: float = 0.0
+    c4_fresh_until: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)

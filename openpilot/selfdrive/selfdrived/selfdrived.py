@@ -13,7 +13,7 @@ from openpilot.common.params import Params
 from openpilot.common.impact_dashcam import ImpactDashcam
 from openpilot.common.realtime import config_realtime_process, Priority, Ratekeeper, DT_CTRL
 from openpilot.common.swaglog import cloudlog
-from openpilot.common.runtime_diagnostics import communication_snapshot
+from openpilot.common.runtime_diagnostics import communication_snapshot, RuntimeDiagnostics
 from openpilot.common.gps import get_gps_location_service
 
 from openpilot.selfdrive.car.car_specific import CarSpecificEvents
@@ -23,6 +23,7 @@ from openpilot.selfdrive.selfdrived.events import Events, ET, EmptyAlert
 from openpilot.selfdrive.selfdrived.helpers import ExcessiveActuationCheck
 from openpilot.selfdrive.selfdrived.state import StateMachine
 from openpilot.selfdrive.selfdrived.impact_detector import ImpactDetector
+from openpilot.selfdrive.selfdrived.vehicle_faults import VehicleFaultMonitor
 from openpilot.selfdrive.controls.lib.radar_only_warning import RadarOnlyWarning
 from openpilot.selfdrive.carrot.radar_motion.timing import front_radar_distance_delay_s
 from openpilot.selfdrive.selfdrived.alertmanager import AlertManager, set_offroad_alert
@@ -130,6 +131,7 @@ class SelfdriveD:
     self.enabled = False
     self.active = False
     self.mismatch_counter = 0
+    self.vehicle_fault_monitor = VehicleFaultMonitor()
     self.cruise_mismatch_counter = 0
     self.last_steering_pressed_frame = 0
     self.distance_traveled = 0
@@ -160,15 +162,18 @@ class SelfdriveD:
     self.rk = Ratekeeper(100, print_delay_threshold=None)
 
     self.atc_type_last = ""
+    self.atc_lane_change_state_last = None
     self.atc_turn_start = 0
     self.atc_turn_direction = LaneChangeDirection.none
 
 
     # some comma three with NVMe experience NVMe dropouts mid-drive that
     # cause loggerd to crash on write, so ignore it only on that platform
-    self.ignored_processes = set()
+    # Optional map preview expires in CarrotMan if its worker stops. Its
+    # absence must not turn loss of map assistance into a control disengagement.
+    self.ignored_processes = {'osmd'}
     if HARDWARE.get_device_type() == 'tici' and os.path.exists('/dev/nvme0'):
-      self.ignored_processes = {'loggerd', }
+      self.ignored_processes.add('loggerd')
 
     # Determine startup event
     self.startup_event = EventName.startup #if build_metadata.openpilot.comma_remote and build_metadata.tested_channel else EventName.startupMaster
@@ -386,6 +391,14 @@ class SelfdriveD:
     elif self.sm['modelV2'].meta.laneChangeState in (LaneChangeState.laneChangeStarting,
                                                     LaneChangeState.laneChangeFinishing):
       self.events.add(EventName.laneChange)
+
+    if self.vehicle_fault_monitor.update_pandas(
+        self.sm['pandaStates'], self.sm.logMonoTime['pandaStates'] * 1e-9,
+        valid=self.sm.all_checks(['pandaStates'])):
+      self.events.add(EventName.pandaCanFault)
+    if self.vehicle_fault_monitor.update_scc(
+        CS.stockSccFault, CS.radarInput.receiveMonoTime * 1e-9, valid=CS.canValid and not CS.canTimeout):
+      self.events.add(EventName.stockSccFault)
 
     for i, pandaState in enumerate(self.sm['pandaStates']):
       # All pandas must match the list of safetyConfigs, and if outside this list, must be silent or noOutput
@@ -724,12 +737,28 @@ class SelfdriveD:
     self.AM.process_alerts(self.sm.frame, clear_event_types)
 
   def update_atc_events(self):
+    # Announce an actual ATC lane start once, including preparation-distance
+    # requests and subsequent lanes. A navigation phase change is not a start.
+    if not self.sm.alive['modelV2'] or not self.sm.valid['modelV2']:
+      self.atc_lane_change_state_last = None
+    elif self.sm.updated['modelV2']:
+      meta = self.sm['modelV2'].meta
+      if (meta.laneChangeState == LaneChangeState.laneChangeStarting and
+          meta.atcLaneChange and
+          self.atc_lane_change_state_last in (LaneChangeState.off, LaneChangeState.preLaneChange) and
+          self.sm.alive['carrotMan'] and self.sm.valid['carrotMan']):
+        # Cereal enum readers compare equal to integer constants but hash by
+        # their string name, so integer-key dictionary lookup drops real cues.
+        direction = str(meta.laneChangeDirection)
+        atc_type = self.sm['carrotMan'].atcType.removesuffix(' prepare')
+        if direction in ('left', 'right') and atc_type in (f'fork {direction}', f'atc {direction}', f'turn {direction}'):
+          self.events.add(EventName.audioLaneChange)
+      self.atc_lane_change_state_last = meta.laneChangeState
     if self.sm.alive['carrotMan']:
       atc_type = self.sm['carrotMan'].atcType
       if atc_type != self.atc_type_last:
         if "prepare" not in atc_type and "prepare" in self.atc_type_last: # fork left/right prepare -> fork left/right
-          if "fork" in atc_type:
-            self.events.add(EventName.audioLaneChange)
+          pass
         elif "prepare" in atc_type:
           pass
         elif "turn" in atc_type and "turn" not in self.atc_type_last:   # fork left/right -> turn left/right
@@ -775,7 +804,9 @@ class SelfdriveD:
     self.events_prev = self.events.names.copy()
 
   def step(self):
+    started = time.monotonic()
     CS = self.data_sample()
+    sampled = time.monotonic()
     self.update_impact_dashcam(CS)
     self.update_events(CS)
     if self.impact_dashcam.pending:
@@ -789,7 +820,13 @@ class SelfdriveD:
     self.update_system_ready_alert(CS)
     self.update_nnff_alert(CS)
 
+    evaluated = time.monotonic()
     self.publish_selfdriveState(CS)
+    if getattr(self, "runtime_diagnostics", None) is not None:
+      self.runtime_diagnostics.record(sample_ms=(sampled - started) * 1000,
+                                      evaluate_ms=(evaluated - sampled) * 1000,
+                                      publish_ms=(time.monotonic() - evaluated) * 1000,
+                                      total_ms=(time.monotonic() - started) * 1000)
 
     self.CS_prev = CS
 
@@ -807,6 +844,7 @@ class SelfdriveD:
       time.sleep(0.1)
 
   def run(self):
+    self.runtime_diagnostics = RuntimeDiagnostics("selfdrived", cloudlog.event, peak_metric="total_ms")
     e = threading.Event()
     t = threading.Thread(target=self.params_thread, args=(e, ))
     try:
@@ -820,8 +858,8 @@ class SelfdriveD:
 
 
 def main():
-  # Pair short 100Hz state/control work on core6, leaving core4 for planning
-  # and radar preprocessing. Camerad remains SCHED_OTHER on the same core.
+  # Keep the 100 Hz state loop with controlsd on CPU 6. CPU 7 hosts modeld
+  # and the lower-priority driver-monitoring model; preserve their CPU headroom.
   config_realtime_process(6, Priority.CTRL_HIGH)
   s = SelfdriveD()
   s.run()

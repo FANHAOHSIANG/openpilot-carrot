@@ -18,10 +18,11 @@ window.CarrotDeviceLanguageOptions = Object.freeze(
     : [
         { code: "main_en", name: "English" },
         { code: "main_ko", name: "한국어" },
+        { code: "zh-CHT", name: "繁體中文" },
       ]
 );
 
-let LANG = "en";
+let LANG = "zh";
 
 
 function normalizeLangCode(raw) {
@@ -71,14 +72,7 @@ function detectDefaultLang() {
   const deviceLang = normalizeLangCode(window.__CARROT_BOOTSTRAP__?.deviceLanguage);
   if (deviceLang) return deviceLang;
 
-  const browserLangs = Array.isArray(navigator.languages) && navigator.languages.length
-    ? navigator.languages
-    : [navigator.language, navigator.userLanguage];
-  for (const candidate of browserLangs) {
-    const normalized = normalizeLangCode(candidate);
-    if (normalized) return normalized;
-  }
-  return "en";
+  return "zh";
 }
 
 LANG = detectDefaultLang();
@@ -159,7 +153,7 @@ function updateLangLabel() {
     btnSettingLang.textContent = label;
     btnSettingLang.title = label;
   }
-  document.documentElement.lang = LANG;
+  document.documentElement.lang = LANG === "zh" ? "zh-Hant-TW" : LANG;
 }
 
 function formatUIText(text, vars = {}) {
@@ -250,20 +244,23 @@ function renderUIText() {
   setText("userSystemTitle", getUIText("user_system", "User / System"));
   setText("toolsQuickLinkTitle", getUIText("quick_link", "Link"));
   setText("userSettingsTitle", getUIText("section_settings_backup", "Settings"));
+  setText("btnToolsNavigation", getUIText("tools_navigation_map", "Navigation map / search"));
+  setText("btnToolsBluetooth", getUIText("tools_bluetooth", "Bluetooth remotes"));
   setText("btnToolsCarSelect", getUIText("car_select", "Car Select"));
   setText("btnToolsLanguage", getUIText("language", "Language"));
   setText("btnToolsWebSettings", getUIText("web_settings", "Web Settings"));
+  setText("toolsAssistantLabel", getUIText("assistant_title", "ChatGPT assistant"));
   setText("btnDeviceInfo", getUIText("info", "Info"));
-  setText("btnGitBranch", "change branch");
-  setText("btnGitResetRepo", "reset repo");
-  setText("btnDeviceLang", "Device Lang");
-  setText("btnResetCalib", "Reset Calib");
-  setText("btnSendTmuxLog", "capture tmux");
-  setText("btnSendTmuxServerLog", "send tmux");
-  setText("btnDeleteVideos", "delete all videos");
-  setText("btnDeleteLogs", "delete all logs");
-  setText("btnRebuildAll", "Rebuild All");
-  setText("btnReboot", "Reboot");
+  setText("btnGitBranch", getUIText("change_branch", "change branch"));
+  setText("btnGitResetRepo", getUIText("reset_repo", "reset repo"));
+  setText("btnDeviceLang", getUIText("device_lang", "Device Lang"));
+  setText("btnResetCalib", getUIText("reset_calib", "Reset Calib"));
+  setText("btnSendTmuxLog", getUIText("capture_tmux", "capture tmux"));
+  setText("btnSendTmuxServerLog", getUIText("send_tmux", "send tmux"));
+  setText("btnDeleteVideos", getUIText("delete_all_videos", "delete all videos"));
+  setText("btnDeleteLogs", getUIText("delete_all_logs", "delete all logs"));
+  setText("btnRebuildAll", getUIText("rebuild_all", "Rebuild All"));
+  setText("btnReboot", getUIText("reboot", "Reboot"));
   setText("btnBackupSettings", getUIText("backup", "Backup"));
   setText("btnRestoreSettings", getUIText("restore", "Restore"));
   setText("btnQrBackupSettings", getUIText("qr_backup", "QR Backup"));

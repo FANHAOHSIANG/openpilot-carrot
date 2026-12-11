@@ -7,9 +7,10 @@ import time
 
 
 class RuntimeDiagnostics:
-  def __init__(self, component, emit, interval=1.0, *, peak_metric=None):
+  def __init__(self, component, emit, interval=1.0, *, peak_metric=None, peak_metrics=()):
     self.component, self.emit, self.interval = component, emit, interval
     self.peak_metric, self.peak_sample = peak_metric, None
+    self.peak_metrics, self.peak_samples = tuple(peak_metrics), {}
     self.started = time.monotonic()
     self.samples = {}
     self.frames = 0
@@ -47,6 +48,12 @@ class RuntimeDiagnostics:
         # One owned, correlated frame, not independently selected phase maxima.
         self.peak_sample = {'mono_time': now, 'context': dict(context or {}),
                             'metrics': {k: v for k, v in values.items() if math.isfinite(v)}}
+    for name in self.peak_metrics:
+      value = values.get(name, float('nan'))
+      previous = self.peak_samples.get(name)
+      if math.isfinite(value) and (previous is None or value > previous['metrics'][name]):
+        self.peak_samples[name] = {'mono_time': now, 'context': dict(context or {}),
+                                   'metrics': {k: v for k, v in values.items() if math.isfinite(v)}}
     if now - self.started < self.interval:
       return
     metrics = {k: {'mean': round(s / n, 3), 'max': round(mx, 3), 'count': n}
@@ -60,6 +67,9 @@ class RuntimeDiagnostics:
     self.sched_prev = sched
     seconds, frames = now - self.started, self.frames
     peak = {'peak_sample': self.peak_sample} if self.peak_sample is not None else {}
+    if self.peak_samples:
+      peak['peak_samples'] = self.peak_samples
+    self.peak_samples = {}
     self.peak_sample = None
     self.started, self.frames, self.samples = now, 0, {}
     try:
@@ -69,6 +79,22 @@ class RuntimeDiagnostics:
     except Exception:
       # A logging failure must not interrupt model inference or control planning.
       pass
+
+
+class PhaseTiming:
+  """One frame's wall/thread-CPU phase durations, without logging or file I/O."""
+  def __init__(self):
+    self.reset()
+
+  def reset(self):
+    self.metrics = {}
+    self.wall_ns, self.cpu_ns = time.monotonic_ns(), time.thread_time_ns()
+
+  def mark(self, name):
+    wall_ns, cpu_ns = time.monotonic_ns(), time.thread_time_ns()
+    self.metrics[f'{name}_ms'] = (wall_ns - self.wall_ns) / 1e6
+    self.metrics[f'{name}_cpu_ms'] = (cpu_ns - self.cpu_ns) / 1e6
+    self.wall_ns, self.cpu_ns = wall_ns, cpu_ns
 
 
 def communication_snapshot(sm, services):
@@ -91,3 +117,36 @@ def communication_snapshot(sm, services):
       'ignore_freq': service in sm.ignore_average_freq or service in sm.ignore_alive,
     }
   return result
+
+
+class InputValidityDiagnostics:
+  """Record the upstream check failure, without changing admission or validity."""
+  def __init__(self, component, emit):
+    self.component, self.emit = component, emit
+    self.last_failure = None
+    self.next_emit = 0.
+
+  def record(self, sm, valid, services):
+    if valid:
+      self.last_failure = None
+      return
+    now = time.monotonic()
+    if now < self.next_emit:
+      return
+    self.next_emit = now + 1.
+    try:
+      snapshot = communication_snapshot(sm, services)
+    except (AttributeError, KeyError, TypeError, ValueError):
+      return
+    failed = {k: v for k, v in snapshot.items()
+              if (not v['valid'] and not v['ignore_valid']) or
+                 (not v['alive'] and not v['ignore_alive']) or
+                 (not v['freq_ok'] and not v['ignore_freq'])}
+    signature = tuple((k, v['valid'], v['alive'], v['freq_ok']) for k, v in failed.items())
+    if signature == self.last_failure:
+      return
+    self.last_failure = signature
+    try:
+      self.emit('inputValidity', component=self.component, timing=failed)
+    except Exception:
+      pass

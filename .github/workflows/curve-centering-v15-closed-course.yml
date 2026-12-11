@@ -1,0 +1,34 @@
+name: V1.5 closed-course candidate regression
+on:
+  push:
+    branches: [test/curve-centering-v15-closed-course-20261204]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m openpilot.tools.curve_centering_v15_control_regression
+      - run: python openpilot/tools/curve_centering_v15_experiment.py
+      - run: python -m openpilot.selfdrive.carrot.curve_centering_v2_observe --self-test
+      - run: python -m py_compile openpilot/selfdrive/controls/controlsd.py
+      - name: Verify persistent opt-in and V2 default
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          p = {x["name"]:x for x in json.loads(Path("openpilot/selfdrive/carrot_settings.json").read_text())["params"]}
+          assert p["ModelCurveCentering"]["default"] == 0
+          assert p["ModelCurveCenteringV15ClosedCourse"]["default"] == 0
+          assert p["CurveCenteringV2Observe"]["default"] == 1
+          keys = Path("openpilot/common/params_keys.h").read_text()
+          assert '{"ModelCurveCenteringV15ClosedCourse", {PERSISTENT, BOOL, "0"}}' in keys
+          code = Path("openpilot/selfdrive/controls/controlsd.py").read_text()
+          assert 'v15_enabled = self.curve_centering_enabled and self.params.get_bool("ModelCurveCenteringV15ClosedCourse")' in code
+          assert 'gentle_bend_test=self.curve_centering_v15_enabled' in code
+          PY

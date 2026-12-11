@@ -2,6 +2,7 @@
 import time
 import numpy as np
 
+from openpilot.cereal import log
 import openpilot.cereal.messaging as messaging
 from opendbc.car.interfaces import ACCEL_MIN, ACCEL_MAX
 from openpilot.common.constants import CV
@@ -25,11 +26,15 @@ from openpilot.selfdrive.controls.lib.longitudinal_preview import (
 from openpilot.selfdrive.controls.lib.turn_accel import get_future_curvature, limit_accel_in_turns
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX, V_CRUISE_UNSET
 from openpilot.common.swaglog import cloudlog
+from openpilot.common.runtime_diagnostics import InputValidityDiagnostics
 from openpilot.common.params import Params
+from opendbc.car.hyundai.phase1 import phase1_enabled
+from openpilot.selfdrive.controls.lib.hkg_phase1 import CurveSpeedEnvelope
 from openpilot.common.stopping_params import get_stopping_speed
 from openpilot.selfdrive.carrot.carrot_man_input import get_carrot_man
 from openpilot.selfdrive.carrot.signal_stop_prepare import PrepareAccel
 from openpilot.selfdrive.controls.lib.cruise_coasting import CruiseCoastingPlan, coasting_percent, no_coasting_lead
+from openpilot.selfdrive.controls.lib.tesla_traffic_stop import STOP_BUFFER, create_tesla_traffic_stop
 
 
 LON_MPC_STEP = 0.2  # first step is 0.2s
@@ -88,10 +93,49 @@ class LongitudinalPlanner:
     self.v_cruise_kph = 0.0
 
     self.params = Params()
+    self.hkg_curve = CurveSpeedEnvelope()
+    self.hkg_curve_ceiling = None
+    self.hkg_phase1_enabled = False
     self.coasting = CruiseCoastingPlan()
     self.coasting_percent = 0
     self.coasting_param_time = 1.0
     self.coasting_target = 0.0
+    self.tesla_traffic_stop = create_tesla_traffic_stop(CP)
+    self.tesla_traffic_decision = None
+    self.tesla_traffic_blended = False
+    self._tesla_traffic_status = None
+    self._tesla_traffic_log_ns = 0
+
+  def update_tesla_traffic_stop(self, sm, carrot, reset_state, now=None):
+    if self.tesla_traffic_stop is None:
+      return
+    now = time.clock_gettime_ns(getattr(time, "CLOCK_BOOTTIME", time.CLOCK_MONOTONIC)) if now is None else now
+    decision = self.tesla_traffic_stop.update(
+      sm['carState'], now, engaged=sm['selfdriveState'].enabled,
+      control_active=(not reset_state and sm['carControl'].longActive and sm.all_checks(
+        service_list=['carState', 'carControl', 'selfdriveState', 'controlsState', 'modelV2'])),
+    )
+    self.tesla_traffic_decision = decision
+    if decision.fault:
+      carrot.events.add(log.OnroadEvent.EventName.teslaTrafficStopTakeover)
+    elif decision.warn:
+      carrot.events.add(log.OnroadEvent.EventName.teslaTrafficStopWarning)
+    if decision.reason != self._tesla_traffic_status or (decision.active and now - self._tesla_traffic_log_ns >= 1_000_000_000):
+      cloudlog.event("tesla_can_traffic_stop", reason=decision.reason, active=decision.active,
+                     distance=decision.distance, required_decel=decision.required_decel,
+                     sample_ns=int(sm['carState'].teslaTrafficControl.sampleMonoTime))
+      self._tesla_traffic_status, self._tesla_traffic_log_ns = decision.reason, now
+
+  def apply_tesla_traffic_stop(self):
+    decision = self.tesla_traffic_decision
+    if decision is not None and decision.active:
+      self.coasting_target = 0.0
+      self.coasting.reset()
+      if decision.hold:
+        self.output_should_stop = True
+        self.output_v_target_now = 0.0
+        self.output_a_target = min(self.output_a_target, 0.0)
+        self.a_desired = min(self.a_desired, 0.0)
 
   def update_lead_tracks(self, radar_state):
     for index, lead in enumerate((radar_state.leadOne, radar_state.leadTwo)):
@@ -126,11 +170,28 @@ class LongitudinalPlanner:
       throttle_prob = 1.0
     return x, v, a, j, throttle_prob
 
+  def update_hkg_curve_speed(self, sm, cruise, reset_state):
+    self.hkg_curve_ceiling = None
+    if not self.hkg_phase1_enabled:
+      self.hkg_curve.reset()
+      return cruise
+    fresh = (sm.all_checks(['carState', 'carControl', 'selfdriveState', 'controlsState', 'modelV2'])
+             and 0. <= time.monotonic() - sm.recv_time['modelV2'] <= .2)
+    target = self.hkg_curve.update(
+      sm['carState'], sm['modelV2'], cruise, enabled=True, fresh=fresh,
+      active=(self.CP.openpilotLongitudinalControl and not reset_state and self.mpc.mode == 'acc'
+              and sm['carControl'].longActive and sm['carControl'].latActive
+              and sm['selfdriveState'].enabled), dt=self.dt)
+    if target < cruise:
+      self.hkg_curve_ceiling = target
+    return target
+
   def update(self, sm, carrot):
     self.coasting_param_time += self.dt
     if self.coasting_param_time >= 1.0:
       self.coasting_param_time = 0.0
       self.coasting_percent = coasting_percent(self.params.get_int('CruiseCoastingPercent'))
+      self.hkg_phase1_enabled = phase1_enabled(self.CP, self.params)
     self.mpc.mode = 'blended' if sm['selfdriveState'].experimentalMode else 'acc'
 
     if len(sm['carControl'].orientationNED) == 3:
@@ -159,6 +220,18 @@ class LongitudinalPlanner:
     reset_state = long_control_off if self.CP.openpilotLongitudinalControl else not sm['selfdriveState'].enabled
     # PCM cruise speed may be updated a few cycles later, check if initialized
     reset_state = reset_state or not v_cruise_initialized or carrot.soft_hold_active
+    if getattr(self, 'tesla_traffic_stop', None) is not None:
+      self.update_tesla_traffic_stop(sm, carrot, reset_state)
+      self.tesla_traffic_blended = self.mpc.mode == 'blended' and self.tesla_traffic_decision.active
+      if self.tesla_traffic_decision.active:
+        self.mpc.mode = 'acc'
+
+    if getattr(self, 'hkg_phase1_enabled', False):
+      v_cruise = self.update_hkg_curve_speed(sm, v_cruise, reset_state or force_slow_decel)
+    else:
+      self.hkg_curve_ceiling = None
+      if getattr(self, 'hkg_curve', None) is not None:
+        self.hkg_curve.reset()
 
     # No change cost when user is controlling the speed, or when standstill
     prev_accel_constraint = not (reset_state or sm['carState'].standstill)
@@ -177,7 +250,8 @@ class LongitudinalPlanner:
       accel_limits = [ACCEL_MIN, ACCEL_MAX]
       accel_limits_turns = [ACCEL_MIN, ACCEL_MAX]
 
-    coasting_turn_blocked = accel_limits_turns[1] < accel_limits[1] - 0.05
+    coasting_turn_blocked = (accel_limits_turns[1] < accel_limits[1] - 0.05
+                             or self.hkg_curve_ceiling is not None)
 
     if reset_state:
       self.v_desired_filter.x = v_ego
@@ -259,6 +333,11 @@ class LongitudinalPlanner:
       ),
       lead_track_frames=lead_track_frames,
       measured_a_ego=sm['carState'].aEgo,
+      curve_speed_ceiling=self.hkg_curve_ceiling,
+      tesla_stop_distance=(
+        max(0.0, self.tesla_traffic_decision.distance - STOP_BUFFER)
+        if self.tesla_traffic_decision is not None and self.tesla_traffic_decision.active else None
+      ),
     )
 
     self.v_desired_trajectory = np.interp(CONTROL_N_T_IDX, T_IDXS_MPC, self.mpc.v_solution)
@@ -304,8 +383,10 @@ class LongitudinalPlanner:
     preview_enabled = (
       self.mpc.mode == 'acc'
       and not reset_state
+      and self.hkg_curve_ceiling is None
       and not sm['carState'].gasPressed
       and not sm['carState'].brakePressed
+      and not (getattr(self, 'tesla_traffic_decision', None) and self.tesla_traffic_decision.active)
     )
     preview_request = get_lead_preview_request(
       carrot.myDrivingMode,
@@ -350,7 +431,7 @@ class LongitudinalPlanner:
     output_should_stop_e2e = sm['modelV2'].action.shouldStop
     output_v_target_now_e2e = sm['modelV2'].action.desiredVelocity
 
-    if self.mpc.mode == 'acc':
+    if self.mpc.mode == 'acc' and not getattr(self, 'tesla_traffic_blended', False):
       output_a_target = output_a_target_mpc
       output_v_target_now = output_v_target_mpc
       self.output_should_stop = output_should_stop_mpc
@@ -372,6 +453,8 @@ class LongitudinalPlanner:
                          force_slow_decel, coasting_turn_blocked, cutin_predecel_limit)
     self.apply_signal_stop_prepare(sm, carrot, reset_state)
     self.apply_signal_start_guard(carrot, v_ego)
+    if getattr(self, 'tesla_traffic_decision', None) is not None:
+      self.apply_tesla_traffic_stop()
 
   def apply_signal_stop_prepare(self, sm, carrot, reset_state, now=None):
     from openpilot.selfdrive.carrot.signal_stop_prepare import prepare_lead_blocked
@@ -467,6 +550,9 @@ class LongitudinalPlanner:
     plan_send = messaging.new_message('longitudinalPlan')
 
     plan_send.valid = sm.all_checks(service_list=['carState', 'controlsState', 'selfdriveState'])
+    if not hasattr(self, '_validity_diagnostics'):
+      self._validity_diagnostics = InputValidityDiagnostics('longitudinalPlan', cloudlog.event)
+    self._validity_diagnostics.record(sm, plan_send.valid, ['carState', 'controlsState', 'selfdriveState'])
 
     longitudinalPlan = plan_send.longitudinalPlan
     longitudinalPlan.modelMonoTime = sm.logMonoTime['modelV2']

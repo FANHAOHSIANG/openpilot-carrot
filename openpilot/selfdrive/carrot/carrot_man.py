@@ -32,9 +32,15 @@ from openpilot.system.hardware import PC, TICI
 from openpilot.selfdrive.navd.helpers import Coordinate
 from openpilot.selfdrive.navigation.source import RouteSource, coordinates as route_coordinates
 from openpilot.common.constants import CV
+from openpilot.common.egpu_diagnostics import append_report
 
 from openpilot.selfdrive.carrot.carrot_serv import CarrotServ
+from openpilot.selfdrive.carrot.route_speed import (
+  RouteGeometry, backward_route_speed, route_horizon, route_turn_speed_preview,
+)
 from openpilot.selfdrive.carrot.curve_speed import VisionCurveSpeed, curve_speed
+from openpilot.selfdrive.carrot.route_curve import RouteCurveSpeed
+from openpilot.selfdrive.carrot.osm_curve import OsmCurveClient
 from openpilot.selfdrive.carrot.carrot_navi_control import CarrotNaviControl, parse_carrot_navi_control
 from openpilot.selfdrive.carrot.server.services.web_settings import read_web_settings
 from openpilot.selfdrive.carrot.web_upload import (
@@ -46,12 +52,6 @@ from openpilot.selfdrive.carrot.web_upload import (
 )
 
 from openpilot.common.gps import get_gps_location_service
-
-try:
-  from shapely.geometry import LineString
-  SHAPELY_AVAILABLE = True
-except ImportError:
-  SHAPELY_AVAILABLE = False
 
 NetworkType = log.DeviceState.NetworkType
 NAVI_HTTP_PORT = 7713
@@ -153,13 +153,6 @@ def carrot_can_error(car_name: str | bytes | None, car_state_current: bool, car_
                      radar_state_current: bool, radar_state) -> bool:
   return any(carrot_can_error_sources(car_name, car_state_current, car_state, radar_state_current, radar_state))
 
-################ CarrotNavi
-## 국가법령정보센터: 도로설계기준
-#V_CURVE_LOOKUP_BP = [0., 1./800., 1./670., 1./560., 1./440., 1./360., 1./265., 1./190., 1./135., 1./85., 1./55., 1./30., 1./15.]
-#V_CRUVE_LOOKUP_VALS = [300, 150, 120, 110, 100, 90, 80, 70, 60, 50, 45, 35, 30]
-V_CURVE_LOOKUP_BP = [0., 1./800., 1./670., 1./560., 1./440., 1./360., 1./265., 1./190., 1./135., 1./85., 1./55., 1./30., 1./25.]
-V_CRUVE_LOOKUP_VALS = [300, 150, 120, 110, 100, 90, 80, 70, 60, 50, 40, 15, 5]
-
 # Haversine formula to calculate distance between two GPS coordinates
 #haversine_cache = {}
 def haversine(lon1, lat1, lon2, lat2):
@@ -228,14 +221,14 @@ def get_path_after_distance(start_index, coordinates, current_position, distance
     # Start from the closest point and calculate the path after the specified distance
     if closest_index != -1:
         path_after_distance.append(closest_point)
+        if distance_m <= 0:
+            return path_after_distance, start_index, closest_point
 
-        path_after_distance.append(coordinates[closest_index + 1])
-        total_distance = haversine(closest_point[0], closest_point[1], coordinates[closest_index + 1][0],
-                                   coordinates[closest_index + 1][1])
-
-        # Traverse the path forward from the next point
-        for i in range(closest_index + 1, len(coordinates) - 1):
-            coord1 = coordinates[i]
+        # The first partial segment can already exceed the requested horizon.
+        # Treat it like every other segment; never extrapolate backwards from
+        # the following one. Keep nearest-segment/U-turn matching unchanged.
+        for i in range(closest_index, len(coordinates) - 1):
+            coord1 = closest_point if i == closest_index else coordinates[i]
             coord2 = coordinates[i + 1]
             segment_distance = haversine(coord1[0], coord1[1], coord2[0], coord2[1])
 
@@ -248,7 +241,8 @@ def get_path_after_distance(start_index, coordinates, current_position, distance
                 break
 
             total_distance += segment_distance
-            path_after_distance.append(coord2)
+            if segment_distance > 0:
+                path_after_distance.append(coord2)
 
     return path_after_distance, start_index, closest_point
 
@@ -257,50 +251,6 @@ def calculate_angle(point1, point2):
     delta_lon = point2[0] - point1[0]
     delta_lat = point2[1] - point1[1]
     return math.degrees(math.atan2(delta_lat, delta_lon))
-
-# Convert GPS coordinates to relative x, y coordinates based on a reference point and heading
-def gps_to_relative_xy(gps_path, reference_point, heading_deg):
-    ref_lon, ref_lat = reference_point
-    relative_coordinates = []
-
-    # Convert heading from degrees to radians
-    heading_rad = math.radians(heading_deg)
-
-    for lon, lat in gps_path:
-        # Convert lat/lon differences to meters (assuming small distances for simple approximation)
-        x = (lon - ref_lon) * 40008000 * math.cos(math.radians(ref_lat)) / 360
-        y = (lat - ref_lat) * 40008000 / 360
-
-        # Rotate coordinates based on the heading angle to align with the car's direction
-        x_rot = x * math.cos(heading_rad) - y * math.sin(heading_rad)
-        y_rot = x * math.sin(heading_rad) + y * math.cos(heading_rad)
-
-        relative_coordinates.append((y_rot, x_rot))
-
-    return relative_coordinates
-
-
-# Calculate curvature given three points using a faster vector-based method
-#curvature_cache = {}
-def calculate_curvature(p1, p2, p3):
-    #key = (p1, p2, p3)
-    #if key in curvature_cache:
-    #    return curvature_cache[key]
-
-    v1 = (p2[0] - p1[0], p2[1] - p1[1])
-    v2 = (p3[0] - p2[0], p3[1] - p2[1])
-
-    cross_product = v1[0] * v2[1] - v1[1] * v2[0]
-    len_v1 = math.sqrt(v1[0] ** 2 + v1[1] ** 2)
-    len_v2 = math.sqrt(v2[0] ** 2 + v2[1] ** 2)
-
-    if len_v1 * len_v2 == 0:
-        curvature = 0
-    else:
-        curvature = cross_product / (len_v1 * len_v2 * len_v1)
-
-    #curvature_cache[key] = curvature
-    return curvature
 
 class CarrotMan:
   def __init__(self):
@@ -327,6 +277,8 @@ class CarrotMan:
     self.remote_addr = None
 
     self.vision_curve_speed = VisionCurveSpeed()
+    self.route_curve_speed = RouteCurveSpeed()
+    self.osm_curve = OsmCurveClient()
     self.carrot_curve_speed_params()
 
     self.is_running = True
@@ -486,7 +438,12 @@ class CarrotMan:
 
 
   def _select_navigation_route(self, carrot_navi):
-    selected = self.route_source.select(self.carrot_serv._external_navigation_connected(), carrot_navi)
+    vehicle_navi_active = bool(
+      getattr(self.carrot_serv, 'vehicle_navi_tbt_active', False) or
+      getattr(self.carrot_serv, 'vehicle_navi_guidance', None) is not None
+    )
+    selected = self.route_source.select(self.carrot_serv._external_route_connected(), carrot_navi,
+                                        vehicle_navi_active=vehicle_navi_active)
     if selected is not None:
       self.navi_points = [(c['longitude'], c['latitude']) for c in selected]
       self.navi_points_start_index = 0
@@ -501,98 +458,111 @@ class CarrotMan:
       self.send_routes([{'latitude': lat, 'longitude': lon} for lat, lon in self.route_source.selected[1]], selected=True)
 
   def carrot_navi_route(self):
+    now = time.monotonic()
+    serv, sm = self.carrot_serv, self.sm
+    serv.atc_curve_speed = None
+    serv.atc_broad_curve_speed = None
+    onroad = self.params.get_bool("IsOnroad")
+    enabled = self.params.get_bool("OsmCurveSpeedEnabled")
+    osm_disabled = getattr(self, 'osm_curve_enabled_last', enabled) and not enabled
+    self.osm_curve_enabled_last = enabled
+    position_time = serv.last_calculate_gps_time if getattr(serv, 'position_heading_valid', False) else -1.0
+    position, heading = (serv.vpPosPointLon, serv.vpPosPointLat), serv.bearing
+    # OSM is WGS84 geometry independent of the navigation owner's phone feed.
+    # Keep one device source rather than switching at each phone timeout.
+    if not self.navi_points_active:
+      fix = serv._gps_sources().device_preview(now, sm['carState'].vEgo)
+      position = (fix.longitude, fix.latitude) if fix else (0., 0.)
+      heading, position_time = (fix.heading, fix.stamp) if fix else (0., -1.)
+    device = sm['deviceState']
+    wifi = (sm.alive['deviceState'] and sm.valid['deviceState']
+            and device.networkType == log.DeviceState.NetworkType.wifi and not device.networkMetered)
+    # A speed-only corridor never becomes navRoute or navigation/model guidance.
+    osm_points, osm_id = self.osm_curve.update(
+      now=now, onroad=onroad, enabled=enabled,
+      wanted=not self.navi_points_active and serv.turnSpeedControlMode in (2, 3, 4), wifi=wifi,
+      position=position, heading=heading,
+      fix_time=position_time, speed=sm['carState'].vEgo,
+    )
+    if not onroad:
+      # Keep geometry received before startup, but not a previous drive's cap.
+      self.route_curve_speed = RouteCurveSpeed()
+      self.carrot_serv.route_curve_debug = "offroad"
+      return [], [], 300
+    if osm_disabled and getattr(self.route_curve_speed, 'route_id', None) is not None and self.route_curve_speed.route_id[0] == 'osm':
+      self.route_curve_speed = RouteCurveSpeed()
+    tracker = self.route_curve_speed
+    if self.navi_points_active:
+      points, route_id, source = self.navi_points, ('nav', self.nav_route_id), 'route'
+    else:
+      points, route_id, source = osm_points, ('osm', osm_id), 'osm'
+    tracker.set_route(points, route_id)
+    serv.route_curve_source = source
+    fresh = all(sm.alive[name] and sm.valid[name] for name in ('carState', 'modelV2'))
+    cs = sm['carState']
+    # GPS is updated by CarrotServ in the preceding 20 Hz iteration. Use the
+    # actual fix timestamp, not the extrapolation or publish timestamp.
+    result = tracker.update(
+      now=now, position=position, heading=heading,
+      position_time=position_time, model=sm['modelV2'],
+      model_time=sm.logMonoTime['modelV2'] / 1e9 if fresh else -1.0,
+      v_ego=cs.vEgo, a_ego=cs.aEgo, speed_ratio=cs.vCluRatio,
+      sensitivity=self.autoCurveSpeedFactor, map_factor=serv.mapTurnSpeedFactor,
+      lower_limit_kph=serv.autoCurveSpeedLowerLimit,
+      lateral_allowance=self.osm_curve.lateral_allowance if source == 'osm' else 0.,
+    )
+    serv.route_curve_debug = f"{result.reason}:{result.distance:.0f}m/{result.curve_kph:.0f}kph/e{result.match_error:.1f}"
+    if source == 'osm':
+      serv.route_curve_debug = f"osm/{self.osm_curve.status}/{serv.route_curve_debug}/gps=device/lane={result.lateral_offset:.1f}"
+    # Keep the matched route/OSM envelope as the single route control source.
+    # Compare the upstream polyline preview without applying the map factor twice.
+    if source == 'route' and result.reason == 'matched':
+      _, _, preview = self._route_turn_preview()
+      serv.route_curve_debug += f"/preview={preview:.1f}"
+    if source == 'route' and getattr(serv, 'atcAdaptiveSpeed', False):
+      candidate = tracker.atc_turn_speed(result, serv.xTurnInfo, serv.xDistToTurn)
+      if candidate is not None:
+        serv.atc_curve_speed = (serv.xTurnInfo, serv.xDistToTurn, self.nav_route_id, candidate)
+      if serv.turnSpeedControlMode in (2, 3, 4):
+        broad = tracker.atc_broad_turn_speed(result, serv.xTurnInfo, serv.xDistToTurn, position, heading, sm['modelV2'])
+        if broad is not None:
+          serv.atc_broad_curve_speed = (serv.xTurnInfo, serv.xDistToTurn, self.nav_route_id, broad)
+    # Model coordinates and naviPaths are both forward/right-positive.
+    return list(result.points), list(result.distances), result.speed_kph
+
+  def _route_turn_preview(self):
+    """Upstream five-second polyline preview in kph, before the map factor."""
 
     is_onroad = self.params.get_bool("IsOnroad")
-    if not is_onroad or not self.navi_points_active or not SHAPELY_AVAILABLE or (self.carrot_serv.active_carrot <= 1 and not self.navd_active):
+    if not is_onroad or not self.navi_points_active or (self.carrot_serv.active_carrot <= 1 and not self.navd_active):
       # RouteSource owns geometry lifetime. Pausing computation offroad must not
       # consume a route received before the car starts.
       self.active_carrot_last = self.carrot_serv.active_carrot
       return [],[],300
 
     current_position = (self.carrot_serv.vpPosPointLon, self.carrot_serv.vpPosPointLat)
-    heading_deg = self.carrot_serv.bearing
+    _, self.navi_points_start_index, start_point = get_path_after_distance(
+      self.navi_points_start_index, self.navi_points, current_position, 0.)
+    if start_point is None:
+      return [], [], 300
+    geometry = getattr(self, '_route_geometry', None)
+    if geometry is None or geometry.coordinates is not self.navi_points:
+      try:
+        geometry = self._route_geometry = RouteGeometry(self.navi_points)
+      except ValueError:
+        return [], [], 300
+    at = geometry.position(self.navi_points_start_index, start_point)
+    v_ego = self.sm['carState'].vEgo
+    deceleration = self.carrot_serv.autoNaviSpeedDecelRate
+    points, distances, speeds = geometry.speeds(at, route_horizon(v_ego, deceleration), self.carrot_serv.nRoadLimitSpeed)
+    profile = backward_route_speed(speeds, 10., deceleration)
+    out_speed = route_turn_speed_preview(profile, 10., v_ego)
 
-    distance_interval = 10.0
-    out_speed = 300
-    path, self.navi_points_start_index, start_point = get_path_after_distance(self.navi_points_start_index, self.navi_points, current_position, 300)
-    relative_coords = []
-    if path:
-        #relative_coords = gps_to_relative_xy(path, current_position, heading_deg)
-        relative_coords = gps_to_relative_xy(path, start_point, heading_deg)
-        # Resample relative_coords at 5m intervals using LineString
-        line = LineString(relative_coords)
-        resampled_points = []
-        resampled_distances = []
-        current_distance = 0
-        while current_distance <= line.length:
-            point = line.interpolate(current_distance)
-            resampled_points.append((point.x, point.y))
-            resampled_distances.append(current_distance)
-            current_distance += distance_interval
-
-        curvatures = []
-        distances = []
-        distance = 10.0
-        sample = 4
-        if len(resampled_points) >= sample * 2 + 1:
-            # Calculate curvatures and speeds based on curvature
-            speeds = []
-            for i in range(len(resampled_points) - sample * 2):
-                distance += distance_interval
-                p1, p2, p3 = resampled_points[i], resampled_points[i + sample], resampled_points[i + sample * 2]
-                curvature = calculate_curvature(p1, p2, p3)
-                curvatures.append(curvature)
-                speed = np.interp(abs(curvature), V_CURVE_LOOKUP_BP, V_CRUVE_LOOKUP_VALS)
-                if abs(curvature) < 0.02:
-                  speed = max(speed, self.carrot_serv.nRoadLimitSpeed)
-                speeds.append(speed)
-                distances.append(distance)
-            #print(f"curvatures= {[round(s, 4) for s in curvatures]}")
-            #print(f"speeds= {[round(s, 1) for s in speeds]}")
-            # Apply acceleration limits in reverse to adjust speeds
-            accel_limit = self.carrot_serv.autoNaviSpeedDecelRate # m/s^2
-            accel_limit_kmh = accel_limit * 3.6  # Convert to km/h per second
-            out_speeds = [0] * len(speeds)
-            out_speeds[-1] = speeds[-1]  # Set the last speed as the initial value
-            v_ego_kph = self.sm['carState'].vEgo * 3.6
-
-            time_delay = self.carrot_serv.autoNaviSpeedCtrlEnd
-            time_wait = 0
-            for i in range(len(speeds) - 2, -1, -1):
-                target_speed = speeds[i]
-                next_out_speed = out_speeds[i + 1]
-
-                if target_speed < next_out_speed:
-                  time_delay = max(0, ((v_ego_kph - target_speed) / accel_limit_kmh))
-                  time_wait = - time_delay
-
-                # Calculate time interval for the current segment based on speed
-                time_interval = distance_interval / (next_out_speed / 3.6) if next_out_speed > 0 else 0
-
-                time_apply = min(time_interval, max(0, time_interval + time_wait))
-
-                # Calculate maximum allowed speed with acceleration limit
-                max_allowed_speed = next_out_speed + (accel_limit_kmh * time_apply)
-                adjusted_speed = min(target_speed, max_allowed_speed)
-
-                #time_wait += time_interval
-                time_wait += min(2.0, time_interval)
-
-                out_speeds[i] = adjusted_speed
-
-            #distance_advance = self.sm['carState'].vEgo * 3.0  # Advance distance by 3.0 seconds
-            #out_speed = interp(distance_advance, distances, out_speeds)
-            out_speed = out_speeds[0]
-            #print(f"out_speeds= {[round(s, 1) for s in out_speeds]}")
-    else:
-        resampled_points = []
-        resampled_distances = []
-        curvatures = []
-        speeds = []
-        distances = []
-        #self.params.remove("NavDestination")
-
-    return resampled_points, resampled_distances, out_speed #speeds, distances
+    # Keep the existing display coordinate convention and 300 m display horizon.
+    heading = math.radians(self.carrot_serv.bearing)
+    rotation = np.array([[math.sin(heading), math.cos(heading)], [math.cos(heading), -math.sin(heading)]])
+    visible = distances <= 300.
+    return (points[visible] @ rotation.T).tolist(), distances[visible].tolist(), out_speed
 
 
   def make_send_message(self):
@@ -601,6 +571,9 @@ class CarrotMan:
     isOnroad = self.params.get_bool("IsOnroad")
     msg['IsOnroad'] = isOnroad
     msg['CarrotRouteActive'] = self.navi_points_active
+    msg['OsmCurveStatus'] = self.osm_curve.status
+    msg['OsmMapsReady'] = self.osm_curve.response.get('ready', 0)
+    msg['OsmMapsTotal'] = self.osm_curve.response.get('total', 8)
     msg['ip'] = self.ip_address
     msg['port'] = self.carrot_man_port
     msg['navi_debug'] = 0
@@ -787,7 +760,6 @@ class CarrotMan:
     try:
       subprocess.run("rm -f /data/media/tmux.log; tmux capture-pane -pq -S-1000 > /data/media/tmux.log", shell=True, capture_output=True, text=False, check=True)
       subprocess.run("/data/openpilot/openpilot/selfdrive/apilot.py", shell=True, capture_output=True, text=False)
-      from openpilot.common.egpu_diagnostics import append_report
       append_report('/data/media/tmux.log')
       return True
     except Exception as e:
@@ -2162,7 +2134,7 @@ class CarrotMan:
 
 def main():
   try:
-    set_core_affinity([0, 1, 2, 3])
+    set_core_affinity([0, 1, 2])
   except Exception:
     print("[carrot_man] failed to set core affinity")
 

@@ -13,14 +13,15 @@ async function page(responses, language = "en", confirm = true) {
     if (!elements.has(id)) elements.set(id, {
       hidden: false, textContent: "", value: "", listeners: {},
       addEventListener(name, callback) { this.listeners[name] = callback; },
+      setAttribute(name, value) { this[name] = value; },
       removeAttribute(name) { delete this[name]; },
     });
     return elements.get(id);
   };
   vm.runInNewContext(source, {
-    document: { hidden: false, getElementById: element },
+    document: { hidden: false, documentElement: {}, getElementById: element },
     window: { confirm: () => confirm },
-    localStorage: { getItem: () => language }, navigator: {},
+    localStorage: { getItem: () => language }, navigator: { language: "en-US" },
     URL: { createObjectURL: () => `blob:${++blobs}`, revokeObjectURL: (url) => revoked.push(url) },
     setTimeout: (callback) => timers.push(callback),
     fetch: async (url, options = {}) => {
@@ -70,6 +71,34 @@ test("network failure displays a localized connection message", async () => {
   assert.equal(p.element("map").hidden, true);
   assert.equal(p.element("mapStatus").hidden, false);
   assert.match(p.element("mapStatus").textContent, /차량과의 연결/);
+});
+
+test("Traditional Chinese route and connection messages are localized", async () => {
+  const p = await page([{ status: 200, reason: "route" }], "zh-TW");
+  assert.match(p.element("mapStatus").textContent, /目的地座標/);
+  assert.equal(p.element("title").textContent, "Carrot 導航");
+  const q = await page([new Error("offline")], "zh");
+  assert.match(q.element("mapStatus").textContent, /車輛的連線/);
+});
+
+test("standalone navigation localizes static labels and billing notices in all three languages", async () => {
+  for (const [language, label, note, share] of [
+    ["en", "Latitude", /Paid address search/, /Share destination/],
+    ["ko", "위도", /유료 주소 검색/, /목적지 공유/],
+    ["zh-TW", "緯度", /已停用付費地址搜尋/, /分享目的地/],
+    ["fr", "緯度", /已停用付費地址搜尋/, /分享目的地/],
+  ]) {
+    const p = await page([{ status: 204, reason: "route" }], language);
+    assert.equal(p.element("latitude")["aria-label"], label);
+    assert.match(p.element("note").textContent, note);
+    assert.match(p.element("shareLink").textContent, share);
+    assert.match(p.element("billingExternal").textContent, /Mapbox/);
+  }
+});
+
+test("standalone navigation defaults to Traditional Chinese without saved language", async () => {
+  const p = await page([{ status: 204, reason: "route" }], "");
+  assert.equal(p.element("title").textContent, "Carrot 導航");
 });
 
 test("coordinates submit a destination directly without address search", async () => {

@@ -44,6 +44,8 @@ const settingSearchRuntime = carrotSettingsRuntime.search;
 // restore the entries.
 const SETTING_OVERLAY_SEARCH_ENABLED = false;
 let settingInlineSearchQuery = "";
+let settingSearchTitlesFirst = false;
+let phoneSearchResults = null;
 let settingInlineSearchPreviousGroup = null;
 // Field behaviour (debounce, IME, clear button, slot mounting, labels) lives in
 // features/settings/search/inline.js; the page keeps the navigation that
@@ -457,7 +459,7 @@ function loadSettings(options = {}) {
       settingSearchEntries = [];
       clearSettingInitialLoadingState();
       if (meta) {
-        meta.textContent = "Failed: " + (e?.message || "unknown");
+        meta.textContent = getUIText("display_load_failed", "Failed: {detail}", {detail: e?.message || getUIText("display_unknown", "unknown")});
         meta.hidden = false;
       }
       throw e;
@@ -583,7 +585,7 @@ function getSettingGroupLabel(group) {
 }
 
 function getSettingInlineSearchResults() {
-  return getSettingDerivedModel().searchItemEntries(settingInlineSearchQuery);
+  return getSettingDerivedModel().searchItemEntries(settingInlineSearchQuery, { preferTitle: settingSearchTitlesFirst });
 }
 
 function getSettingInlineSearchCountLabel() {
@@ -710,17 +712,25 @@ function exitSettingInlineSearchSurface(options = {}) {
 }
 
 function restoreSettingInlineSearch(query = "") {
+  phoneSearchResults = null;
   settingInlineSearchView.cancelPending();
   settingInlineSearchQuery = String(query).trim();
   settingInlineSearchView.setQuery(settingInlineSearchQuery);
   settingValueRepository.invalidateGroup(SETTING_INLINE_SEARCH_GROUP);
 }
 
-async function applySettingInlineSearch(query = settingInlineSearchView.getQuery()) {
+async function applySettingInlineSearch(query = settingInlineSearchView.getQuery(), { preferTitle = false } = {}) {
   settingInlineSearchView.cancelPending();
   if (!SETTINGS || CURRENT_PAGE !== "setting" || !isCarrotSettingTabActive()) return;
   const nextQuery = String(query || "").trim();
-  if (nextQuery === settingInlineSearchQuery && CURRENT_GROUP === SETTING_INLINE_SEARCH_GROUP
+  if (!preferTitle) phoneSearchResults = null;
+  const orderChanged = settingSearchTitlesFirst !== preferTitle;
+  settingSearchTitlesFirst = preferTitle;
+  if (orderChanged) {
+    const box = document.getElementById("settingInlineSearchResults");
+    if (box) delete box.dataset.renderedSearchQuery;
+  }
+  if (!orderChanged && nextQuery === settingInlineSearchQuery && CURRENT_GROUP === SETTING_INLINE_SEARCH_GROUP
     && !CURRENT_SETTING_DETAIL && isSettingInlineSearchSurfaceActive()) return;
   const wasSearching = CURRENT_GROUP === SETTING_INLINE_SEARCH_GROUP;
   settingInlineSearchQuery = nextQuery;
@@ -803,28 +813,32 @@ function getSettingControlConfig(p) {
   return { kind, min, max, unit, optionCount };
 }
 
-const SETTING_DISPLAY_UNIT_TYPES = Object.freeze({
-  raw: "",
-  speedKph: "km/h",
-  distanceCm: "cm",
-  timeSec: "s",
-  timeMs: "ms",
-  timeMin: "min",
-  percent: "%",
-  degree: "deg",
+function settingIsMetric() {
+  return carrotSettingsRuntime.units.isMetricValue(
+    settingValueRepository.peekValues(["IsMetric"]).values.IsMetric,
+  );
+}
+
+function getSettingUnits(p) {
+  const item = findSettingItemByName(String(p?.name || "").trim())?.item || p;
+  return carrotSettingsRuntime.units.settingUnits(item, settingIsMetric());
+}
+
+function getSettingDisplayUnit(name) { return getSettingUnits({ name }).unit; }
+
+async function refreshSettingUnits() {
+  const previous = settingIsMetric();
+  settingValueRepository.applyValues(await bulkGet(["IsMetric"]));
+  return previous !== settingIsMetric();
+}
+
+window.addEventListener("carrot:paramchange", (event) => {
+  if (event.detail?.name !== "IsMetric") return;
+  settingValueRepository.applyValues({ IsMetric: event.detail.value });
+  if (CURRENT_GROUP && isCarrotSettingTabActive()) {
+    renderItems(CURRENT_GROUP, { animateItems: false }).catch(() => {});
+  }
 });
-
-
-function getSettingDisplayType(name) {
-  // The unit is declared by the parameter itself in carrot_settings.json, so
-  // adding a parameter no longer means editing a table in here as well.
-  const declared = findSettingItemByName(String(name || "").trim())?.item?.display_unit;
-  return declared && declared in SETTING_DISPLAY_UNIT_TYPES ? declared : "raw";
-}
-
-function getSettingDisplayUnit(name) {
-  return SETTING_DISPLAY_UNIT_TYPES[getSettingDisplayType(name)] || "";
-}
 
 // A parameter can name its choices with an "options" block in
 // carrot_settings.json: { ko: [...], en: [...], zh: [...] } indexed from min.
@@ -866,9 +880,7 @@ function formatSettingDisplayValue(p, value) {
   }
   const declaredOptionLabel = getDeclaredSettingOptionLabel(p?.name, value);
   if (declaredOptionLabel !== null) return declaredOptionLabel;
-  const text = String(value);
-  const unit = getSettingDisplayUnit(p?.name);
-  return unit ? `${text}${unit}` : text;
+  return getSettingUnits(p).format(value);
 }
 
 function formatSettingRangeMeta(p) {
@@ -903,7 +915,7 @@ function formatSettingPopularValue(p, raw) {
 function popularCompareOptions(p) {
   return {
     formatValue: (raw) => formatSettingPopularValue(p, raw),
-    locale: LANG === "ko" ? "ko-KR" : undefined,
+    locale: LANG === "zh" ? "zh-CN" : LANG === "ko" ? "ko-KR" : undefined,
   };
 }
 
@@ -956,7 +968,7 @@ function formatSettingPopularUpdated(epochSec) {
   const sec = Number(epochSec || 0);
   if (!Number.isFinite(sec) || sec <= 0) return "";
   try {
-    return new Date(sec * 1000).toLocaleString(LANG === "ko" ? "ko-KR" : undefined, {
+    return new Date(sec * 1000).toLocaleString(LANG === "zh" ? "zh-CN" : LANG === "ko" ? "ko-KR" : undefined, {
       year: "numeric", month: "2-digit", day: "2-digit",
       hour: "2-digit", minute: "2-digit", second: "2-digit",
     });
@@ -1249,7 +1261,7 @@ function formatSettingProfileDate(value) {
   const date = new Date(raw);
   if (Number.isNaN(date.getTime())) return raw;
   try {
-    return date.toLocaleString(LANG === "ko" ? "ko-KR" : undefined, {
+    return date.toLocaleString(LANG === "zh" ? "zh-CN" : LANG === "ko" ? "ko-KR" : undefined, {
       year: "numeric",
       month: "2-digit",
       day: "2-digit",
@@ -1691,6 +1703,64 @@ async function selectSettingSearchEntry(entry) {
   } catch (e) {
     showAppToast(e.message || "Search jump failed", { tone: "error" });
   }
+}
+
+function renderedPhoneSearchNames() {
+  if (document.hidden || CURRENT_PAGE !== "setting" || !isCarrotSettingTabActive() ||
+      CURRENT_GROUP !== SETTING_INLINE_SEARCH_GROUP || CURRENT_SETTING_DETAIL || !isSettingInlineSearchSurfaceActive()) return [];
+  const container = getSettingItemRenderContainer() || document.getElementById("items");
+  return Array.from(container?.querySelectorAll(".setting[data-setting-name]") || [])
+    .filter(row => row.offsetParent !== null).map(row => row.dataset.settingName);
+}
+
+function phoneSearchResultName(id, position) {
+  if (!phoneSearchResults || phoneSearchResults.id !== id || !settingSearchTitlesFirst ||
+      settingInlineSearchQuery !== phoneSearchResults.query) return null;
+  const expected = phoneSearchResults.names[position - 1];
+  return expected && renderedPhoneSearchNames()[position - 1] === expected ? expected : null;
+}
+
+async function findPhoneSettings(query, id) {
+  phoneSearchResults = null;
+  showPage("setting", true);
+  await loadSettings();
+  if (CURRENT_PAGE !== "setting" || document.hidden) return null;
+  await switchSettingTab("carrot");
+  settingInlineSearchView.setQuery(query);
+  await applySettingInlineSearch(query, { preferTitle: true });
+  if (!isSettingInlineSearchSurfaceActive() || settingInlineSearchQuery !== query) return null;
+  const { total, entries } = getSettingInlineSearchResults();
+  const names = renderedPhoneSearchNames();
+  if (total > 0 && !names.length) return null;
+  phoneSearchResults = { id, query, names };
+  const item = entries.find(entry => entry.item.name === names[0])?.item;
+  const spokenTitle = title => (title || item?.name || "").split(/[:：]/, 1)[0].trim();
+  return { status: "found", total, firstKo: spokenTitle(item?.title), firstEn: spokenTitle(item?.etitle) };
+}
+
+// The paired assistant may navigate only to an actual setting available in this
+// device's filtered catalog. Never accept URLs, scripts or parameter values.
+async function openAssistantSetting(name) {
+  if (!/^[A-Za-z][A-Za-z0-9_]{0,100}$/.test(String(name || ""))) return "unavailable";
+  showPage("setting", true);
+  await loadSettings();
+  if (typeof switchSettingTab === "function") await switchSettingTab("carrot");
+  const entry = rebuildSettingSearchEntries().find(item => item.name === name && item.source !== "profile");
+  if (!entry) return "unavailable";
+  // Entry rendering schedules its initial scroll reset on the next frame.
+  // Let it finish before placing the assistant's requested row in view.
+  const afterPaint = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  await afterPaint();
+  if (CURRENT_PAGE !== "setting") return "failed";
+  await selectSettingSearchEntry(entry);
+  if (entry.detailParent && CURRENT_SETTING_DETAIL !== entry.detailParent) {
+    await selectSettingDetail(entry.group, entry.detailParent, true);
+  }
+  await afterPaint();
+  if (CURRENT_PAGE !== "setting") return "failed";
+  const visible = Array.from(document.querySelectorAll('.setting[data-setting-name]'))
+    .some(row => row.dataset.settingName === name && row.offsetParent !== null);
+  return visible && focusSettingItem(name, "instant") ? "opened" : "failed";
 }
 
 // Overlay panel DOM state (visibility, scope, labels, results, debounce) lives
@@ -2158,7 +2228,7 @@ if (btnSettingFabFingerprint) {
       const historyHtml = carrotSettingsRuntime.history.renderHtml(settingChanges, {
         escape: escapeHtml,
         text: getUIText,
-        locale: LANG === "ko" ? "ko-KR" : undefined,
+        locale: LANG === "zh" ? "zh-CN" : LANG === "ko" ? "ko-KR" : undefined,
         withName: true,
         displayName: (record) => {
           const item = findSettingItemByName(record?.name)?.item;
@@ -2529,6 +2599,7 @@ async function renderItems(group, options = {}) {
 
   let values = {};
   try {
+    await refreshSettingUnits();
     values = await fetchSettingGroupValues(group, {
       force: options.forceValues === true,
       ttlMs: Number.isFinite(options.ttlMs) ? options.ttlMs : SETTING_VALUES_TTL_MS,
@@ -2704,6 +2775,33 @@ async function renderItems(group, options = {}) {
 
     el.appendChild(top);
     el.appendChild(d);
+
+    if (name === "LowSpeedOscillationShadow" && !profile) {
+      const status = document.createElement("div");
+      status.className = "muted mt-sm";
+      status.textContent = "紀錄狀態：讀取中";
+      el.appendChild(status);
+      const refreshShadowStatus = async () => {
+        if (!el.isConnected) return;
+        try {
+          const response = await fetch("/api/low_speed_shadow_status", { cache: "no-store" });
+          const info = await response.json();
+          if (!response.ok || !info.ok) throw new Error("status unavailable");
+          if (toggleInput) toggleInput.disabled = !info.writable;
+          status.textContent = !info.enabled ? "紀錄狀態：關閉" :
+            info.active ? (info.recording ? "紀錄中" : info.errors > 0 ? "紀錄異常／無近期樣本" : "程序運作中，等待有效樣本") +
+              "｜已送出樣本 " + info.samples + "｜候選運算 " + info.applied + "｜錯誤 " + (info.errors || 0) :
+            "已啟用，等待紀錄程序或資料";
+          if (info.last_error) status.textContent += "｜" + info.last_error.type + " L" + info.last_error.line;
+          if (!info.writable) status.textContent += "（須停車並離開行車狀態才能修改）";
+        } catch (_) {
+          if (toggleInput) toggleInput.disabled = true;
+          status.textContent = "紀錄狀態：無法確認";
+        }
+        if (el.isConnected) setTimeout(refreshShadowStatus, 2000);
+      };
+      setTimeout(refreshShadowStatus, 0);
+    }
 
     const popularTopValues = Array.isArray(popularEntry?.top_values) ? popularEntry.top_values : [];
     let contextPanel = null;
@@ -2962,28 +3060,31 @@ async function renderItems(group, options = {}) {
       window.CarrotUI.numericStepper.create({
         minusButton: btnMinus,
         plusButton: btnPlus,
-        getValue: () => Number(val.dataset.rawValue),
-        getFallback: () => Number(p.default),
-        getStep: () => getSettingUnitValue(name),
-        getRange: () => ({ min: Number(p.min), max: Number(p.max) }),
-        commit: (next) => commitSettingValue(normalizeSettingNumericValue(next, p, Number(val.dataset.rawValue))),
+        getValue: () => getSettingUnits(p).toDisplay(val.dataset.rawValue),
+        getFallback: () => getSettingUnits(p).toDisplay(p.default),
+        getStep: () => getSettingUnitValue(name) * getSettingUnits(p).step,
+        getRange: () => ({ min: getSettingUnits(p).toDisplay(p.min), max: getSettingUnits(p).toDisplay(p.max) }),
+        commit: (next) => commitSettingValue(normalizeSettingNumericValue(getSettingUnits(p).toRaw(next), p, Number(val.dataset.rawValue))),
       });
     }
 
     async function promptSettingValue() {
+      const units = getSettingUnits(p); // Freeze units for this open dialog.
+      const initial = units.number(val.dataset.rawValue ?? p.default);
       const input = await appPrompt(
         rangeMeta,
         {
           title: title || name,
-          defaultValue: val.dataset.rawValue ?? String(p.default),
-          placeholder: String(p.default),
+          defaultValue: initial,
+          placeholder: units.number(p.default),
           confirmLabel: getUIText("ok", "OK"),
           cancelLabel: getUIText("cancel", "Cancel"),
           showCancel: true,
         },
       );
-      if (input === null) return;
-      const next = normalizeSettingValue(input);
+      if (input === null || String(input).trim() === initial) return;
+      const text = String(input).trim();
+      const next = text && Number.isFinite(Number(text)) ? normalizeSettingValue(units.toRaw(text)) : null;
       if (next === null) {
         showAppToast(getUIText("setting_value_invalid", "Enter a valid number."), { tone: "error" });
         return;
@@ -3467,6 +3568,11 @@ async function refreshSettingValuesFromDevice() {
   const group = CURRENT_GROUP;
   settingLiveRefreshInFlight = true;
   try {
+    const unitsChanged = await refreshSettingUnits();
+    if (unitsChanged && CURRENT_GROUP === group && shouldRefreshSettingValues()) {
+      await renderItems(group, { animateItems: false });
+      return;
+    }
     const values = await fetchSettingGroupValues(group, { force: true });
     // The user may have navigated while the read was in flight.
     if (CURRENT_GROUP === group && shouldRefreshSettingValues()) {

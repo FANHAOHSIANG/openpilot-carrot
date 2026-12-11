@@ -1,7 +1,45 @@
 import { mappingButtons, gestureToken, splitGesture, learnEvents, REMOTE_ACTIONS, gestureOptions } from "./bluetooth_mapping.js";
 
 const WORDS = {
+  zh: {
+    fwCurrent: "韌體已是最新版本", fwUpdating: "正在更新韌體", fwVerify: "等待驗證韌體更新",
+    b1Register: "註冊 B1 自動連線", b1Forget: "解除 B1 自動連線",
+    blinkerLeft: "開啟左方向燈", blinkerRight: "開啟右方向燈", blinkRequested: "已轉送方向燈請求",
+    doubleEnabled: "啟用雙擊", longEnabled: "啟用長按",
+    fastHelp: "兩項皆關閉時，按鍵按下即執行一次。觸控方向在辨識後立即執行，輕觸則在放開時執行。停用的手勢對應設定會保留。",
+    blinkHelp: "在支援 Jetson USB-CAN／B1 的車輛上控制實體方向燈。快速輸入相反方向時，待目前閃爍結束後執行最新請求（最多等待 3.2 秒）。方向燈自動控制模式 1／2 會維持在 5 km/h 以下或等於 5 km/h 時啟動的方向燈，直到轉彎完成；再次按同一按鍵可取消。原廠撥桿優先。既有變換車道設定可能會對實際方向燈訊號作出反應。",
+    title: "藍牙遙控器", close: "關閉", scan: "搜尋裝置（30 秒）", on: "啟用藍牙", off: "停用藍牙",
+    help: "請在車輛靜止且巡航輔助已解除時設定。啟用按鍵對應會攔截該裝置原有的觸控、鍵盤及音量輸入。變換車道仍遵循既有車速、盲區及轉向條件。手機可配對，但不提供通話、音訊或網路功能。",
+    empty: "請將裝置切換至配對模式後搜尋。必要時先解除與原手機的連線。",
+    pair: "配對", connect: "連線", disconnect: "中斷連線", forget: "解除配對", paired: "已配對", connected: "已連線",
+    profile: "輸入類型", generic: "一般鍵盤／HID", enabled: "使用 Carrot 按鍵對應（攔截原始 HID 輸入）",
+    save: "儲存按鍵對應", saved: "已儲存", test: "學習／測試按鍵（120 秒）", stop: "結束測試", waiting: "正在準備測試…",
+    testing: "測試模式：不會傳送車輛指令。按下並放開按鍵後，輸入會顯示在下方；新按鍵會自動加入清單。",
+    idle: "等待輸入", blocked: "設定需要即時確認車輛靜止、巡航輔助已解除，以及輸入服務正常。",
+    grabbed: "正在獨占 HID 輸入", inactive: "等待 HID 輸入攔截（請確認連線與按鍵對應設定）",
+    learnHelp: "測試前請先儲存輸入類型及按鍵對應。一般 HID 裝置需在測試時按下並放開各按鍵以學習。修改功能後須再次儲存才會生效。Yiser-J6 是否支援長按，取決於遙控器回報的實際事件。",
+    none: "不執行動作", accelCruise: "巡航＋（accelCruise）", decelCruise: "巡航－（decelCruise）",
+    laneLeft: "向左變換車道", laneRight: "向右變換車道", paddleDecel: "撥片減速", gapAdjustCruise: "巡航跟車距離",
+    up: "上", down: "下", left: "左", right: "右", center: "中央", "1": "1", "2": "2",
+    cancel: "取消", confirm: "確認", pin: "PIN／配對碼", prompt: "確認配對", display: "請輸入另一部裝置顯示的代碼，或確認下方代碼。",
+    scanning: "搜尋中", ready: "已就緒", unavailable: "藍牙介面卡無法使用", noService: "輸入服務未執行",
+    unsaved: "請先儲存修改", sent: "已傳送車輛指令", testEvent: "測試輸入", ignored: "未傳送指令", battery: "電量",
+    single: "短按", double: "雙擊", long: "長按", carrotCruise: "CarrotCruise（進入加速限制模式）",
+    gestures: "雙擊須在兩次放開按鍵的間隔 350 毫秒內完成。設定雙擊功能後，短按也會延遲 350 毫秒。若已設定長按功能，持續按住 700 毫秒後執行。巡航＋／－（含 10 單位調整）之後每 500 毫秒重複一次；其他功能只執行一次。放開按鍵或中斷連線即停止重複。操作踏板或方向盤按鍵、解除巡航輔助或經過 10 秒後，須放開並重新按下。不回報按住時間的遙控器無法辨識長按。測試模式會辨識所有按鍵的三種手勢。",
+    multi: "可使用多個裝置並分別儲存按鍵對應（最多儲存 16 部；實際同時連線數量取決於硬體）。指令依序處理，超過 400 毫秒即失效。按鍵學習測試僅適用於選定裝置，其他已啟用的裝置仍會運作。",
+    carrotHelp: "CarrotCruise 進入既有加速限制模式。再次按下仍維持該模式；巡航＋可退出。實際加速限制依既有車型支援及 CarrotCruiseDecel 設定而定。",
+    mappingOn: "按鍵對應已啟用", mappingOff: "按鍵對應已停用", receiving: "正在接收輸入",
+    accelCruiseLong: "長按巡航＋（10 單位調整）", decelCruiseLong: "長按巡航－（10 單位調整）",
+    gapAdjustCruiseLong: "長按跟車距離（循環切換駕駛模式）", lfaButton: "LFA 按鍵", lfaButtonLong: "長按 LFA（切換車道線模式）",
+    cancelCruise: "取消巡航", cancelLong: "長按取消（解除巡航及轉向輔助）",
+    buttonHelp: "巡航輔助關閉時，巡航＋／－會依既有啟用條件提出啟用請求。原廠按鍵長按動作可獨立選擇，例如遙控器短按可執行一次巡航＋長按動作，不必額外等待。LFA 及跟車距離動作遵循既有設定。",
+    b1State_idle: "空閒", b1State_connecting: "連接中", b1State_ready: "就緒", b1State_sending: "發送中",
+    b1State_waiting: "等待響應", b1State_driver_override: "駕駛員接管優先", b1State_error: "錯誤", b1State_missing: "未連接",
+    keyPrefix: "按鍵", swipePrefix: "滑動", tapPrefix: "點擊",
+  },
   ko: {
+    fwCurrent: "펌웨어 최신", fwUpdating: "펌웨어 업데이트 중", fwVerify: "업데이트 확인 대기",
+    b1Register: "B1 자동 연결 등록", b1Forget: "B1 자동 연결 해제",
     blinkerLeft: "왼쪽 방향지시등 켜기", blinkerRight: "오른쪽 방향지시등 켜기",
     blinkRequested: "방향지시등 요청 전달",
     doubleEnabled: "더블클릭 사용", longEnabled: "길게 누르기 사용",
@@ -31,8 +69,13 @@ const WORDS = {
     gapAdjustCruiseLong: "갭 길게 (주행 모드 순환)", lfaButton: "LFA 버튼", lfaButtonLong: "LFA 길게 (차선 모드 전환)",
     cancelCruise: "크루즈 취소", cancelLong: "취소 길게 (크루즈·조향 해제)",
     buttonHelp: "크루즈 +/−는 크루즈가 꺼져 있으면 기존 활성화 조건을 거쳐 켜기를 요청합니다. 버튼의 ‘길게’ 동작도 기능 목록에서 선택할 수 있습니다. 예: 리모컨 짧게 누르기 → 크루즈 + 길게. 이 경우 추가로 기다리지 않고 핸들 버튼의 롱 동작을 한 번 실행합니다. LFA와 갭의 동작은 기존 설정을 따릅니다.",
+    b1State_idle: "대기", b1State_connecting: "연결 중", b1State_ready: "준비됨", b1State_sending: "전송 중",
+    b1State_waiting: "응답 대기", b1State_driver_override: "운전자 조작 우선", b1State_error: "오류", b1State_missing: "미연결",
+    keyPrefix: "키", swipePrefix: "스와이프", tapPrefix: "터치",
   },
   en: {
+    fwCurrent: "Firmware current", fwUpdating: "Updating firmware", fwVerify: "Awaiting firmware verification",
+    b1Register: "Register B1 auto-connect", b1Forget: "Remove B1 auto-connect",
     blinkerLeft: "Turn on left indicator", blinkerRight: "Turn on right indicator",
     blinkRequested: "Indicator request forwarded",
     doubleEnabled: "Enable double click", longEnabled: "Enable long press",
@@ -62,14 +105,29 @@ const WORDS = {
     gapAdjustCruiseLong: "Gap long (cycle driving mode)", lfaButton: "LFA button", lfaButtonLong: "LFA long (toggle lane-line mode)",
     cancelCruise: "Cancel cruise", cancelLong: "Cancel long (cruise and lateral off)",
     buttonHelp: "Cruise +/− request engagement through existing checks when cruise is off. Native long-button actions are separate choices: for example, a short remote press can run Cruise + long once, with no additional hold delay. LFA and gap actions follow existing settings.",
+    b1State_idle: "Idle", b1State_connecting: "Connecting", b1State_ready: "Ready", b1State_sending: "Sending",
+    b1State_waiting: "Waiting", b1State_driver_override: "Driver override", b1State_error: "Error", b1State_missing: "Missing",
+    keyPrefix: "Key", swipePrefix: "Swipe", tapPrefix: "Tap",
   },
 };
 const DEFAULTS = { up: "accelCruise", down: "decelCruise", left: "laneLeft", right: "laneRight", center: "paddleDecel", "1": "gapAdjustCruise", "2": "none" };
 const ACTIONS = REMOTE_ACTIONS;
 let dialog, state, selected, draft, timer, devicesSignature, busy = false, promptId, dirty = false;
-const t = (key) => WORDS[typeof LANG !== "undefined" && LANG === "ko" ? "ko" : "en"][key] || key;
+const t = (key) => WORDS[typeof LANG !== "undefined" && Object.hasOwn(WORDS, LANG) ? LANG : "zh"][key] || key;
 const actionLabel = (action) => t(action === "cancel" ? "cancelCruise" : action);
-const tokenLabel = (token) => { const [base, gesture] = splitGesture(token); return `${t(base)} · ${t(gesture)}`; };
+const buttonLabel = (base) => {
+  if (base.startsWith("key:")) return `${t("keyPrefix")} ${base.slice(4)}`;
+  if (base.startsWith("swipe:")) return `${t("swipePrefix")} ${base.slice(6).toUpperCase()}`;
+  if (base.startsWith("tap:")) return `${t("tapPrefix")} (${base.slice(4).replace(":", ", ")})`;
+  return t(base);
+};
+const tokenLabel = (token) => { const [base, gesture] = splitGesture(token); return `${buttonLabel(base)} · ${t(gesture)}`; };
+const b1StateLabel = (value) => {
+  if (!value) return "";
+  const [state, ...details] = value.split(" · ");
+  const key = `b1State_${state}`, label = t(key);
+  return [label === key ? state : label, ...details].join(" · ");
+};
 let seenEvents = new Set();
 const element = (tag, text, className) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (className) e.className = className; return e; };
 const part = (id) => dialog.querySelector(`[data-bt="${id}"]`);
@@ -137,7 +195,7 @@ function renderEditor() {
 function renderMappings() {
   const rows = part("mapping"); rows.replaceChildren();
   for (const base of mappingButtons(draft.mapping)) {
-    const row = element("fieldset", null, "bt-mapping-row"); row.append(element("legend", t(base)));
+    const row = element("fieldset", null, "bt-mapping-row"); row.append(element("legend", buttonLabel(base)));
     for (const gesture of ["single", "double", "long"]) {
       const token = gestureToken(base, gesture), label = element("label", t(gesture)), select = element("select"); select.dataset.mutation = "true";
       select.dataset.gestureDisabled = String(gesture !== "single" && !draft.gestures[gesture]);
@@ -152,7 +210,7 @@ function renderMappings() {
 }
 function renderDevices() {
   const devices = [...state.devices].sort((a, b) => Number(b.paired) - Number(a.paired) || a.address.localeCompare(b.address));
-  const signature = JSON.stringify(devices.map(({ address, name, paired, connected, battery }) => ({ address, name, paired, connected, battery,
+  const signature = JSON.stringify(devices.map(({ address, name, paired, connected, battery, uuids }) => ({ address, name, paired, connected, battery, uuids, enrolled: state.b1?.address,
     enabled: state.config.devices[address]?.enabled, grabbed: state.runtime.grabbed?.includes(address) })));
   if (signature === devicesSignature) return;
   devicesSignature = signature;
@@ -160,15 +218,20 @@ function renderDevices() {
   if (!state.devices.length) list.append(element("p", t("empty")));
   for (const device of devices) {
     const card = element("div", null, "bt-device"), name = element("strong", device.name || device.address);
-    card.append(name, element("div", `${device.address} · ${device.connected ? t("connected") : device.paired ? t("paired") : ""}${device.battery != null ? ` · ${t("battery")} ${device.battery}%` : ""}`));
+    const meta = [device.address, device.connected ? t("connected") : device.paired ? t("paired") : "", device.battery != null ? `${t("battery")} ${device.battery}%` : ""].filter(Boolean);
+    card.append(name, element("div", meta.join(" · ")));
     if (state.config.devices[device.address]) card.append(element("div", `${t(state.config.devices[device.address].enabled ? "mappingOn" : "mappingOff")}${state.runtime.grabbed?.includes(device.address) ? ` · ${t("receiving")}` : ""}`));
     const actions = element("div", null, "bt-actions");
-    if (!device.paired) actions.append(button("pair", () => api("pair", { address: device.address })));
+    if (device.name === "Carrot-B1" && device.uuids?.includes("db340a90-804c-4ead-af37-8a0e6af754a1")) {
+      if (state.b1?.address !== device.address) actions.append(button("b1Register", async () => {
+        await api("b1-register", { address: device.address });
+      }));
+    } else if (!device.paired) actions.append(button("pair", () => api("pair", { address: device.address })));
     else {
       actions.append(button(device.connected ? "disconnect" : "connect", () => api(device.connected ? "disconnect" : "connect", { address: device.address })),
         button("forget", async () => {
           await api("forget", { address: device.address });
-          if (selected === device.address) { selected = draft = null; renderEditor(); }
+          if (selected === device.address) { selected = draft = null; dirty = false; renderEditor(); }
         }), button("profile", () => selectDevice(device), false));
     }
     card.append(actions); list.append(card);
@@ -193,6 +256,9 @@ async function refresh() {
   part("status").textContent = !state.runtime.stationary ? t("blocked") : state.available ? (state.adapters.some(a => a.discovering) ? t("scanning") : t("ready")) : t("unavailable");
   part("radio").textContent = t(state.radioEnabled ? "off" : "on");
   part("service").textContent = [state.error, !state.runtime.alive && t("noService"), ...Object.values(state.runtime.errors || {}), state.pair?.error].filter(Boolean).join(" · ");
+  const firmwareLabel = { current: "fwCurrent", updating: "fwUpdating", "waiting for reboot": "fwVerify", "waiting for build identity": "fwVerify" }[state.b1?.firmware];
+  part("b1Status").textContent = state.b1?.address ? ["Carrot-B1", state.b1.address, b1StateLabel(state.b1.state), firmwareLabel && t(firmwareLabel)].filter(Boolean).join(" · ") : "";
+  part("b1Forget").hidden = !state.b1?.address;
   renderDevices(); renderPrompt();
   const learning = state.runtime.learning;
   if (draft) {
@@ -216,8 +282,10 @@ function open() {
   dialog = element("dialog", null, "carrot-bt-dialog"); dialog.setAttribute("aria-label", t("title"));
   const header = element("div", null, "bt-actions"); header.append(element("h2", t("title")), button("close", () => dialog.close(), false));
   const actions = element("div", null, "bt-actions"), radio = button("on", () => api("radio", { enabled: !state.radioEnabled })); radio.dataset.bt = "radio";
-  actions.append(radio, button("scan", () => api("scan")), button("cancel", () => api("cancel")));
-  dialog.append(header, element("p", t("help")), element("p", t("multi")), region("status"), region("service"), region("error"), actions, region("prompt"), region("devices"), region("editor"));
+  const b1Forget = button("b1Forget", () => api("b1-forget"));
+  b1Forget.dataset.bt = "b1Forget"; b1Forget.hidden = true;
+  actions.append(b1Forget, radio, button("scan", () => api("scan")), button("cancel", () => api("cancel")));
+  dialog.append(header, element("p", t("help")), element("p", t("multi")), region("status"), region("service"), region("b1Status"), region("error"), actions, region("prompt"), region("devices"), region("editor"));
   part("error").setAttribute("role", "alert"); part("status").setAttribute("role", "status");
   dialog.addEventListener("close", () => { clearTimeout(timer); /* Test expiry is explicit; closing never silently re-enables commands. */ });
   document.body.append(dialog); dialog.showModal(); lock();
@@ -228,4 +296,19 @@ function open() {
     finally { if (dialog.open) timer = setTimeout(poll, 250); }
   }; poll();
 }
-globalThis.CarrotBluetooth = { init() { const button = document.getElementById("btnToolsBluetooth"); if (button) { button.textContent = t("title"); button.onclick = open; } } };
+globalThis.CarrotBluetooth = {
+  init() {
+    const syncButton = () => {
+      const button = document.getElementById("btnToolsBluetooth");
+      if (button) {
+        button.textContent = t("title");
+        button.onclick = open;
+      }
+    };
+    syncButton();
+    if (!globalThis.__carrotBluetoothLangBound) {
+      globalThis.__carrotBluetoothLangBound = true;
+      window.addEventListener("carrot:languagechange", syncButton);
+    }
+  },
+};

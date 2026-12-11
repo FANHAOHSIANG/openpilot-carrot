@@ -15,11 +15,11 @@ from cluster_models import (
     DebugPlotSnapshot,
     LaneMarking,
     LiveDebugInfo,
-    ModelPathPoint,
     NaviDebugInfo,
     NaviGuidanceImage,
     NaviTrafficLightInfo,
 )
+from c4_hud_style import DEFAULT, read_appearance
 from cluster_navi import fresh_carrot_navi, parse_carrot_navi, resolve_navi_speed_limit
 from cluster_navi_source import NaviIpcMediaSource
 from cluster_route_replay import RouteLogParser, finite_float, frame_to_state, safe_get, safe_optional_float
@@ -40,7 +40,12 @@ OPENPILOT_ROOT = find_openpilot_root(Path(__file__).resolve().parent)
 if OPENPILOT_ROOT is not None:
     sys.path.insert(0, str(OPENPILOT_ROOT))
 
-from openpilot.selfdrive.carrot.deceleration_source import deceleration_source_presentation, external_navigation_connected
+from openpilot.selfdrive.carrot.deceleration_source import (
+    deceleration_source_presentation,
+    external_navigation_connected,
+    format_vehicle_navi_junction,
+)
+VEHICLE_NAVI_CURVE_SPEED_MAX_KPH = 250.0
 
 LIVE_NAV_ROUTE_MAX_POINTS = 4096
 LIVE_NAVI_IMAGE_BASE64_MAX_CHARS = 2 * 1024 * 1024
@@ -164,8 +169,6 @@ class OpenpilotLiveSource:
         self._alert_onroad_started_t: float | None = None
         self._selfdrive_seen_onroad = False
         self._nav_route_coords: tuple[tuple[float, float], ...] = ()
-        self._nav_route_model_path: tuple[ModelPathPoint, ...] = ()
-        self._nav_route_anchor: tuple[float, float, float] | None = None
         self._carrot_navi = None
         self._carrot_navi_generation = -1
         self._carrot_navi_next_expiry_s = math.inf
@@ -345,6 +348,7 @@ class OpenpilotLiveSource:
                         self._external_compute_label = device_badge[0]
             except Exception:
                 pass
+            self._c4_appearance = read_appearance(params)
             self._next_egpu_param_read_t = now + 1.0
 
         device_state = self._service_data("deviceState")
@@ -442,6 +446,19 @@ class OpenpilotLiveSource:
             else None
         )
         vehicle_navi_available = bool(safe_get(carrot_man, "vehicleNaviAvailable", False))
+        raw_curve_speed = safe_optional_float(carrot_man, "vehicleNaviCurveCurrentSpeed")
+        if raw_curve_speed is None or raw_curve_speed <= 0.0 or raw_curve_speed >= VEHICLE_NAVI_CURVE_SPEED_MAX_KPH or external_nav_active:
+            vehicle_navi_curve_speed_kph = None
+        else:
+            vehicle_navi_curve_speed_kph = min(raw_curve_speed, VEHICLE_NAVI_CURVE_SPEED_MAX_KPH)
+        vehicle_navi_curve_is_ramp = bool(vehicle_navi_curve_speed_kph is not None and safe_get(carrot_man, "vehicleNaviCurveIsRamp", False))
+        vehicle_navi_junction_badge = ""
+        if not external_nav_active:
+            vehicle_navi_junction_badge = format_vehicle_navi_junction(
+                int(safe_get(carrot_man, "vehicleNaviJunctionType", 0) or 0),
+                int(safe_get(carrot_man, "vehicleNaviJunctionSide", 0) or 0),
+                float(safe_get(carrot_man, "vehicleNaviJunctionDistance", 0) or 0),
+            )
         if state.cruise_kph is not None and state.cruise_display_state != "off":
             # Keep this priority and the thresholds in sync with mici's SetSpeedOverride.
             longitudinal_plan = self._service_data("longitudinalPlan")
@@ -454,11 +471,23 @@ class OpenpilotLiveSource:
                 desired_speed = safe_optional_float(carrot_man, "desiredSpeed")
                 if desired_speed is not None and 0.0 < desired_speed < 200.0 and desired_speed < state.cruise_kph:
                     cruise_override_kph = desired_speed
-                    cruise_override_label, cruise_override_color_mode = deceleration_source_presentation(desired_source)
+                    cruise_override_label, cruise_override_color_mode = deceleration_source_presentation(
+                        desired_source,
+                        vehicle_navi_active=bool(vehicle_navi_available and not external_nav_active),
+                    )
 
+        from hud_road_edges import filter_live_targets
+        if self._service_alive("modelV2") and self._service_valid("modelV2"):
+            state = filter_live_targets(state, self._service_receive_time("modelV2"), now)
+        appearance = getattr(self, "_c4_appearance", DEFAULT)
         return replace(
             state,
+            c4_appearance=appearance,
+            c4_received=(self._service_receive_time("carState") or 0.) if appearance.flow or appearance.cruise else 0.,
+            c4_fresh_until=self._c4_flow_deadline(car_state, now) if appearance.flow or appearance.cruise else 0.,
             onroad=onroad,
+            ego_brake_lights=(bool(safe_get(car_state, "brakeLights", False))
+                              if self._service_alive("carState") and self._service_valid("carState") else None),
             alert=self._live_cluster_alert(state.alert, onroad),
             egpu_active=getattr(self, "_egpu_active", False),
             external_compute_label=getattr(self, '_external_compute_label', ''),
@@ -478,7 +507,25 @@ class OpenpilotLiveSource:
             cruise_override_kph=cruise_override_kph,
             cruise_override_label=cruise_override_label,
             cruise_override_color_mode=cruise_override_color_mode,
+            vehicle_navi_curve_speed_kph=vehicle_navi_curve_speed_kph,
+            vehicle_navi_curve_is_ramp=vehicle_navi_curve_is_ramp,
+            vehicle_navi_junction_badge=vehicle_navi_junction_badge,
         )
+
+    def _c4_flow_deadline(self, car_state, now):
+        if (not safe_get(car_state, "canValid", False) or safe_get(car_state, "brakePressed", True) or
+            str(safe_get(car_state, "gearShifter", "")).split(".")[-1].lower() != "drive"):
+            return 0.
+        valid = getattr(self.sm, "valid", {})
+        if not valid.get("deviceState", False):
+            return 0.
+        deadlines = []
+        for service, ttl in (("carState", .25), ("modelV2", .5), ("longitudinalPlan", .5), ("selfdriveState", .5)):
+            received = self._service_receive_time(service)
+            if not self._service_alive(service) or not valid.get(service, False) or received is None or received > now:
+                return 0.
+            deadlines.append(received + ttl)
+        return min(deadlines)
 
     def _live_cluster_alert(self, current_alert: ClusterAlert | None, onroad: bool) -> ClusterAlert | None:
         now = time.monotonic()
@@ -677,7 +724,6 @@ class OpenpilotLiveSource:
 
         profile_stage = self._profile_start()
         navi_debug = self._navi_debug_info() if navi_mode else None
-        state = self._with_external_nav_route(state) if navi_mode else state
         state = self._with_navi_speed_limit(state, navi_debug) if navi_mode else state
         self._profile_add("source.live.navi_debug", profile_stage)
 
@@ -1033,8 +1079,6 @@ class OpenpilotLiveSource:
         coords = safe_get(data, "coordinates")
         if not coords:
             self._nav_route_coords = ()
-            self._nav_route_model_path = ()
-            self._nav_route_anchor = None
             return
 
         parsed: list[tuple[float, float]] = []
@@ -1048,20 +1092,6 @@ class OpenpilotLiveSource:
             parsed.append((lat, lon))
 
         self._nav_route_coords = tuple(parsed)
-        self._nav_route_model_path = ()
-        self._nav_route_anchor = None
-
-    def _with_external_nav_route(self, state: ClusterUiState) -> ClusterUiState:
-        path = self._external_nav_route_model_path()
-        if len(path) < 2:
-            return state
-        return replace(
-            state,
-            model_path=path,
-            planned_speed_kph=None,
-            planned_accel_mps2=None,
-            planned_curvature_m_inv=None,
-        )
 
     def _with_navi_speed_limit(self, state: ClusterUiState, navi_debug: NaviDebugInfo | None) -> ClusterUiState:
         if state.speed_limit_kph is not None:
@@ -1069,53 +1099,6 @@ class OpenpilotLiveSource:
         if navi_debug is None or navi_debug.speed_limit_kph is None:
             return state
         return replace(state, speed_limit_kph=navi_debug.speed_limit_kph, speed_limit_source="n")
-
-    def _external_nav_route_model_path(self) -> tuple[ModelPathPoint, ...]:
-        anchor = self._nav_route_anchor_from_carrot_man()
-        if anchor is None or len(self._nav_route_coords) < 2:
-            return ()
-        if self._nav_route_anchor == anchor and self._nav_route_model_path:
-            return self._nav_route_model_path
-
-        lat0, lon0, heading_deg = anchor
-        heading_rad = math.radians(heading_deg)
-        cos_h = math.cos(heading_rad)
-        sin_h = math.sin(heading_rad)
-        meters_per_lat = 40008000.0 / 360.0
-        meters_per_lon = meters_per_lat * math.cos(math.radians(lat0))
-        points: list[ModelPathPoint] = [ModelPathPoint(forward_m=0.0, lateral_m=0.0)]
-        previous_forward = 0.0
-
-        for lat, lon in self._nav_route_coords:
-            east_m = (lon - lon0) * meters_per_lon
-            north_m = (lat - lat0) * meters_per_lat
-            lateral_m = east_m * cos_h - north_m * sin_h
-            forward_m = east_m * sin_h + north_m * cos_h
-            if forward_m < 0.0 or forward_m > 180.0:
-                continue
-            if abs(lateral_m) > 40.0:
-                continue
-            if forward_m <= previous_forward + 0.25:
-                continue
-            points.append(ModelPathPoint(forward_m=forward_m, lateral_m=lateral_m))
-            previous_forward = forward_m
-            if len(points) >= 96:
-                break
-
-        self._nav_route_anchor = anchor
-        self._nav_route_model_path = tuple(points)
-        return self._nav_route_model_path
-
-    def _nav_route_anchor_from_carrot_man(self) -> tuple[float, float, float] | None:
-        carrot_man = self._service_data("carrotMan")
-        lat = self._finite_attr(carrot_man, "xPosLat", 0.0)
-        lon = self._finite_attr(carrot_man, "xPosLon", 0.0)
-        heading = self._finite_attr(carrot_man, "xPosAngle", 0.0)
-        if abs(lat) < 0.000001 or abs(lon) < 0.000001:
-            return None
-        if not -90.0 <= lat <= 90.0 or not -180.0 <= lon <= 180.0:
-            return None
-        return (lat, lon, heading % 360.0)
 
     def _read_cached_live_debug(self) -> LiveDebugInfo | None:
         if self.params is None:

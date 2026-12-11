@@ -1,0 +1,43 @@
+name: Amap exit display compatibility
+on:
+  pull_request:
+    paths:
+      - 'openpilot/cereal/custom.capnp'
+      - 'openpilot/selfdrive/carrot/amap_exit_display.py'
+      - 'openpilot/selfdrive/carrot/carrot_navi_cereal.py'
+      - 'openpilot/selfdrive/carrot/cluster/cluster_*.py'
+      - 'openpilot/common/hud_locale_zh_tw.py'
+      - 'openpilot/common/indicator_display.py'
+      - 'openpilot/common/tests/test_hud_locale_zh_tw.py'
+      - 'openpilot/common/tests/test_indicator_display_zh_tw.py'
+      - 'openpilot/selfdrive/ui/translations/app_zh-CHT.po'
+      - 'openpilot/selfdrive/ui/update_translations.py'
+      - 'openpilot/selfdrive/selfdrived/events.py'
+      - 'openpilot/selfdrive/selfdrived/alerts_offroad.json'
+      - 'tools/amap_exit_display/**'
+      - '.github/workflows/amap-exit-display.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  display:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pycapnp==2.1.0 pytest
+      - run: python tools/amap_exit_display/check.py
+      - run: python -m py_compile openpilot/selfdrive/carrot/cluster/cluster_renderer.py
+      - name: Traditional Chinese alert and indicator presentation contracts
+        env:
+          PYTHONPATH: .
+          PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
+        run: |
+          python -m pytest -c /dev/null --noconftest -q \
+            openpilot/common/tests/test_hud_locale_zh_tw.py \
+            openpilot/common/tests/test_indicator_display_zh_tw.py

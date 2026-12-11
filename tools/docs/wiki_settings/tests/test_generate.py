@@ -85,11 +85,29 @@ class WikiSettingsGeneratorTest(unittest.TestCase):
       catalog_commit=COMMIT,
       generated_at=STAMP,
     )
-    self.assertEqual(len(result.generated_settings), 206)
+    self.assertEqual(len(result.generated_settings), 263)
+    # JetLink Wi-Fi is already in the baseline catalog; verify it is not dropped.
+    self.assertIn("JetlinkWifiEnabled", result.index["settings"])
+    self.assertIn("TeslaAutoSpeedLimit", result.index["settings"])
     self.assertIn("TeslaAutoTurnSignals", result.index["settings"])
     self.assertIn("NNFF", result.index["settings"])
+    for name in ("ClusterMacHudStyle", "ClusterMacHudPanel", "ClusterMacHudPhoto", "ClusterMacHudPhotoOpacity",
+                 "ClusterHudLanguage", "ClusterHudIndicatorInfo", "ClusterMacHudEnabled", "ClusterMacHudLanguage",
+                 "ClusterMacHudWarp", "ClusterHudMotionLevel", "ClusterHudMotionAccel",
+                 "ClusterMacHudWarpStyle", "ClusterMacHudWarpThresholdSource", "ClusterMacHudWarpOnAccel",
+                 "ClusterMacHudWarpOffAccel", "ClusterMacHudWarpDwellMs", "ClusterC4HudStyle",
+                 "ClusterC4HudCruiseFlow", "ClusterC4HudWarpStyle", "ClusterC4HudWarpOnAccel", "ClusterC4HudWarpOffAccel",
+                 "ClusterC4HudWarpDwellMs"):
+      self.assertIn(name, result.index["settings"])
+    self.assertIn("OsmCurveSpeedEnabled", result.index["settings"])
+    self.assertIn("ModelCurveCentering", result.index["settings"])
+    self.assertIn("CurveCenteringV2Observe", result.index["settings"])
+    self.assertIn("ModelCurveCenteringV15ClosedCourse", result.index["settings"])
+    self.assertIn("CommaPedalEnabled", result.index["settings"])
     self.assertIn("AutoBlinkerControl", result.index["settings"])
+    self.assertNotIn("StopGoLongAssist", result.index["settings"])
     self.assertIn("ManualLaneChangeIndicator", result.index["settings"])
+    self.assertIn("ManualTurnIndicator", result.index["settings"])
     self.assertIn("AutoTurnControlRightLaneChange", result.index["settings"])
     self.assertNotIn("CenterToFrontRatioEnabled", result.index["settings"])
     self.assertIn("CenterToFrontRatio", result.index["settings"])
@@ -101,18 +119,24 @@ class WikiSettingsGeneratorTest(unittest.TestCase):
     self.assertNotIn("DriverMonitoringSessionDisabled", result.index["settings"])
     self.assertIn("DriverMonitoringMode", result.index["settings"])
     self.assertIn("CarrotVisionEnabled", result.index["settings"])
+    # This already-shipped record-only switch is part of the current catalog.
+    self.assertIn("LowSpeedOscillationShadow", result.index["settings"])
+    for added in ("VehicleNaviCurveControl", "VehicleNaviCurveMppControl", "VehicleNaviRampCurveControl",
+                  "VehicleNaviCurveSpeedFactor", "VehicleNaviCurveCtrlEnd", "VehicleNaviJunctionAssist"):
+      self.assertIn(added, result.index["settings"])
     for retired in ("ClusterHudPriority", "ClusterHudCoreMode", "ClusterHudLiveFps", "CanfdStopRetry", "DisableDM",
-                    "CarrotYouTubeLive", "CarrotYouTubeQuality", "CarrotYouTubeTimestamp"):
+                    "CarrotYouTubeLive", "CarrotYouTubeQuality", "CarrotYouTubeTimestamp",
+                    "AtcPreLaneChange", "VehicleNaviAtcPreLaneChange"):
       self.assertNotIn(retired, result.index["settings"])
-    self.assertEqual(result.index["review"], {"current": 0, "needs_review": 206})
+    self.assertEqual(result.index["review"], {"current": 0, "needs_review": 263})
     self.assertEqual(result.index["locales"], ["ko", "en", "zh"])
-    self.assertEqual(len(result.pages), (206 * 3) + 2)
+    self.assertEqual(len(result.pages), (263 * 3) + 2)
     setting_pages = {
       name: text
       for name, text in result.pages.items()
       if GENERATOR.GENERATED_PAGE_RE.fullmatch(name)
     }
-    self.assertEqual(len(setting_pages), 206 * 3)
+    self.assertEqual(len(setting_pages), 263 * 3)
     self.assertTrue(all(text.count("<!-- CARROT:SETTING:BEGIN ") == 1 for text in setting_pages.values()))
     for name, text in result.pages.items():
       if name.endswith(".md"):
@@ -128,6 +152,7 @@ class WikiSettingsGeneratorTest(unittest.TestCase):
       ("ko", "en", "zh"),
     )
     settings_by_param = {setting.param: setting for setting in catalog_settings}
+    self.assertEqual(set(result.index["settings"]), set(settings_by_param))
     for param_name, item in result.index["settings"].items():
       for locale in ("ko", "en", "zh"):
         self.assertEqual(

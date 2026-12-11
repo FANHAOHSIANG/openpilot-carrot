@@ -4,6 +4,18 @@ These patches preserve reviewed Wiki edits in the code branch when the author
 cannot push to the separate Wiki repository. Committing a patch here does not
 publish its content to the live Wiki.
 
+## P/R-only cluster screens
+
+`cluster-gear-screens.patch` contains only the KO/EN `ClusterHudScreenMode`
+manual regions for `thftgr/carrot-wip-cluster`. It applies to empty manual
+regions generated from this branch's catalog; reconcile existing manual text
+when integrating elsewhere. The clean driving layout and device-screen sleep
+changes are excluded. This patch is local and has not been published. It uses
+zero context lines; check/apply it with `git apply --unidiff-zero`.
+
+Follow the [authoring guide](../AUTHORING_GUIDE.md), regenerate with the staged
+pages as `--wiki-dir`, and validate before any later publication.
+
 ## Bosch passive reception
 
 `bosch-passive-reception.patch` changes only the Korean and English
@@ -81,3 +93,15 @@ git apply --unidiff-zero /absolute/path/to/rav4-radar-display.patch
 
 Only the matching manual regions are edited. Validate both pages and regenerate
 the catalog before publishing, following the authoring guide.
+
+
+## Matched route-curve preview
+
+`route-curve-preview.patch` adds only KO/EN manual explanations for
+`TurnSpeedControlMode` and `MapTurnSpeedFactor`. Its base is empty manual regions
+generated from this test branch catalog. Reconcile existing text if applying to
+a live Wiki. It has been validated locally; it does not publish to the Wiki.
+
+## Manual cruise ceiling on the Taiwan test branch
+
+`manual-cruise-ceiling.patch` contains KO/EN/ZH manual-region updates for the three affected road/model settings, generated from this branch catalog. It is staged and validated, not published to the upstream Wiki. Reconcile existing manual text before application.

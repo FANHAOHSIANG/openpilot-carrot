@@ -43,6 +43,8 @@ def joining_model(monkeypatch):
   m = object.__new__(model.JoiningModel)
   m.client = m.connection = None
   m.preparation = None
+  m.prepare_allowed = True
+  m.preparation_failed = False
   m.warp_size = (1344, 760)
   m.warp_inputs = object()
   m.small_runs = 3
@@ -157,12 +159,13 @@ def test_preview_worker_follows_display_lifetime(monkeypatch):
   assert builder.camera_previews() == {} and len(closed) == 2
 
 
-def test_jetson_panel_heartbeat_enables_preview_with_vehicle_switch_off(monkeypatch):
+@pytest.mark.parametrize("host", ["jetson", "mac"])
+def test_host_panel_heartbeat_enables_preview_with_vehicle_switch_off(monkeypatch, host):
   import hud_protocol
   import hud_camera
   from openpilot.common import jetlink_status
   created, closed = [], []
-  record = {'updated': 20., 'telemetry_updated': 20., 'peer': {'carrot_host': 'jetson'},
+  record = {'updated': 20., 'telemetry_updated': 20., 'peer': {'carrot_host': host},
             'telemetry': {'carrot_hud_connected': True}}
   monkeypatch.setattr(jetlink_status, '_fresh', lambda *a: record)
   monkeypatch.setattr(hud_protocol.time, 'monotonic', lambda: 20.)
@@ -191,10 +194,22 @@ def test_daemon_freezes_startup_graph_but_new_session_cycles_are_collected():
   # Isolate the real GC change from pytest's own object graph. Stop main before
   # it touches scheduling, Params, USB, sockets, or vehicle paths.
   script = textwrap.dedent('''
-    import gc, sys, weakref
-    from types import SimpleNamespace
+    import gc, os, sys, weakref
+    from types import ModuleType, SimpleNamespace
     if sys.platform == 'win32':
       sys.modules['fcntl'] = SimpleNamespace()
+    # The current startup reads the Wi-Fi preference before freezing the graph.
+    # CI has no native Params extension or device settings; use only the off
+    # preference and an explicit transport override to avoid /data access.
+    class IsolatedParams:
+      def get(self, key):
+        assert key == 'JetlinkWifiEnabled', key
+        return False
+    params = ModuleType('openpilot.common.params')
+    params.Params = IsolatedParams
+    sys.modules[params.__name__] = params
+    os.environ['JETLINK_TRANSPORT'] = 'auto'
+    os.environ['JETLINK_PROTOCOL'] = 'auto'
     from openpilot.selfdrive.modeld.jetlink import daemon
     class Cycle:
       def __init__(self): self.cycle = self
@@ -214,4 +229,5 @@ def test_daemon_freezes_startup_graph_but_new_session_cycles_are_collected():
     gc.collect()
     assert old_ref() is not None and new_ref() is None
   ''')
-  subprocess.run([sys.executable, '-c', script], check=True, timeout=15, capture_output=True)
+  result = subprocess.run([sys.executable, '-c', script], timeout=15, capture_output=True, text=True)
+  assert result.returncode == 0, result.stdout + result.stderr

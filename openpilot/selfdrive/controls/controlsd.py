@@ -15,9 +15,14 @@ from collections import deque
 
 from opendbc.car.car_helpers import interfaces
 from opendbc.car.vehicle_model import VehicleModel
+from opendbc.car.hyundai.stop_object import signal_stop_object_requested
 from opendbc.car.volkswagen.values import MEB_CURVATURE_PID_KP, MEB_CURVATURE_PID_KI, MEB_CURVATURE_PID_KF, MEB_CURVATURE_MAX
 
-from openpilot.selfdrive.controls.lib.drive_helpers import clip_curvature, get_lag_adjusted_curvature, is_volkswagen_meb
+from openpilot.selfdrive.car.voice_indicator import set_lane_change_blinkers
+from openpilot.selfdrive.controls.lib.curve_centering import CurveCentering, MIN_SPEED as CURVE_CENTERING_MIN_SPEED
+from opendbc.car.hyundai.phase1 import phase1_enabled
+from openpilot.selfdrive.controls.lib.hkg_phase1 import low_speed_response_tau, smooth_curvature
+from openpilot.selfdrive.controls.lib.drive_helpers import clip_curvature, get_lag_adjusted_curvature, is_volkswagen_meb, laneless_curvature_smooth_tau
 from openpilot.selfdrive.controls.lib.latcontrol import LatControl, MIN_LATERAL_CONTROL_SPEED
 from openpilot.selfdrive.controls.lib.latcontrol_pid import LatControlPID
 from openpilot.selfdrive.controls.lib.latcontrol_angle import LatControlAngle, STEER_ANGLE_SATURATION_THRESHOLD
@@ -37,10 +42,9 @@ from openpilot.selfdrive.carrot.carrot_controls import CarrotControls
 from openpilot.selfdrive.carrot.carrot_man_input import get_carrot_man
 from openpilot.selfdrive.monitoring.dm_alerts import driver_monitoring_hud_alert
 from openpilot.selfdrive.carrot.bluetooth.physical import HoldReader
+from openpilot.selfdrive.selfdrived.vehicle_faults import inhibit_faulted_controls
 
 State = log.SelfdriveState.OpenpilotState
-LaneChangeState = log.LaneChangeState
-LaneChangeDirection = log.LaneChangeDirection
 LAT_CURVATURE_SATURATION_ACCEL = 0.1  # infiniteCable2 LatControlCurvature: 곡률 기반 steer_limited 임계 (m/s^2 환산)
 
 ACTUATOR_FIELDS = tuple(car.CarControl.Actuators.schema.fields.keys())
@@ -62,17 +66,26 @@ class Controls:
     cloudlog.info("controlsd got CarParams")
 
     self.CI = interfaces[self.CP.carFingerprint](self.CP)
-    self.physical_blinker_hold = HoldReader(self.CP.carFingerprint, self.params)
+    self.physical_blinker_hold = HoldReader(self.CP, self.params)
 
     self.sm = messaging.SubMaster(['liveDelay', 'liveParameters', 'liveTorqueParameters', 'modelV2', 'selfdriveState',
                                    'liveCalibration', 'livePose', 'longitudinalPlan', 'carState', 'carOutput',
                                    'carrotMan', 'lateralPlan', 'radarState',
                                    'driverMonitoringState', 'onroadEvents', 'driverAssistance'], poll='selfdriveState')
     self.pm = messaging.PubMaster(['carControl', 'controlsState'])
+    self.lat_err_frames = 0
 
     self.steer_limited_by_safety = False
     self.curvature = 0.0
     self.desired_curvature = 0.0
+    self.curve_centering = (CurveCentering() if self.CP.brand == 'hyundai' and self.CP.carFingerprint == 'HYUNDAI_IONIQ_5'
+                            and not (self.CP.dashcamOnly or self.CP.notCar or self.CP.passive) else None)
+    self.hkg_phase1_enabled = False
+    self.curve_centering_enabled = False
+    self.curve_centering_v15_enabled = False
+    self.curve_centering_delta = 0.0
+    self.curve_centering_eof = 0
+    self.curve_centering_frame = -1
     self.lateral_startup = LateralStartupGate()
     self.lateral_started = False
 
@@ -107,11 +120,56 @@ class Controls:
 
   def update(self):
     self.sm.update(15)
+    if self.sm.frame % 50 == 0:
+      self.hkg_phase1_enabled = phase1_enabled(self.CP, self.params)
+      self.curve_centering_enabled = self.curve_centering is not None and self.params.get_bool("ModelCurveCentering")
+      v15_enabled = self.curve_centering_enabled and self.params.get_bool("ModelCurveCenteringV15ClosedCourse")
+      if self.curve_centering is not None and v15_enabled != self.curve_centering_v15_enabled:
+        self.curve_centering.reset()
+        self.curve_centering_delta = 0.0
+      self.curve_centering_v15_enabled = v15_enabled
     if self.sm.updated["liveCalibration"]:
       self.pose_calibrator.feed_live_calib(self.sm['liveCalibration'])
     if self.sm.updated["livePose"]:
       device_pose = Pose.from_live_pose(self.sm['livePose'])
       self.calibrated_pose = self.pose_calibrator.build_calibrated_pose(device_pose)
+
+  def _update_curve_centering(self, CS, CC, model):
+    if self.curve_centering is None:
+      return
+    if (not self.curve_centering_enabled or not CC.latActive or self.lanefull_mode_enabled or
+        not (math.isfinite(CS.vEgo) and CS.vEgo >= CURVE_CENTERING_MIN_SPEED) or
+        CS.gearShifter != car.CarState.GearShifter.drive or CS.steeringPressed or CS.leftBlinker or CS.rightBlinker or
+        not CS.canValid or CS.canTimeout or CS.steerFaultTemporary or CS.steerFaultPermanent or
+        model.meta.laneChangeState != log.LaneChangeState.off or model.meta.desire != log.Desire.none):
+      self.curve_centering.reset()
+      self.curve_centering_delta = 0.0
+      return
+
+    now = time.monotonic_ns()
+    eof = model.timestampEof
+    nav = get_carrot_man(self.sm)
+    near_turn = nav is not None and nav.activeCarrot > 1 and 0 < nav.xDistToTurn < 100
+    if (near_turn or not self.sm.all_checks(['modelV2', 'carState', 'liveCalibration']) or
+        self.sm['liveCalibration'].calStatus != log.LiveCalibrationData.Status.calibrated or
+        not 0 <= now * 1e-9 - self.sm.recv_time['modelV2'] <= 0.2 or
+        not 0 <= now - self.sm.logMonoTime['carState'] <= 100_000_000 or
+        not 0 <= now - eof <= 200_000_000):
+      self.curve_centering.reset()
+      self.curve_centering_delta = 0.0
+      return
+
+    # Hold one result between camera frames, but evaluate the vetoes on every controls tick.
+    if self.sm.updated['modelV2']:
+      if eof <= self.curve_centering_eof or model.frameId == self.curve_centering_frame:
+        self.curve_centering.reset()
+        self.curve_centering_delta = 0.0
+        return
+      if eof - self.curve_centering_eof > 200_000_000 or model.frameId < self.curve_centering_frame:
+        self.curve_centering.reset()
+      self.curve_centering_eof = eof
+      self.curve_centering_frame = model.frameId
+      self.curve_centering_delta = self.curve_centering.update(model, CS.vEgo, gentle_bend_test=self.curve_centering_v15_enabled)
 
   def state_control(self):
     CS = self.sm['carState']
@@ -161,6 +219,7 @@ class Controls:
     # Wait only for the first readiness confirmation, including AlwaysLateral.
     CC.latActive = CC.latActive and lateral_ready
     CC.longActive = CC.enabled and not any(e.overrideLongitudinal for e in self.sm['onroadEvents']) and self.CP.openpilotLongitudinalControl
+    inhibit_faulted_controls(CC, self.sm['onroadEvents'])
 
     # AlwaysLateral must also stop while manager drains workers for this reboot.
     if self.params.get_bool("ImpactDashcamReboot"):
@@ -168,10 +227,7 @@ class Controls:
 
     actuators = CC.actuators
 
-    # Enable blinkers while lane changing
-    if model_v2.meta.laneChangeState != LaneChangeState.off:
-      CC.leftBlinker = model_v2.meta.laneChangeDirection == LaneChangeDirection.left
-      CC.rightBlinker = model_v2.meta.laneChangeDirection == LaneChangeDirection.right
+    set_lane_change_blinkers(CC, model_v2.meta)
 
     if not CC.latActive:
       self.LaC.reset()
@@ -194,6 +250,7 @@ class Controls:
     lat_plan = self.sm['lateralPlan']
     curve_speed_abs = abs(self.sm['carrotMan'].vTurnSpeed)
     self.lanefull_mode_enabled = (lat_plan.useLaneLines and curve_speed_abs > self.params.get_int("UseLaneLineCurveSpeed"))
+    self._update_curve_centering(CS, CC, model_v2)
     if CC.latActive and len(lat_plan.curvatures) > 0 and (lat_plan.useLaneLines if self.is_vw_meb else self.lanefull_mode_enabled):
       lat_smooth_seconds = self.params.get_float("LatSmoothSec") * 0.01
       steer_actuator_delay = self.params.get_float("SteerActuatorDelay") * 0.01
@@ -222,8 +279,22 @@ class Controls:
       else:
         curvature = get_lag_adjusted_curvature(self.CP, CS.vEgo, lat_plan.psis, lat_plan.curvatures, steer_actuator_delay + lat_smooth_seconds, lat_plan.distances)
         new_desired_curvature = smooth_value(curvature, self.desired_curvature, lat_smooth_seconds)
-    else:      
-      new_desired_curvature = smooth_value(model_v2.action.desiredCurvature, self.desired_curvature, 0.1)
+    else:
+      model_target = model_v2.action.desiredCurvature
+      if self.curve_centering_delta:
+        model_target += self.curve_centering_delta
+      laneless_tau = laneless_curvature_smooth_tau(CS.vEgo, model_target, self.desired_curvature)
+      # Model branch only. Preserve lane planner delay, actuator and Panda limits.
+      assist = (getattr(self, 'hkg_phase1_enabled', False) and CS.canValid and not CS.canTimeout
+                and CS.gearShifter == 'drive' and not CS.standstill
+                and not CS.steeringPressed and not CS.steerFaultTemporary and not CS.steerFaultPermanent
+                and self.sm.all_checks(['carState', 'modelV2', 'liveParameters'])
+                and 0. <= time.monotonic() - self.sm.recv_time['modelV2'] <= .25)
+      if assist:
+        tau = low_speed_response_tau(model_target, self.desired_curvature, CS.vEgo, laneless_tau)
+        new_desired_curvature = smooth_curvature(model_target, self.desired_curvature, CS.vEgo, DT_CTRL, tau)
+      else:
+        new_desired_curvature = smooth_value(model_target, self.desired_curvature, laneless_tau)
 
     self.desired_curvature, curvature_limited = clip_curvature(CS.vEgo, self.desired_curvature, new_desired_curvature, lp.roll)
 
@@ -277,6 +348,20 @@ class Controls:
         setattr(actuators, p, 0.0)
 
     return CC, lac_log
+
+  def lat_hud_state(self, lat_active, lac_log):
+    # HUDControl.latHudState for the Hyundai CAN-FD CCNC cluster (CcncClusterDisplay) lane highlight: 0 lat off,
+    # 1 laneless, 2 lane mode, 3 angle error over the saturation threshold for 0.3 s, 4 controller saturated.
+    # Other brands' carcontrollers do not read it.
+    err = abs(getattr(lac_log, 'steeringAngleDesiredDeg', 0.) - getattr(lac_log, 'steeringAngleDeg', 0.))
+    self.lat_err_frames = self.lat_err_frames + 1 if lat_active and err > STEER_ANGLE_SATURATION_THRESHOLD else 0
+    if not lat_active:
+      return 0
+    if lac_log.saturated:
+      return 4
+    if self.lat_err_frames >= int(0.3 / DT_CTRL):
+      return 3
+    return 2 if self.lanefull_mode_enabled else 1
 
   def publish(self, CC, lac_log):
     CS = self.sm['carState']
@@ -373,6 +458,12 @@ class Controls:
     hudControl.leadDistanceBars = self.sm['selfdriveState'].personality.raw + 1
     hudControl.visualAlert = self.sm['selfdriveState'].alertHudVisual
     hudControl.driverMonitoringAlert = driver_monitoring_hud_alert(self.sm)
+    # Read only by the Hyundai CAN-FD CCNC cluster (CcncClusterDisplay / CcncTrafficBackground): traffic-light
+    # background, lane highlight, target ring at the gap openpilot keeps, and stock texts for openpilot alerts.
+    hudControl.trafficState = self.sm['longitudinalPlan'].trafficState
+    hudControl.latHudState = self.lat_hud_state(CC.latActive, lac_log)
+    hudControl.desiredDistance = self.sm['longitudinalPlan'].desiredDistance
+    hudControl.alertType = self.sm['selfdriveState'].alertType
 
     radarState = self.sm['radarState']
     leadOne = radarState.leadOne
@@ -380,6 +471,13 @@ class Controls:
     hudControl.leadRelSpeed = leadOne.vRel if leadOne.status else 0
     hudControl.leadRadar = 1 if leadOne.radar else 0
     hudControl.leadDPath = leadOne.dPath
+    t_since_plan = (self.sm.frame - self.sm.recv_frame['longitudinalPlan']) * DT_CTRL
+    hudControl.signalStopObject = signal_stop_object_requested(
+      self.CP, CS, CC, lp, radarState,
+      inputs_ready=self.sm.all_checks(['longitudinalPlan', 'radarState']) and
+                   0 <= (self.sm.frame - self.sm.recv_frame['longitudinalPlan']) * DT_CTRL <= 0.2 and
+                   0 <= (self.sm.frame - self.sm.recv_frame['radarState']) * DT_CTRL <= 0.2,
+    )
 
     meta = self.sm['modelV2'].meta
     if False: # command
@@ -452,6 +550,8 @@ class Controls:
       cs.lateralControlState.torqueState = lac_log
 
     cs.activeLaneLine = self.lanefull_mode_enabled
+    cs.modelCurveCenteringEnabled = self.curve_centering_enabled
+    cs.modelCurveCenteringDelta = self.curve_centering_delta
     self.pm.send('controlsState', dat)
 
     # carControl
@@ -479,3 +579,4 @@ def main():
 
 if __name__ == "__main__":
   main()
+

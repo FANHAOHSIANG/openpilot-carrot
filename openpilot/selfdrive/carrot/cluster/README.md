@@ -41,7 +41,57 @@ existing stopped/slow-speed suppression remains in effect. In 3D, important
 lead distance labels retain their existing visibility even with radar info
 off; camera overlays retain their separate existing visibility rules.
 
-### Tests and synthetic pre-rendering
+### P/R-only selection on `thftgr/carrot-wip-cluster`
+
+Based on `carrot-wip` `612881c4d9`, this branch selectively applies the display
+work from `thftgr/carrot-wip` commit `939464082f`. Only onroad P and R select
+the imported parking/reversing screens. Other gears (including N, L and unknown)
+and offroad retain the selected upstream screen mode. Alerts and the shared
+indicator status remain drawn over both special screens.
+
+The imported clean driving layout, path rails, badges and surrounding-model
+code is retained for future review. `cluster_scene.clean_ui_enabled()` is
+unconditionally false: neither `EV6_HUD_CLEAN` nor an old device flag can enable
+it. P/R selection is independent of that function. Normal driving retains the
+upstream Cybertruck, materials, path and labels, including the enlarged distant
+L1 metrics. Device UI sleep changes were excluded.
+
+P/R model resources are loaded only when a special screen is first prepared,
+use separate handles from the driving model, and are released before the GL
+context closes. CarParams identity selects the P/R image with an EV6 fallback;
+it does not alter the driving scene. Reverse lines remain an illustrative EV6
+wheelbase/steering-ratio reference, not camera video or measured free space.
+The device files `/data/ev6_park_screen_off` and `/data/ev6_reverse_screen_off`
+disable the respective screen. `/data/ev6_weather_off` disables the imported
+parking-weather fetcher; previews disable network fetching.
+
+Linux validation and pre-rendering (from the repository root):
+
+```bash
+PYTHONPATH=. .venv/bin/python -m pytest -c /dev/null -p no:cacheprovider --confcutdir=openpilot/selfdrive/carrot/tests openpilot/selfdrive/carrot/tests/test_cluster_ev6_hud.py openpilot/selfdrive/carrot/tests/test_cluster_scene.py openpilot/selfdrive/carrot/tests/test_cluster_display.py openpilot/selfdrive/carrot/tests/test_cluster_vehicle_shader_gles.py
+PYTHONPATH=. .venv/bin/python openpilot/selfdrive/carrot/cluster/render_gear_screens.py --output build/cluster_gear_screens --baseline-ref 612881c4d9
+```
+
+The preview uses the production raylib path on Linux, writes P/R views in both
+themes, and compares D/N frames before and after P/R against the specified Git
+baseline. It uses synthetic data without vehicle services or weather requests.
+Desktop GL images and GLES shader checks cannot establish comma GPU, USB or
+physical-device performance.
+
+2026-11-05 validation: 173 focused cases passed in the Linux environment,
+including a real surfaceless EGL/GLES shader compile/link check. This total
+counts unique cases across the initial run, the corrected missing-onroad-state
+cases and the normalized battery-value regression; reruns are not added twice.
+The existing `fuelGauge` fraction is converted to percent on P just as in the
+upstream driving gauge. Twelve P/R previews (both themes, alternate model,
+steering/BSD and alert overlay) and two context-reopen captures were rendered.
+Visual review covered P/R in both themes, the alternate car, alerts and D.
+All 12 D/N comparisons, before and after P/R, matched `612881c4d9` with zero
+changed pixels. The 13 Wiki generator tests, two local manual pages and user-docs
+mapping passed. Full builds, the full test suite and physical comma validation
+were intentionally not run. Neither code nor Wiki content was pushed.
+
+### Lead-label tests and synthetic pre-rendering
 
 From this repository checkout's root, using its Linux Python environment:
 
@@ -423,7 +473,11 @@ option; without raw received CAN, `carState` still provides LF/RF distance and
 LR/RR distance when the current cereal schema exposes it. Blindspot booleans do
 not create fallback vehicle boxes.
 Cluster road speed-limit display treats `carState.speedLimit` from the
-vehicle/HDA path as km/h. Navigation speed limits are accepted in either the
+vehicle/HDA path as km/h. On the non-PE IONIQ 5, a fresh metric instrument sign
+from camera CAN (0x1FA) supplies the HUD circle when the HDA field is empty.
+Both primary signs must match. Zero, a mismatch or a missing signal returns
+the circle to its usual navigation source. This instrument sign also travels
+in the Jetlink display snapshot and has no cruise-control consumer. Navigation speed limits are accepted in either the
 km/h values used by the current navigation integrations or the m/s values used
 by upstream `navd`; km/h-looking values such as 50/100 stay unchanged. Empty
 navigation speed-limit samples do not immediately clear the last valid
@@ -725,3 +779,65 @@ reusable plane textures rather than expanding to RGBA.
 USB frame upload runs in no-ACK mode by default because some TURZX panels accept
 image data but never return a frame-upload response. Use `--usb-wait-frame-ack`
 only when testing a panel/driver combination known to reply after each frame.
+
+### Direct C4 instruments and sustained-acceleration art
+
+The C4 display reads the direct HUD section of Carrot Web on the live source's
+existing one-second preference poll. Source artwork and the anonymous guard
+fixture come from FANHAOHSIANG/carrotMAC-HUD at
+`c7632dcdbf9e51f6f779b164dc89d84d0f6251ee`. Instrument and card geometry
+comes from MacVision/hud_signature.py, materials from hud_style.py and
+classic/sweep geometry and hysteresis from hud_warp.py. Text, road coordinates,
+lead labels, alerts, P/R screens and fonts use C4's renderer. In automatic mode the
+ten custom styles show a compact card during fresh route guidance and the system
+monitor when there is no route. C4 lane, junction and live map information uses
+the native information panel. Explicit screen modes and swapped panel positions
+remain selectable. Original uses the C4 instrument positions and panel selection.
+
+The visual regression fixture `tools/hud_port/fixtures/mac-c7632dc-themes.png`
+contains downsampled reference renderer frames from the pinned Mac overlay on
+ajouatom/openpilot `a564ce1dc082909b1fdc73b72e64d920336b34d6`.
+`render_theme_pairs.py` captures the same synthetic scene in each renderer.
+`compare_themes.py` checks the instrument, roadway and card separately for
+each of the ten styles in both layouts. The compact guidance captures use
+72 km/h, a right turn in 800 m and a 12.3 km route.
+
+| Design | C4 ClusterC4HudStyle | Mac ClusterMacHudStyle |
+|---|---:|---:|
+| Original | 0 | 1 |
+| AR | 1 | 2 |
+| OEM | 2 | 3 |
+| Minimal | 3 | 4 |
+| Tesla | 4 | 5 |
+| BMW | 5 | 6 |
+| Hyundai | 6 | 7 |
+| Premium | 7 | 8 |
+| Technology | 8 | 9 |
+| Clarity | 9 | 10 |
+| Fusion | 10 | 11 |
+
+Mac style 0 delegates to local Mac preferences. C4 uses its existing
+`ClusterHud`, `ClusterHudLanguage`, `ClusterHudScreenMode` and
+`ClusterHudPanelLayout` for output, language and layout. `ClusterHudTheme`
+retains its auto/dark/light IDs 0/1/2 for the original appearance and supplies
+the night dimming choice for the effect. The ten custom palettes are dark.
+Mac enable/language/panel/photo controls remain local to that target.
+
+| C4 Params | Values | Mac counterpart |
+|---|---|---|
+| ClusterC4HudWarpStyle | 0 off, 1 classic, 2 sweep | ClusterMacHudWarpStyle 0 local, 1 classic, 2 sweep, with separate Mac enable and motion controls |
+| ClusterC4HudWarpOnAccel | 5–40 in tenths of m/s², default 18 | ClusterMacHudWarpOnAccel |
+| ClusterC4HudWarpOffAccel | 1–39 in tenths of m/s², default 12, strictly below start | ClusterMacHudWarpOffAccel |
+| ClusterC4HudWarpDwellMs | 300–2000 ms, default 350 | ClusterMacHudWarpDwellMs |
+
+The C4 reads all three thresholds locally. A partial or invalid group disables
+the effect. The Mac-only threshold-source, motion-level and speed-effect settings
+have no C4 input. Off clears the latch at the next preference refresh. Original
+restores the native instrument and cards and suppresses both effects. The normal
+USB output remains 10 FPS, or 5 FPS with UsbGpuActive.
+
+The C4 port workflow renders a reference frame from the pre-port checkout, then
+runs the native renderer, pixel comparisons and recorded guard replay on Linux.
+Files prefixed `synthetic-` use test inputs. The `recorded-` capture uses
+anonymous recorded speed, acceleration and guard flags with a chosen offline
+layout. No vehicle footage or fonts are included in the evidence.

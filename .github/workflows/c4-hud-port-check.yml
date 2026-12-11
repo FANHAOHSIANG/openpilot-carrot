@@ -1,0 +1,79 @@
+name: C4 HUD display port checks
+on:
+  push:
+    branches: [test/carrot-wip-upstream-20261104]
+    paths:
+      - '.github/workflows/c4-hud-port-check.yml'
+      - 'tools/hud_port/**'
+      - 'openpilot/selfdrive/carrot/cluster/hud_*'
+      - 'openpilot/selfdrive/carrot/cluster/c4_hud_*'
+      - 'openpilot/selfdrive/carrot/cluster/cluster_*.py'
+      - 'openpilot/selfdrive/carrot/server/services/hud_effect_settings.py'
+      - 'openpilot/selfdrive/carrot_settings.json'
+      - 'openpilot/common/params_keys.h'
+  pull_request:
+    branches: [test/carrot-wip-upstream-20261104]
+    paths:
+      - 'tools/hud_port/**'
+      - 'openpilot/selfdrive/carrot/cluster/hud_cruise_flow.py'
+      - 'openpilot/selfdrive/carrot/cluster/hud_*'
+      - 'openpilot/selfdrive/carrot/cluster/c4_hud_*'
+      - 'openpilot/selfdrive/carrot/cluster/cluster_*.py'
+      - 'openpilot/selfdrive/carrot_settings.json'
+      - 'openpilot/common/params_keys.h'
+      - '.github/workflows/c4-hud-port-check.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: c4-hud-port-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  display-port:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 99878fbb58bc895a1914c6c01a35ce9a31a943af
+          path: .hud-port-reference
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install offline renderer test dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends xvfb xauth libgl1-mesa-dri
+          python -m pip install -r openpilot/selfdrive/carrot/cluster/requirements.txt pytest numpy requests psutil
+      - name: Run C4 display and local settings regressions
+        env:
+          PYTHONPATH: .
+        run: |
+          python -m pytest -c /dev/null --noconftest -q tools/hud_port/tests \
+            openpilot/selfdrive/carrot/tests/test_cluster_{config,live,display,ev6_hud}.py \
+            openpilot/selfdrive/carrot/server/tests/test_{settings_schema,hud_effect_settings}.py \
+            openpilot/common/tests/test_hud_locale_zh_tw.py tools/jetlink/test_hud.py
+      - name: Compare real C4 frames, replay guard traces and capture animations
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          mkdir -p hud-port-evidence
+          export PYTHONPATH="$PWD/.hud-port-reference:$PWD/.hud-port-reference/openpilot/selfdrive/carrot/cluster"
+          xvfb-run -a python tools/hud_port/render_reference.py hud-port-evidence/pre-port.png
+          unset PYTHONPATH
+          xvfb-run -a python tools/hud_port/render_evidence.py hud-port-evidence
+          xvfb-run -a python tools/hud_port/render_ar_cruise.py hud-port-evidence
+          xvfb-run -a python tools/hud_port/render_theme_pairs.py hud-port-evidence/themes
+          python tools/hud_port/compare_themes.py hud-port-evidence/themes --ar-redesign > hud-port-evidence/theme-errors.json
+          cd hud-port-evidence
+          sha256sum *.png *.gif themes/*.png report.json theme-errors.json ar-cruise-native-report.json > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: c4-hud-port-evidence
+          path: hud-port-evidence/
+          if-no-files-found: error
+          retention-days: 7

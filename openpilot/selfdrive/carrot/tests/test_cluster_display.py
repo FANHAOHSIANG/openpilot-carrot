@@ -19,6 +19,8 @@ from cluster_display import (
   format_radar_distance,
   format_trip_distance,
   normalize_cluster_language,
+  slowdown_label_zh_tw,
+  signal_caption_zh_tw,
   normalize_metric_setting,
   speed_unit,
 )
@@ -54,11 +56,11 @@ def test_nav_map_mode_retains_driving_view_and_hud_on_left(monkeypatch):
     ("kr", "ko"),
     (b"en", "en"),
     ("main_en", "en"),
-    ("zh-CHT", "en"),
+    ("zh-CHT", "zh-TW"),
     ("unknown", "en"),
   ),
 )
-def test_cluster_language_supports_korean_and_english_only(value, expected):
+def test_cluster_language_supports_korean_english_and_traditional_chinese(value, expected):
   assert normalize_cluster_language(value) == expected
 
 
@@ -80,7 +82,8 @@ def test_metric_and_imperial_display_conversions():
 def test_cluster_text_falls_back_to_english_for_unsupported_languages():
   assert cluster_text("ko", "driving_report") == "주행리포트"
   assert cluster_text("en", "driving_report") == "DRIVING REPORT"
-  assert cluster_text("zh-CHT", "driving_report") == "DRIVING REPORT"
+  assert cluster_text("zh-CHT", "driving_report") == "駕駛資訊"
+  assert cluster_text("unknown", "driving_report") == "DRIVING REPORT"
 
 
 def test_display_preference_reader_uses_param_defaults_and_values():
@@ -97,7 +100,12 @@ def test_display_preference_reader_uses_param_defaults_and_values():
   assert reader.read() == ("ko", False)
 
   reader._params = FakeParams({})
-  assert reader.read() == ("ko", True)
+  assert reader.read() == ("zh-TW", True)
+
+  for value, expected in ((0, "ko"), (b"1", "zh-TW"), (2, "en"), ("3", "ko"), (99, "ko"), (b"bad", "ko")):
+    reader._params = FakeParams({"LanguageSetting": "main_ko", "ClusterHudLanguage": value, "IsMetric": b"0"})
+    assert reader.read() == (expected, False)
+
 
 
 @pytest.mark.parametrize(
@@ -415,3 +423,124 @@ def test_device_angle_target_maps_pitch_and_yaw_to_expected_axes():
   assert ClusterUiRenderer._device_angle_target_offset(3.0, 2.0, radius) == pytest.approx((-6.8, 10.2))
   assert ClusterUiRenderer._device_angle_target_offset(-3.0, -2.0, radius) == pytest.approx((6.8, -10.2))
   assert ClusterUiRenderer._device_angle_target_offset(20.0, -20.0, radius) == pytest.approx((20.4, 20.4))
+
+
+@pytest.mark.parametrize("language", ["zh-TW", "zh-CHT", "main_zh-CHT", "zh-Hant", b"zh-TW"])
+def test_traditional_chinese_preferences(language):
+  assert normalize_cluster_language(language, default="ko") == "zh-TW"
+  assert cluster_text(language, "driving_report") == "駕駛資訊"
+  assert cluster_text(language, "hard_brake") == "急煞車"
+
+
+def test_traditional_chinese_labels_have_loaded_glyphs():
+  from cluster_display import _TEXT
+  glyphs = set(ClusterUiRenderer._navi_font_codepoints())
+  assert all(ord(char) in glyphs for label in _TEXT["zh-TW"].values() for char in label)
+  assert ClusterUiRenderer._ev6_park_duration_text(3660, False, True) == "1時 01分"
+  assert ClusterUiRenderer._ev6_park_duration_text(120, False, True) == "2分"
+
+
+def test_hud_translation_preserves_unknown_road_names_and_protocol_text():
+  from cluster_display import localize_hud_text
+  assert localize_hud_text("zh-TW", "좌회전 합니다") == "正在左轉"
+  assert localize_hud_text("zh-TW", "ATC: 좌회전") == "ATC：左轉"
+  assert localize_hud_text("zh-TW", "TBT: 우회전") == "TBT：右轉"
+  assert localize_hud_text("zh-TW", "pull 확인 실패") == "更新檢查失敗"
+  for text in ("東海一街", "우회전로", "ATC: unknown", "test/carrot-wip-upstream-20261104"):
+    assert localize_hud_text("zh-TW", text) == text
+  assert localize_hud_text("ko", "좌회전 합니다") == "좌회전 합니다"
+
+
+def test_chinese_road_name_uses_bounded_font_cache(monkeypatch):
+  renderer = ClusterUiRenderer(language="zh-TW")
+  loaded, unloaded = [], []
+  monkeypatch.setattr(renderer, "_font_candidates", lambda: [Path(__file__)])
+  def load(path, size, codepoints, count):
+    font = SimpleNamespace(texture=SimpleNamespace(id=len(loaded) + 1, width=128, height=128), glyphCount=count,
+                           glyphs=[SimpleNamespace(value=codepoints[i]) for i in range(count)],
+                           recs=[SimpleNamespace(x=0, y=0, width=12, height=16)] * count)
+    loaded.append(font)
+    return font
+  monkeypatch.setattr(cluster_renderer.rl, "load_font_ex", load)
+  monkeypatch.setattr(cluster_renderer.rl, "set_texture_filter", lambda *_: None)
+  monkeypatch.setattr(cluster_renderer.rl, "unload_font", unloaded.append)
+  monkeypatch.setattr(cluster_renderer.rl, "rl_draw_render_batch_active", lambda: None)
+  roads = [chr(c) for c in range(0x4E00, 0x9FFF) if c not in renderer._known_font_codepoints][:17]
+  first = renderer._font_for_text(roads[0])
+  assert renderer._font_for_text(roads[0]) is first
+  for road in roads[1:]:
+    renderer._font_for_text(road)
+  assert len(loaded) == 17
+  assert len(renderer._cjk_fonts) == 16
+  assert unloaded == [first]
+
+
+def test_zh_tw_hud_source_labels_and_signal_caption():
+  from cluster_display import localize_hud_text
+  assert slowdown_label_zh_tw("vturn") == "vTurn"
+  assert slowdown_label_zh_tw("PRE") == "PRE"
+  assert slowdown_label_zh_tw("OSM") == "OSM"
+  assert slowdown_label_zh_tw("NOO") == "NOO"
+  for raw, expected in (("gas", "GAS"), ("route", "ROUTE"), ("atc", "ATC"), ("atc2", "ATC2"), ("tbt", "TBT")):
+    assert slowdown_label_zh_tw(raw) == expected
+    assert localize_hud_text("zh-TW", raw) == expected
+  assert slowdown_label_zh_tw("turn") == "轉彎"
+  assert slowdown_label_zh_tw("unknown") == "unknown"
+  assert signal_caption_zh_tw(2, True, False, "R", True, True, "candidate") == "號誌候選 2 · ~ 上次辨識 | R 上次辨識 | 煞車燈?"
+  assert signal_caption_zh_tw(0, False, True, "?", False, False, None) == "號誌辨識：僅道路攝影機 | ? 等待資料"
+
+def test_zh_tw_hud_default_and_explicit_languages():
+  assert ClusterUiRenderer().language == "zh-TW"
+  assert ClusterUiRenderer(language="ko").language == "ko"
+  assert ClusterUiRenderer(language="en").language == "en"
+
+
+def test_photo_navigation_labels_and_gauge_fonts():
+  from cluster_display import (
+    localize_hud_text, localize_navi_debug_line, localize_navi_debug_severity,
+    NAVI_DEBUG_ZH_TW_GLYPHS,
+  )
+  from openpilot.common.indicator_display import ZH_TW_GLYPHS
+  for raw, expected in (
+    ("accel", "加減速"), ("steer", "轉向"), ("NAVI receiver", "導航接收器"),
+    ("3D GUIDE", "3D 導引"), ("waiting for data", "等待資料"),
+  ):
+    assert localize_hud_text("zh-TW", raw) == expected
+    assert localize_hud_text("ko", raw) == raw
+    assert localize_hud_text("en", raw) == raw
+  assert localize_navi_debug_line("zh-TW", "Route points: 123") == "路線點數：123"
+  assert localize_navi_debug_line("zh-TW", "Waiting for POST /api/navi/{appVersion}") == "等待 POST /api/navi/{appVersion}"
+  assert localize_navi_debug_line("zh-TW", "Road: ATC: 우회전로") == "道路：ATC: 우회전로"
+  assert localize_navi_debug_line("zh-TW", "URL: https://example.invalid/a") == "URL：https://example.invalid/a"
+  assert localize_navi_debug_line("en", "Route points: 123") == "Route points: 123"
+  assert localize_navi_debug_severity("zh-TW", "warning") == "警告"
+  assert localize_navi_debug_severity("en", "warning") == "WARNING"
+  assert ZH_TW_GLYPHS | NAVI_DEBUG_ZH_TW_GLYPHS <= set(ClusterUiRenderer._navi_font_codepoints())
+
+def test_optional_indicator_info_switch_preserves_alert_overlay(monkeypatch):
+  from openpilot.common import indicator_display
+  calls = []
+  renderer = ClusterUiRenderer()
+  for name in ('_ev6_park_screen_active', '_ev6_reverse_screen_active'):
+    monkeypatch.setattr(renderer, name, lambda *_: False)
+  monkeypatch.setattr(renderer, '_render_world', lambda *_: calls.append('world'))
+  monkeypatch.setattr(renderer, '_draw_hud', lambda *_: calls.append('hud'))
+  monkeypatch.setattr(renderer, '_draw_alert_overlay', lambda *_: calls.append('alert'))
+  monkeypatch.setattr(indicator_display, 'draw', lambda *_, **__: calls.append('indicator'))
+  state = SimpleNamespace(alert=object())
+  for enabled, expected in ((True, ['world','hud','indicator','alert']), (False, ['world','hud','alert'])):
+    renderer.show_indicator_info = enabled
+    calls.clear()
+    renderer.render(state, (False, False))
+    assert calls == expected
+
+
+def test_alert_fallback_is_display_only_and_handles_pretranslated_c4_packets():
+  from cluster_models import ClusterAlert
+  alert = ClusterAlert("TAKE CONTROL IMMEDIATELY", "CAN Bus Disconnected: Check Connections", 3, 2)
+  zh = ClusterUiRenderer(language="zh-TW")
+  translated = zh._cluster_alert_text(alert)
+  assert translated == ("請立刻接手控制", "CAN 匯流排中斷：請檢查連線")
+  assert zh._cluster_alert_text(ClusterAlert(*translated, 3, 2)) == translated
+  assert alert.text1 == "TAKE CONTROL IMMEDIATELY" and alert.status == 2 and alert.size == 3
+  assert ClusterUiRenderer(language="en")._cluster_alert_text(alert) == (alert.text1, alert.text2)

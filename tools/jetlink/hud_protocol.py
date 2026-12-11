@@ -20,6 +20,11 @@ SERVICES = ('carState', 'carParams', 'modelV2', 'radarState', 'liveTracks', 'lon
             'navRoute', 'carrotMan', 'carrotNavi', 'wideRoadCameraState')
 PARAMS = ('ClusterHud', 'ClusterHudDebug', 'ClusterHudBrightness', 'ClusterHudOrientation',
           'ClusterHudMirror', 'ClusterHudTheme', 'ClusterHudRadarInfo', 'ClusterHudRadarDisplay',
+          'ClusterMacHudStyle', 'ClusterMacHudPanel', 'ClusterMacHudPhoto', 'ClusterMacHudPhotoOpacity',
+          'ClusterMacHudEnabled', 'ClusterMacHudLanguage', 'ClusterMacHudWarp',
+          'ClusterMacHudWarpStyle', 'ClusterMacHudWarpThresholdSource',
+          'ClusterMacHudWarpOnAccel', 'ClusterMacHudWarpOffAccel', 'ClusterMacHudWarpDwellMs',
+          'ClusterHudMotionLevel', 'ClusterHudMotionAccel',
           'ClusterHudRadarSourceColor', 'ClusterHudCameraViewMode', 'ClusterHudPanelLayout',
           'ClusterHudScreenMode', 'ShowPlotMode', 'LanguageSetting', 'IsMetric', 'ShowDateTime',
           'IsOnroad', 'CarParams', 'CalibrationParams', 'CustomSteerRatio', 'SteerActuatorDelay',
@@ -118,7 +123,7 @@ class SnapshotBuilder:
     now = time.monotonic()
     link = _fresh(LINK_STATUS, now)
     try:
-      host_display = (host_label(link.get('peer')) == 'jetSON' and
+      host_display = (host_label(link.get('peer')) in ('jetSON', 'MAC') and
                       0 <= now - float(link['telemetry_updated']) < 3 and
                       link['telemetry'].get('carrot_hud_connected') is True)
     except (KeyError, TypeError, ValueError):
@@ -143,6 +148,7 @@ class SnapshotBuilder:
       return None
     self.next_send = now + .1 if now - self.next_send > .2 else self.next_send + .1
     self.sm.update(0)
+    now = time.monotonic()
     for name in SERVICES:
       if self.sm.updated[name]:
         event = log.Event.new_message(logMonoTime=self.sm.logMonoTime[name], valid=self.sm.valid[name])
@@ -167,6 +173,10 @@ class SnapshotBuilder:
               'external_compute_label': device_badge[0] if device_badge and device_badge[1] == 'active' else '',
               'received': self.sm.recv_time, 'mono': self.sm.logMonoTime,
               'valid': self.sm.valid, 'alive': self.sm.alive, 'cameras': self.camera_previews()}
+    # Older Mac helpers decode carState with a pinned cereal schema. Expose this
+    # display-only field separately so the extension needs no schema negotiation.
+    if self.sm.valid['carState'] and self.sm.alive['carState'] and 0 <= now - self.sm.recv_time['carState'] <= .5:
+      record['cluster_speed_limit_kph'] = int(self.sm['carState'].speedLimitClusterKph)
     from hud_signal import signal_packet
     record['signal_display'] = signal_packet(now)
     from openpilot.common.indicator_display import current
@@ -179,7 +189,14 @@ class SnapshotBuilder:
 
 
 def encode_snapshot(record):
+  indicator = record.get('indicator_display')
+  if indicator and indicator.get('origin') == 'manual_turn':
+    # Older HUD bundles know the driver-indicator origin and turning reason.
+    record = dict(record, indicator_display=dict(indicator, origin='manual'))
   data = json.dumps(record, separators=(',', ':')).encode()
+  if len(data) > 96 * 1024 and 'road_hd' in record.get('cameras', {}):
+    record = dict(record, cameras={k: v for k, v in record['cameras'].items() if k != 'road_hd'})
+    data = json.dumps(record, separators=(',', ':')).encode()
   if len(data) > 96 * 1024:
     # Optional signal metadata must not evict an existing camera or NAV image.
     record.pop('indicator_display', None)

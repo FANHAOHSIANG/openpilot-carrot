@@ -8,6 +8,8 @@ class _Params:
     self.values = {}
 
   def get_bool(self, key):
+    if key == "OsmCurveSpeedEnabled":
+      return False
     assert key == "IsOnroad"
     return self.onroad
 
@@ -42,7 +44,7 @@ def _man():
   man.params = _Params()
   man.route_source = RouteSource()
   man.external_active = False
-  man.carrot_serv = SimpleNamespace(_external_navigation_connected=lambda: man.external_active)
+  man.carrot_serv = SimpleNamespace(_external_route_connected=lambda: man.external_active)
   man.sent_routes = []
   man.pm = SimpleNamespace(send=lambda name, message: man.sent_routes.append(message.navRoute.to_dict()['coordinates']))
   return man
@@ -91,6 +93,17 @@ def test_heartbeat_retains_route_identity_and_offroad_keeps_geometry(monkeypatch
   man.nav_route_next = 0.
   man._select_navigation_route(_control())
   assert man.nav_route_id == identity and len(man.sent_routes) == 2
+  from types import SimpleNamespace
+  from unittest.mock import Mock
+
+  class SubMaster(dict):
+    alive = valid = {'deviceState': False}
+
+  man.sm = SubMaster(carState=SimpleNamespace(vEgo=0.), deviceState=SimpleNamespace())
+  man.osm_curve = Mock()
+  man.osm_curve.update.return_value = ([], None)
+  man.carrot_serv.vpPosPointLon, man.carrot_serv.vpPosPointLat = man.navi_points[0]
+  man.carrot_serv.bearing = 0.
   man.params.onroad = False
   man.carrot_serv.active_carrot = 2
   assert man.carrot_navi_route() == ([], [], 300)

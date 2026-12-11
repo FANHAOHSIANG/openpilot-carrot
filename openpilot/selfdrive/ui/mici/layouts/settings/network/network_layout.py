@@ -1,3 +1,4 @@
+from openpilot.common.jetlink_config import JETLINK_WIFI_PARAM, transport_mode
 from openpilot.system.ui.widgets.scroller import NavScroller
 from openpilot.selfdrive.ui.mici.layouts.settings.network import WifiNetworkButton
 from openpilot.selfdrive.ui.mici.layouts.settings.network.wifi_ui import WifiUIMici
@@ -64,6 +65,12 @@ class NetworkLayoutMici(NavScroller):
     self._wifi_button = WifiNetworkButton(self._wifi_manager)
     self._wifi_button.set_click_callback(lambda: gui_app.push_widget(self._wifi_ui))
 
+    self._jetlink_wifi_toggle = BigToggle(
+      "JetLink Wi-Fi", "iPhone hotspot · reboot to apply",
+      toggle_callback=lambda enabled: ui_state.params.put_bool(JETLINK_WIFI_PARAM, enabled),
+    )
+    self._jetlink_wifi_toggle.set_enabled(lambda: not ui_state.started)
+
     # ******** Advanced settings ********
     # ******** Roaming toggle ********
     self._roaming_btn = BigParamControl("enable roaming", "GsmRoaming")
@@ -78,6 +85,7 @@ class NetworkLayoutMici(NavScroller):
     # Main scroller ----------------------------------
     self._scroller.add_widgets([
       self._wifi_button,
+      self._jetlink_wifi_toggle,
       self._network_metered_btn,
       self._tethering_toggle_btn,
       self._tethering_password_btn,
@@ -101,6 +109,12 @@ class NetworkLayoutMici(NavScroller):
   def show_event(self):
     super().show_event()
     self._wifi_manager.set_active(True)
+    preference = ui_state.params.get(JETLINK_WIFI_PARAM)
+    try:
+      wifi_enabled = transport_mode({}, wifi_enabled=preference) == 'wifi'
+    except (OSError, ValueError):
+      wifi_enabled = preference is True
+    self._jetlink_wifi_toggle.set_checked(wifi_enabled)
 
     # Process wifi callbacks while at any point in the nav stack
     gui_app.add_nav_stack_tick(self._wifi_manager.process_callbacks)

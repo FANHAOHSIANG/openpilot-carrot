@@ -1,0 +1,32 @@
+name: V2 read-only diagnostics regression
+on:
+  push:
+    branches: [test/curve-centering-v2-diagnostics-20261204, test/carrot-wip-upstream-20261104]
+  pull_request:
+    branches: [test/carrot-wip-upstream-20261104]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  observer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m openpilot.selfdrive.carrot.curve_centering_v2_observe --self-test
+      - run: python -m py_compile openpilot/system/manager/process_config.py
+      - name: Verify default and label
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          settings = json.loads(Path("openpilot/selfdrive/carrot_settings.json").read_text())
+          p = next(p for p in settings["params"] if p["name"] == "CurveCenteringV2Observe")
+          assert p["default"] == 1 and p["control"] == "toggle"
+          assert p["ttitle"] == "彎道辨識與診斷（V2）"
+          keys = Path("openpilot/common/params_keys.h").read_text()
+          assert '{"CurveCenteringV2Observe", {PERSISTENT, BOOL, "1"}}' in keys
+          assert '{"ModelCurveCentering", {PERSISTENT, BOOL, "0"}}' in keys
+          PY
