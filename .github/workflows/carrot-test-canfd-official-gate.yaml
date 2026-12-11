@@ -64,8 +64,8 @@ jobs:
           print("Validated official C3/comma Connect + Test LED/OSM/process admission boundaries")
           PY
           # Preserve pinned legacy cereal bytes while admitting only known Test PRE/Amap
-          # metadata plus five officially reviewed stock-navigation HUD fields at free
-          # Test ordinals @42-46. Do not weaken the historical schema hash invariant.
+          # metadata plus seven reviewed navigation fields appended at free
+          # Test ordinals @42-48. Do not weaken the historical schema hash invariant.
           # The pinned legacy hash is still required; every other byte remains checked.
           python - <<'PY'
           from pathlib import Path
@@ -81,17 +81,19 @@ jobs:
                        b'\tvehicleNaviJunctionType @44 : UInt8; # 0 none, 1 diverge/fork, 2 merge\n',
                        b'\tvehicleNaviJunctionSide @45 : UInt8; # 0 unknown, 1 left, 2 right\n',
                        b'\tvehicleNaviJunctionDistance @46 : Int32; # meters to junction (0 while inside taper zone)\n',
+                       b'\texternalRouteActive @47 : Bool; # connected Carrot TBT/route owner; excludes Waze speed-only input\n',
+                       b'\tvehicleNaviAtcActive @48 : Bool; # current ATC guidance comes from stock navigation\n',
                        b'\tamapExitInfo @15 :AmapExitInfo; # display-only raw navigation metadata; never used for vehicle control\n',
                        b'\tstruct AmapExitInfo {\n\t\tvalid @0 :Bool;\n\t\tdeadlineMonoTimeNanos @1 :UInt64;\n\t\tfieldsJson @2 :Text;\n\t}\n\n')
           for field in additions:
             assert schema.count(field) == 1, f"Missing or duplicate field: {field!r}"
-            if b'vehicleNavi' in field:
+            if b'vehicleNavi' in field or b'externalRouteActive' in field:
               schema = schema.replace(field, b'', 1)
-          # Removing only the five new official fields must reproduce the exact
+          # Removing only the seven new official fields must reproduce the exact
           # pinned pre-merge Test schema bytes, including PRE and Amap metadata.
           pinned = subprocess.check_output(['git', 'hash-object', '--stdin'], input=schema).decode().strip()
           assert pinned == '32e6c20212fc9a62ab095126422ad22e097feeee', f"Unexpected Test schema change: {pinned}"
-          print("Pinned complete pre-merge Test schema plus reviewed five official stock-navigation additions intact")
+          print("Pinned complete pre-merge Test schema plus seven reviewed navigation additions intact")
           PY
           # Preserve Test's deployed wire ordinals and give new official fields
           # free IDs. Python/C safety tests separately verify producers/consumers.
@@ -101,16 +103,21 @@ jobs:
           def fields(text):
             return {name: int(number) for name, number in
                     re.findall(r'^\s*([a-zA-Z]\w*)\s+@(\d+)\s*:', text, re.M)}
-          car = Path("opendbc_repo/opendbc/car/car.capnp").read_text().split("struct CarState {", 1)[1].split("  struct TeslaTrafficControl", 1)[0]
+          car = Path("opendbc_repo/opendbc/car/car.capnp").read_text().split("struct CarState {", 1)[1].split("  struct VehicleNaviExitPoint", 1)[0]
           cm = Path("openpilot/cereal/custom.capnp").read_text().split("struct CarrotMan ", 1)[1].split("\n}", 1)[0]
+          exit_point = Path("opendbc_repo/opendbc/car/car.capnp").read_text().split("  struct VehicleNaviExitPoint {", 1)[1].split("\n  }", 1)[0]
+          assert fields(exit_point) == {"source": 0, "side": 1, "distance": 2, "length": 3}
           car_ids = fields(car)
           cm_ids = fields(cm)
           old_car = ("lightingStateValid", "lowBeamOn", "highBeamOn", "speedLimitClusterKph")
           official_car = ("vehicleNaviCurveDistance", "vehicleNaviCurveSpeed", "vehicleNaviCurveCurvature", "vehicleNaviCurveRouteActive",
                           "vehicleNaviCurveRouteState", "vehicleNaviCurveTargetSpeed", "vehicleNaviCurveIsRamp", "vehicleNaviCurveRoadAllowed",
-                          "vehicleNaviJunctionType", "vehicleNaviJunctionSide", "vehicleNaviJunctionDistance", "vehicleNaviJunctionLane", "vehicleNaviFrwInfo")
+                          "vehicleNaviJunctionType", "vehicleNaviJunctionSide", "vehicleNaviJunctionDistance", "vehicleNaviJunctionLane", "vehicleNaviFrwInfo",
+                          "vehicleNaviTurnInfo", "vehicleNaviTurnDistance", "vehicleNaviTurnNextDistance", "vehicleNaviTurnDisplayType",
+                          "vehicleNaviControlledAccessRoad", "vehicleNaviCurrentLane", "vehicleNaviLaneCount", "vehicleNaviExitPoints", "vehicleNaviTurnSource")
           old_cm = ("externalNavigationActive", "atcFixedTargetKph", "atcCurveCandidateKph", "atcAdaptiveTargetKph", "atcBroadCurveCandidateKph")
-          official_cm = ("vehicleNaviCurveCurrentSpeed", "vehicleNaviCurveIsRamp", "vehicleNaviJunctionType", "vehicleNaviJunctionSide", "vehicleNaviJunctionDistance")
+          official_cm = ("vehicleNaviCurveCurrentSpeed", "vehicleNaviCurveIsRamp", "vehicleNaviJunctionType", "vehicleNaviJunctionSide", "vehicleNaviJunctionDistance",
+                         "externalRouteActive", "vehicleNaviAtcActive")
           for names, start, actual in ((old_car, 120, car_ids), (official_car, 124, car_ids),
                                        (old_cm, 37, cm_ids), (official_cm, 42, cm_ids)):
             for offset, name in enumerate(names):
@@ -132,7 +139,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install existing offline validation dependencies
-        run: python -m pip install Cython==3.2.9 setuptools scons pytest pytest-subtests numpy pycapnp cffi setproctitle requests pycryptodome zstandard pyserial parameterized
+        run: python -m pip install Cython==3.2.9 setuptools scons pytest pytest-subtests numpy pycapnp cffi setproctitle requests pycryptodome zstandard pyserial parameterized pyzmq jeepney
       - name: Build native CAN and Panda safety test hooks (no vehicle I/O)
         shell: bash
         run: |

@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from openpilot.common.constants import CV
 from openpilot.selfdrive.carrot.gps_sources import GPSSources
+from openpilot.selfdrive.carrot.signal_road_policy import ROAD_TIMEOUT, navi_motorway
 from openpilot.selfdrive.carrot.carrot_navi_control import CarrotNaviControl, parse_carrot_navi_control
 from openpilot.selfdrive.carrot.carrot_pre_adjust import pre_adjust_candidate, shared_pre_adjust_candidate
 from openpilot.selfdrive.carrot.pre_advisory_guard import PreAdvisoryGuard, PreTransitionPreview
@@ -48,6 +49,8 @@ def main():
   module = types.ModuleType('openpilot.selfdrive.carrot.carrot_serv')
   module.__dict__.update(dict(collections=collections, json=json, math=math, time=time, np=np, datetime=datetime.datetime,
                              CV=CV, GPSSources=GPSSources, log=log, Params=unavailable_params,
+                             ROAD_TIMEOUT=ROAD_TIMEOUT, navi_motorway=navi_motorway,
+                             read_ramp_status=lambda: None, read_turn_status=lambda: None,
                              messaging=types.SimpleNamespace(new_message=new_message),
                              CarrotNaviControl=CarrotNaviControl,
                              parse_carrot_navi_control=parse_carrot_navi_control,
