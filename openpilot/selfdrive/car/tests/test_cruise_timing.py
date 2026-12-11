@@ -67,6 +67,7 @@ def test_card_step_publishes_correlated_cruise_measurement(frame, refreshed):
     seen = {'onroadEvents': True}
 
   car = SimpleNamespace(
+    params=SimpleNamespace(get_bool=lambda key: False), forced_offroad_observer=False,
     state_update=lambda: state, state_publish=lambda cs: None,
     cruise_main_toggle=SimpleNamespace(update=lambda *a: False), CP=SimpleNamespace(passive=True),
     sm=Inputs(carControl=SimpleNamespace(enabled=True), onroadEvents=[]),

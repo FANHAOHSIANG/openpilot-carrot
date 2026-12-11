@@ -310,6 +310,7 @@ def test_joining_model_uses_selected_buffers_parser_and_recurrence(tmp_path, mon
   small = SimpleNamespace(run=lambda *a: {'fallback': True}, reset=lambda: resets.append(True))
   joining = model.JoiningModel(small, 1928, 1208)
   joining.small_runs, joining.ready, joining.join_allowed = 3, True, True
+  joining.prepare_allowed = True
   inputs = {'desire_pulse': np.zeros(8, np.float32), 'traffic_convention': np.array([1, 0], np.float32),
             'action_t': np.array([.2, .3], np.float32)}
   for _ in range(2):

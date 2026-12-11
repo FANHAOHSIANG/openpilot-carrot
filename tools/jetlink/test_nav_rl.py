@@ -171,9 +171,10 @@ def test_model_status_publishes_nav_demand_and_releases_it_on_fallback(monkeypat
   monkeypatch.setattr(model, 'state', lambda: {'state': 'ready'})
   monkeypatch.setattr(model, 'may_join', lambda *a: True)
   class SM(dict):
-    valid = alive = dict.fromkeys(('carState', 'selfdriveState', 'carControl'), True)
-    recv_time = {}
+    valid = alive = dict.fromkeys(('carState', 'selfdriveState', 'carControl', 'deviceState'), True)
+    recv_time = {'deviceState': model.time.monotonic()}
   sm = SM.fromkeys(SM.valid, NS())
+  sm['deviceState'] = NS(memoryUsagePercent=45)
   m.update(sm, NS(timestamp_sof=0))
   assert jetlink_map_demand(path)
   m.active, m.next_status = False, 0
