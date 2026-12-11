@@ -2194,7 +2194,7 @@ class CarrotServ:
         CS, desired_speed, source, v_ego_kph, road_speed_limit_changed, bump_target,
       )
 
-      self.debugText += f"route={route_speed:.1f} rc={getattr(self, 'route_curve_debug', 'unavailable')}"#f"desired={desired_speed:.1f},{source},g={self.gas_override_speed:.0f}"
+      self.debugText += f" route={route_speed:.1f} rc={getattr(self, 'route_curve_debug', 'unavailable')}"#f"desired={desired_speed:.1f},{source},g={self.gas_override_speed:.0f}"
 
     left_spd_sec = 100
     left_tbt_sec = 100
