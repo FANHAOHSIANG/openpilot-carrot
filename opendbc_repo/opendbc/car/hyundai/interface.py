@@ -5,7 +5,7 @@ from opendbc.car.hyundai.values import HyundaiFlags, CAR, DBC, CANFD_RADAR_SCC_C
                                                    UNSUPPORTED_LONGITUDINAL_CAR, HyundaiSafetyFlags, HyundaiExtFlags, \
                                                    CANFD_HYBRID_STATUS_ADDR, CANFD_HYBRID_STATUS_DLC, \
                                                    EV_MODE_STATUS_ADDR, EV_MODE_STATUS_DLC, bosch_mrrevo14f_bus
-from opendbc.car.hyundai.radar_interface import RADAR_START_ADDR
+from opendbc.car.hyundai.radar_interface import RADAR_START_ADDR, corner_180_buses
 from opendbc.car.interfaces import CarInterfaceBase
 from opendbc.car.disable_ecu import disable_ecu
 from opendbc.car.hyundai.carcontroller import CarController
@@ -91,7 +91,8 @@ class CarInterface(CarInterfaceBase):
       if all(fingerprint[CAN.ACAN].get(addr) == 32 for addr in range(0x235, 0x249)):
         ret.extFlags |= HyundaiExtFlags.CORNER_RADAR_OBJECTS_235.value
         print("##### Corner radar objects 0x235 group detected")
-      if all(fingerprint[CAN.ACAN].get(addr) == 32 for addr in range(0x180, 0x185)):
+      if any(all(fingerprint[bus].get(addr) == 32 for addr in range(0x180, 0x185))
+             for bus in corner_180_buses(candidate, hda2, CAN)):
         ret.extFlags |= HyundaiExtFlags.CORNER_RADAR_OBJECTS_180.value
         print("##### Corner radar objects 0x180 group detected")
       # The 0x430/0x440 layout is not validated as object data. Keep these
@@ -157,7 +158,13 @@ class CarInterface(CarInterfaceBase):
       if ret.flags & HyundaiFlags.ANGLE_CONTROL:
         ret.safetyConfigs[-1].safetyParam |= HyundaiSafetyFlags.CANFD_ANGLE_CONTROL.value
       from opendbc.car.hyundai.spas import compatible
-      if params.get_bool("CanfdBlinkerControl") and compatible(fingerprint, CAN.ECAN) and not ret.flags & HyundaiFlags.ENABLE_BLINKERS:
+      if params.get_bool("CanfdBlinkerKick"):
+        # An unsupported selection must never fall through to the legacy tests.
+        if (params.get_int("CanfdBlinkerKickMode") == 0 and camera_scc > 0 and CAN.ECAN % 4 == 0 and
+            compatible(fingerprint, CAN.ECAN) and fingerprint[CAN.ECAN].get(0x3C1) == 8 and not ret.flags & HyundaiFlags.ENABLE_BLINKERS):
+          ret.flags |= HyundaiFlags.CANFD_SPAS_BLINKERS.value | HyundaiFlags.CANFD_BLINKER_KICK.value
+          ret.safetyConfigs[-1].safetyParam |= HyundaiSafetyFlags.CANFD_SPAS_BLINKERS.value
+      elif params.get_bool("CanfdBlinkerControl") and compatible(fingerprint, CAN.ECAN) and not ret.flags & HyundaiFlags.ENABLE_BLINKERS:
         ret.flags |= HyundaiFlags.CANFD_SPAS_BLINKERS.value
         ret.safetyConfigs[-1].safetyParam |= HyundaiSafetyFlags.CANFD_SPAS_BLINKERS.value
 

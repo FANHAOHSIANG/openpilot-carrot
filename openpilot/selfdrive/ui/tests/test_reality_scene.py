@@ -116,11 +116,22 @@ def test_ego_flash_edges_refresh_without_a_new_driving_model_frame(monkeypatch):
   scene.next_objects = scene.next_style_check = math.inf
   now = [10.]
   monkeypatch.setattr(reality_scene.time, "monotonic", lambda: now[0])
-  for draw in ("draw_rectangle_gradient_v", "draw_texture_pro", "draw_triangle_fan"):
+  for draw in ("draw_rectangle_gradient_v", "draw_texture_pro"):
     monkeypatch.setattr(rl, draw, lambda *args: None)
+  submitted = []
+  def record_fan(points, count, color):
+    assert rl.ffi.typeof(points) == rl.ffi.typeof("Vector2 *")
+    submitted.append((int(rl.ffi.cast("uintptr_t", points)), count))
+  monkeypatch.setattr(rl, "draw_triangle_fan", record_fan)
   rect = rl.Rectangle(0, 0, 476, 240)
   scene.draw(rect, state)
   assert len(scene.faces) == 8  # ego, three brake lights and four amber repeaters
+  # A redraw submits the cached, tightly packed float32 vertices without copying.
+  addresses = [(int(rl.ffi.cast("uintptr_t", vertices)), len(vertices)) for vertices, _ in scene.faces[1:]]
+  assert submitted == addresses
+  submitted.clear()
+  scene.draw(rect, state)
+  assert submitted == addresses
   now[0] += .006
   car.turnLampState = "dark"
   state.sm.recv_frame["carState"] += 1
@@ -226,7 +237,7 @@ def test_live_view_holds_lead_position_when_rear_radar_drops_out(monkeypatch):
   scene.next_objects = scene.next_style_check = math.inf
   scene.vehicle_texture = Obj(id=1)
   monkeypatch.setattr(scene, 'draw_map', lambda *_: None)
-  for op in ('draw_rectangle_gradient_v', 'draw_texture_pro', 'draw_triangle_fan'):
+  for op in ('draw_rectangle_gradient_v', 'draw_texture_pro', 'draw_triangle_strip', 'draw_triangle_fan'):
     monkeypatch.setattr(rl, op, lambda *_: None)
 
   def frame(i, rear):
@@ -457,7 +468,7 @@ def test_native_dynamic_mode_reads_observations_and_clears_stale_packet(monkeypa
   monkeypatch.setitem(sys.modules, 'openpilot.selfdrive.ui.onroad.scene_occupancy', occupancy)
   monkeypatch.setattr(reality_scene.time, 'monotonic', lambda: now[0])
   monkeypatch.setitem(sys.modules, 'openpilot.system.ui.lib.text_measure', Obj(measure_text_cached=lambda *args: Obj(x=16)))
-  for fn in ('draw_rectangle_gradient_v', 'draw_triangle_fan', 'draw_rectangle', 'draw_text_ex'):
+  for fn in ('draw_rectangle_gradient_v', 'draw_triangle_strip', 'draw_triangle_fan', 'draw_rectangle', 'draw_text_ex'):
     monkeypatch.setattr(rl, fn, lambda *args: None)
   scene = RealityScene(next(iter(defaults()['devices'].values())), font=object())
   scene.vehicle_texture = Obj(id=0)
@@ -491,3 +502,70 @@ def test_crossing_motorcycle_wheels_and_arrow_follow_observed_motion():
     assert sign * (axles[1] - axles[0]) > 1.
     arrow = faces[-1][0]
     assert sign * (arrow[-1][0] - arrow[0][0]) > 0
+
+
+def test_c4_split_map_rejects_previous_route_and_expired_images(monkeypatch):
+  import numpy as np
+
+  class Messages(dict):
+    valid = {"navRoute": True, "navInstructionCarrot": True}
+    recv_frame = dict.fromkeys(valid, 4)
+    logMonoTime = dict.fromkeys(valid, 9_900_000_000)
+
+  sm = Messages(navRoute=Obj(carrotRouteId=9_000_000_000, coordinates=[0, 1]))
+  state = Obj(sm=sm, started_frame=3)
+  scene = RealityScene(defaults()["devices"]["c4"])
+  scene.next_demand = 20
+  scene.texture = Obj(id=1)
+  image = np.zeros((256, 256), dtype=np.uint8)
+  image[4, 4] = 128
+  scene.map_input = Obj(receive=lambda now: None, image=image, image_time=9.95, route_time=9_000_000_000)
+  uploads = []
+  monkeypatch.setattr(rl, "update_texture", lambda texture, data: uploads.append(bytes(rl.ffi.buffer(data, 256 * 256 * 4))))
+  assert scene.update_map(state, 10., split=True)
+  assert scene.update_map(state, 10.1, split=True)
+  assert len(uploads) == 1
+  assert uploads[0][:4] == bytes((18, 25, 34, 255))
+  offset = (4 * 256 + 4) * 4
+  assert uploads[0][offset:offset+4] == bytes((34, 125, 242, 255))
+  assert not scene.update_map(state, 11.5, split=True)
+  sm["navRoute"].carrotRouteId = 9_950_000_000
+  assert not scene.update_map(state, 10., split=True)
+  sm.logMonoTime["navInstructionCarrot"] = 10_000_000_000
+  assert not scene.update_map(state, 10., split=True)
+  scene.map_input.route_time = sm["navRoute"].carrotRouteId
+  scene.map_input.image_time = 10.
+  assert scene.update_map(state, 10.1, split=True)
+  sm["navRoute"].coordinates = []
+  assert not scene.update_map(state, 10.1, split=True)
+
+
+def test_strip_batching_preserves_gaps_winding_and_optional_path_outline():
+  from openpilot.selfdrive.ui.onroad.reality_scene import RoadStrip
+  line = Obj(x=[0, 5, 10, 15, 20, 25, 21, 22], y=[0, 0, 1, float('nan'), 3, 3, 2, 2])
+  model = Obj(position=line, laneLines=[], laneLineProbs=[], leadsV3=[])
+  scene = RealityScene(next(iter(defaults()['devices'].values())))
+  rect = rl.Rectangle(0, 0, 536, 240)
+  paths = scene.geometry(rect, model, None)
+  assert [len(strip.vertices) for strip in paths] == [6, 4, 4]
+  for strip in paths:
+    assert isinstance(strip, RoadStrip)
+    points = strip.vertices
+    for i in range(2, len(points)):
+      a, b, c = (points[i-2], points[i-1], points[i]) if not i % 2 else (points[i-1], points[i-2], points[i])
+      assert (b.x-a.x)*(c.y-a.y) < (b.y-a.y)*(c.x-a.x)
+  detailed = scene.geometry(rect, model, None, detailed=True)
+  assert len(detailed) == 3 * len(paths)
+  for base, left, right in zip(paths, detailed[3:6], detailed[6:], strict=True):
+    for i in range(0, len(base.vertices), 2):
+      assert base.vertices[i].x <= left.vertices[i].x < right.vertices[i].x <= base.vertices[i+1].x
+
+
+def test_seven_continuous_model_lines_use_seven_draws():
+  def line(offset):
+    return Obj(x=[3*i for i in range(33)], y=[offset + i*i/500 for i in range(33)])
+  model = Obj(position=line(0), laneLines=[line(i) for i in (-5, -1.7, 1.7, 5)], laneLineProbs=[.9]*4,
+              roadEdges=[line(-6), line(6)], roadEdgeStds=[.1, .1], leadsV3=[])
+  scene = RealityScene(next(iter(defaults()['devices'].values())))
+  strips = scene.geometry(rl.Rectangle(0, 0, 536, 240), model, None)
+  assert len(strips) == 7 and sum(len(s.vertices) for s in strips) == 462

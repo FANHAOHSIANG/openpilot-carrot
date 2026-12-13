@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - carrot-wip
+      - codex/dual-track-c4-1212
   #pull_request:
   workflow_dispatch:
   workflow_call:
@@ -33,14 +34,19 @@ jobs:
         with:
           node-version: '24'
       - run: python -m pip install pytest numpy fonttools scons aiohttp
-      - name: Check native camera headings, vehicle subtypes and Chestnut fallback
+      - name: Check native camera headings, onboard detection and CDSP sleep telemetry
         run: |
           python -m pip install opencv-python-headless onnxruntime==1.22.1 ai-edge-litert==2.4.1
           python -m pytest -c /dev/null --rootdir=. --noconftest -q \
             openpilot/selfdrive/ui/tests/test_scene_crossing_flow.py \
             openpilot/selfdrive/ui/tests/test_scene_van.py \
             openpilot/selfdrive/ui/tests/test_scene_body_results.py \
-            openpilot/selfdrive/ui/tests/test_scene_chestnut.py
+            openpilot/selfdrive/ui/tests/test_scene_detector.py \
+            openpilot/selfdrive/ui/tests/test_native_scene_perception.py::test_manager_starts_actual_dynamic_3d_mode \
+            openpilot/selfdrive/modeld/tests/test_sunny_driving_worker.py \
+            openpilot/system/tests/test_cdsp_sleep.py \
+            openpilot/selfdrive/ui/tests/test_yolox_resize.py \
+            openpilot/selfdrive/ui/tests/test_yolox_decode.py
       - name: Check remote screen framing and browser blackout recovery
         run: |
           python -m pytest -c /dev/null --rootdir=. --noconftest -q openpilot/common/tests/test_remote_screen_session.py
@@ -168,6 +174,9 @@ jobs:
       - name: Check model targets and lead protection with the native longitudinal solver
         run: >-
           python -m pytest -o addopts='' -q
+          openpilot/selfdrive/controls/tests/test_autospeed.py
+          openpilot/selfdrive/controls/tests/test_autospeed_planners.py
+          openpilot/selfdrive/controls/tests/test_curve_speed_preview.py
           openpilot/selfdrive/controls/tests/test_sunny_planner.py
           openpilot/selfdrive/controls/tests/test_sunny_cruise_planner.py
       - name: Check native model notice wire parity
@@ -195,8 +204,13 @@ jobs:
           python -m pytest -o addopts='' -q
           openpilot/selfdrive/carrot/server/tests/test_parking_display.py
           opendbc_repo/opendbc/car/hyundai/tests/test_display_lighting.py
-      - name: Check actual full-cereal offline lane extraction
-        run: python -m pytest -o addopts='' -q tools/carrot_mapping/test_native_extract.py
+      - name: Check recorded lane geometry, scene replay and model evaluation
+        run: >-
+          python -m pytest -o addopts='' -q
+          tools/carrot_mapping/test_native_extract.py
+          tools/carrot_mapping/test_lane_surface.py
+          tools/carrot_mapping/test_hexagon_scene_replay.py
+          tools/model_training/test_scene_five.py
       - name: Check recording quota and existing emergency cleanup
         run: python -m pytest -o addopts='' -q openpilot/system/loggerd/tests/test_recording_quota.py openpilot/system/loggerd/tests/test_deleter.py
       - name: Check read-only steering learning status and cache identity
@@ -315,6 +329,22 @@ jobs:
           openpilot/common/tests/test_display_scheduling.py
           openpilot/system/tests/test_camera_cpu_placement.py
           openpilot/selfdrive/ui/tests/test_carrot_ui_sched.py
+      - name: Check local display and isolated preference replay on Linux
+        timeout-minutes: 3
+        run: >-
+          python -m pytest -o addopts='' -o faulthandler_timeout=60 -q
+          openpilot/selfdrive/ui/tests/test_reality_scene.py
+          openpilot/selfdrive/ui/tests/test_c4_chase_scene.py
+          openpilot/selfdrive/ui/tests/test_formosa_home.py
+          openpilot/selfdrive/ui/tests/test_navigation_status.py
+          openpilot/selfdrive/ui/tests/test_overlay_cache.py
+          openpilot/selfdrive/ui/tests/test_mici_road_view_mode.py
+          openpilot/selfdrive/ui/mici/tests/test_vision_renderer.py
+          openpilot/selfdrive/ui/tests/test_dm_preview.py
+          openpilot/selfdrive/ui/tests/test_mici_settings_targets.py
+          openpilot/selfdrive/ui/mici/tests/test_home.py
+          openpilot/selfdrive/ui/tests/test_driving_intent.py
+          openpilot/selfdrive/carrot/tests/test_driver_preference_replay.py
       # Keep forked replay workers separate from threaded model artifact tests.
       - name: Check radar replay worker integration
         timeout-minutes: 4
@@ -326,6 +356,19 @@ jobs:
         run: |
           python -m pytest -o addopts='' -o faulthandler_timeout=60 -vv \
             openpilot/common/tests/test_egpu_diagnostics.py \
+            openpilot/common/tests/test_device_inference.py \
+            openpilot/common/tests/test_driving_source.py \
+            openpilot/selfdrive/modeld/tests/test_egpu_power_guard.py \
+            openpilot/selfdrive/modeld/tests/test_egpu_pair.py \
+            openpilot/selfdrive/modeld/tests/test_egpu_power.py \
+            openpilot/selfdrive/modeld/tests/test_sunny_startup.py \
+            openpilot/selfdrive/modeld/tests/test_egpu_failure_containment.py \
+            tools/dual_track/test_log_report.py \
+            tools/dual_track/test_check_candidate.py \
+            tools/dual_track/test_device_report.py \
+            tools/dual_track/test_onnx_bench.py \
+            openpilot/common/tests/test_usbgpu_bus_lock.py \
+            opendbc_repo/opendbc/car/hyundai/tests/test_kia_bsm_startup.py \
             openpilot/selfdrive/monitoring/test_monitoring.py \
             openpilot/selfdrive/monitoring/test_dm2.py \
             openpilot/selfdrive/monitoring/test_dm2d.py \

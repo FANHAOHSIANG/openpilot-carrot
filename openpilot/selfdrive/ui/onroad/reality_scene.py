@@ -19,6 +19,11 @@ import numpy as np
 import pyray as rl
 
 
+class RoadStrip(NamedTuple):
+  vertices: object
+  color: rl.Color
+
+
 class VehicleStamp(NamedTuple):
   source: rl.Rectangle
   destination: rl.Rectangle
@@ -322,7 +327,10 @@ def draw_signal_direction(faces, rect, style, marker):
     elevation = 740*marker.y/450
     # Overhead heads often sit above the chase view's horizon. Compress that
     # angular span smoothly instead of stacking them on the top screen edge.
-    v = 118/450 - (.23*tanh(elevation/.23) if elevation > 0 else elevation) + style['vehicle_y']/100
+    # Keep the entire viewfinder below the status row as a light passes overhead.
+    # This is display-only compression; calibrated world positions are unchanged.
+    span = .14
+    v = 118/450 - (span*tanh(elevation/span) if elevation > 0 else elevation) + style['vehicle_y']/100
   else:
     u, v = marker.x, marker.y
   unit = max(3., rect.height*.021)
@@ -331,7 +339,8 @@ def draw_signal_direction(faces, rect, style, marker):
   cy = rect.y + min(max(v*rect.height, (h+1)*unit), rect.height-(h+1)*unit)
 
   def polygon(points, color):
-    faces.append(([rl.Vector2(cx+x*unit, cy-y*unit) for x, y in points], tint(color)))
+    vertices = rl.ffi.new("Vector2[]", [(cx+x*unit, cy-y*unit) for x, y in points])
+    faces.append((vertices, tint(color)))
 
   polygon([(-w,-h), (w,-h), (w,h), (-w,h)], 0x283744)
   for sx in (-1, 1):
@@ -363,6 +372,7 @@ class RealityScene:
     self.font = font
     self.translate = translate
     self.map_input = self.texture = None
+    self.inset_map = True
     self.next_demand = self.image_time = 0
     self.key = None
     self.faces = []
@@ -459,14 +469,17 @@ class RealityScene:
       unbound, linked = self.radar_classes.resolve(sm, objects, self.scene_exposure, now, valid=car_ok)
       objects = tuple(unbound) + tuple((*row[:5], row[6]) for row in linked)
       class_keys = tuple((row[0], row[4]) for row in linked)
+    # Drop path accents on eco, invalid telemetry or recovery.
+    detailed = bool(model_ok and car_ok and not model_only and not getattr(state, 'device_scene_eco', False)
+                    and getattr(state, 'egpu_label', None) and getattr(getattr(state, 'model_transition', None), 'current', None) == 'usbGpu')
     # Drop expired sources and reflect lamp/view/viewport transitions immediately.
     guard = (model_only, model_ok, radar_ok, car_ok, lamps, self.objects, class_keys, self.junction, self.cells, self.signals, self.ego_art,
-             self.ego_scale, rect.x, rect.y, rect.width, rect.height, state.started_frame, len(rear), bool(self.corners), lane_codes, self.paint)
+             self.ego_scale, rect.x, rect.y, rect.width, rect.height, state.started_frame, len(rear), bool(self.corners), lane_codes, self.paint, detailed)
     key = (sm.recv_frame["modelV2"] if model_ok else -1, sm.recv_frame["radarState"] if radar_ok else -1, rear, frame, setback)
     period = 1 / (12 if getattr(state, "device_scene_eco", False) else 20)
     if guard != self.geometry_guard or (key != self.key and now - self.last_geometry >= period):
       self.faces = self.geometry(rect, sm["modelV2"] if model_ok else None, sm["radarState"] if radar_ok else None,
-                                 car_ok, lamps, rear, objects, model_only, setback=setback, lane_codes=lane_codes)
+                                 car_ok, lamps, rear, objects, model_only, setback=setback, lane_codes=lane_codes, detailed=detailed)
       self.rendered_setback = setback
       self.key = key
       self.geometry_guard, self.last_geometry = guard, now
@@ -476,15 +489,16 @@ class RealityScene:
       int(rect.y),
       int(rect.width),
       int(rect.height),
-      tint(0x18232F if night else 0xDAE6EB),
-      tint(0x34414D if night else 0x788894),
+      tint(0x0B1B30 if night else 0xDEEFF5),
+      tint(0x294359 if night else 0x758C9F),
     )
     for item in self.faces:
       if isinstance(item, VehicleStamp):
         rl.draw_texture_pro(self.vehicle_texture, item.source, item.destination, rl.Vector2(0, 0), 0, item.color)
       else:
         vertices, color = item
-        rl.draw_triangle_fan(vertices, len(vertices), color)
+        draw = rl.draw_triangle_strip if isinstance(item, RoadStrip) else rl.draw_triangle_fan
+        draw(rl.ffi.addressof(vertices, 0), len(vertices), color)
     if getattr(state, "device_scene_dim", False):
       rl.draw_rectangle_rec(rect, tint(0x0B1815, alpha=66))
     if not close_view and (model_only or self.objects or self.unplaced):
@@ -526,7 +540,8 @@ class RealityScene:
                      max(13, int(rect.height * .045)), rl.LIGHTGRAY)
     if model_only:
       return
-    self.draw_map(rect, state, now)
+    if self.inset_map:
+      self.draw_map(rect, state, now)
     if close_view and any(z < 0 for z, _ in rear):
       # Actual rear ranges use their own top-down scale below the close chase view.
       w, h = rect.width * .27, rect.height * .105
@@ -557,7 +572,7 @@ class RealityScene:
           )
 
   def geometry(self, rect, model, radar, car_ok=False, lamps=(False, False, False), rear=(), objects=(), model_only=False, *, setback=None,
-               lane_codes=()):
+               lane_codes=(), detailed=False):
     v = self.style
     close_view = self.compact_chase and not model_only
     continued = self.lane_markings.update(model if close_view else None)
@@ -571,10 +586,13 @@ class RealityScene:
     camera_z = -8 - setback
     near_z = camera_z + 1.0
 
-    def project(layer, x, z, height):
+    def screen_xy(layer, x, z, height):
       scale = 740 / (z - camera_z)
-      return rl.Vector2(rect.x + rect.width * ((435 + x * scale) / 1000 + v[layer + '_x'] / 100),
-                        rect.y + rect.height * ((118 + (4 - height) * scale) / 450 + v[layer + '_y'] / 100))
+      return (rect.x + rect.width * ((435 + x * scale) / 1000 + v[layer + '_x'] / 100),
+              rect.y + rect.height * ((118 + (4 - height) * scale) / 450 + v[layer + '_y'] / 100))
+
+    def project(layer, x, z, height):
+      return rl.Vector2(*screen_xy(layer, x, z, height))
 
     ego_z = 1.3
     ego_rect = None
@@ -618,24 +636,39 @@ class RealityScene:
         if len(clipped) < 3:
           return
         points = clipped
-      vertices = [project(layer, x, z, y) for x, z, y in points]
-      a, b, c = vertices[:3]
+      # Retain one packed float32 fan for all redraws of this geometry.
+      coords = [screen_xy(layer, x, z, y) for x, z, y in points]
+      vertices = rl.ffi.new("Vector2[]", coords)
+      a, b, c = vertices[0], vertices[1], vertices[2]
       if (b.x - a.x) * (c.y - a.y) > (b.y - a.y) * (c.x - a.x):
-        vertices.reverse()
+        coords.reverse()
+        vertices[0:len(vertices)] = coords
       faces.append((vertices, color))
 
     def ribbon(layer, samples, width, alpha, rgb=None, offset=0.):
-      previous = None
-      width *= v[layer + "_size"] / 100
-      color = tint(v[layer + "_color"] if rgb is None else rgb, alpha=alpha)
+      # z >= 0 is in front of the near plane. Share both edge vertices
+      # with the next segment; start a fresh strip across gaps or reversals.
+      half = width * v[layer + '_size'] / 200
+      color = tint(v[layer + '_color'] if rgb is None else rgb, alpha=alpha)
+      coords = []
+      last = -1.
+
+      def flush():
+        if len(coords) >= 4:
+          faces.append(RoadStrip(rl.ffi.new('Vector2[]', coords), color))
+        coords.clear()
+
       for z, x in samples:
         if not (0 <= z <= 110 and abs(x) <= 30):
-          previous = None
+          flush()
+          last = -1.
           continue
-        pair = [(x + offset - width / 2, z, 0), (x + offset + width / 2, z, 0)]
-        if previous and z > previous[0][1]:
-          face(layer, previous + pair[::-1], color)
-        previous = pair
+        if z <= last:
+          flush()
+        coords.append(screen_xy(layer, x + offset - half, z, 0))
+        coords.append(screen_xy(layer, x + offset + half, z, 0))
+        last = z
+      flush()
 
     junction_visible = close_view and self.opening and any(
       self.opening[0]-2 <= arm[0][1] <= self.opening[1]+2 for arm in self.junction if arm)
@@ -679,6 +712,10 @@ class RealityScene:
         if 0 <= std < 0.5:
           ribbon("lane", zip(edge.x, edge.y), 0.09, 85)
       ribbon("path", zip(model.position.x, model.position.y), 1.65, 132)
+      if detailed:
+        # Both edges stay inside the existing projected path band.
+        for side in (-1, 1):
+          ribbon('path', zip(model.position.x, model.position.y), .065, 175, 0xAEF3EA, side * .79 * v['path_size'] / 100)
       for i, (line, prob) in enumerate(zip(model.laneLines, model.laneLineProbs)):
         weak = i in continued
         if not prob > .5 and not weak:
@@ -760,7 +797,8 @@ class RealityScene:
         continue
       start = len(faces)
       for outline, shade in UNCLASSIFIED_BOX:
-        faces.append(([rl.Vector2(anchor.x + u * half_width, anchor.y + v * half_width) for u, v in outline], tint(shade)))
+        vertices = rl.ffi.new("Vector2[]", [(anchor.x + u * half_width, anchor.y + v * half_width) for u, v in outline])
+        faces.append((vertices, tint(shade)))
       preserve_front_icon(start, z, x)
 
     # Far-to-near compositing for the classified bodies, occupied cells and ego.
@@ -810,7 +848,8 @@ class RealityScene:
           def strip(center_x, center_y, half_width, color):
             points = [(center_x + dx, center_y + dy) for dx, dy in
                       ((-half_width, -2), (-half_width, 3), (half_width, 3), (half_width, -2))]
-            faces.append(([rl.Vector2(destination.x + a*w/256, destination.y + b*h/200) for a, b in points], tint(color)))
+            vertices = rl.ffi.new("Vector2[]", [(destination.x + a*w/256, destination.y + b*h/200) for a, b in points])
+            faces.append((vertices, tint(color)))
 
           if brake:
             strip(118, anchors.high_stop_y, 13, 0xFF3434)
@@ -847,10 +886,13 @@ class RealityScene:
           draw_signal_direction(faces, rect, v, signal)
     return faces
 
-  def draw_map(self, rect, state, now):
+  def update_map(self, state, now, *, split=False):
     sm = state.sm
     if not fresh(state, "navInstructionCarrot", 2, now) or not sm.valid["navRoute"] or not sm["navRoute"].carrotRouteId:
-      return
+      return False
+    if split and (not fresh(state, "navRoute", 5, now) or len(sm["navRoute"].coordinates) < 2 or
+                  sm.logMonoTime["navInstructionCarrot"] < sm["navRoute"].carrotRouteId):
+      return False
     from openpilot.selfdrive.navigation.preview import WEB_DEMAND_PATH
 
     if now >= self.next_demand:
@@ -858,16 +900,16 @@ class RealityScene:
       try:
         WEB_DEMAND_PATH.touch()
       except OSError:
-        return
+        return False
     if self.map_input is None:
       from openpilot.selfdrive.navigation.map_client import MapInput
 
       self.map_input = MapInput()
     source = self.map_input
     source.receive(now)
-    if source.image is None or source.route_time != sm["navRoute"].carrotRouteId or not 0 <= now - source.image_time < 0.5:
-      return
-    if self.image_time != source.image_time:
+    if source.image is None or source.route_time != sm["navRoute"].carrotRouteId or not 0 <= now - source.image_time < (1.5 if split else 0.5):
+      return False
+    if self.texture is None or self.image_time != source.image_time:
       import numpy as np
       from openpilot.selfdrive.navigation.renderer import ROUTE_INTENSITY
 
@@ -875,13 +917,35 @@ class RealityScene:
         image = rl.gen_image_color(256, 256, rl.BLACK)
         self.texture = rl.load_texture_from_image(image)
         rl.unload_image(image)
+        if not self.texture.id:
+          self.texture = None
+          return False
       pixels = np.empty((256, 256, 4), dtype=np.uint8)
       pixels[:, :, :3] = source.image[:, :, None]
       pixels[:, :, 3] = 255
+      if split:
+        pixels[source.image == 0, :3] = (18, 25, 34)
+        pixels[source.image == 255, :3] = (155, 170, 186)
       rgb = self.style["map_color"]
       pixels[source.image == ROUTE_INTENSITY, :3] = [(rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255]
       rl.update_texture(self.texture, rl.ffi.cast("void *", rl.ffi.from_buffer(pixels)))
       self.image_time = source.image_time
+    return bool(self.texture.id)
+
+  def draw_split_map(self, rect):
+    rl.draw_rectangle_rec(rect, rl.Color(18, 25, 34, 255))
+    side = min(rect.width, rect.height)
+    x, y = rect.x + (rect.width - side) / 2, rect.y + (rect.height - side) / 2
+    rl.draw_texture_pro(self.texture, rl.Rectangle(0, 0, 256, 256), rl.Rectangle(x, y, side, side), rl.Vector2(0, 0), 0, rl.WHITE)
+    rl.draw_line_ex(rl.Vector2(rect.x, rect.y), rl.Vector2(rect.x, rect.y + rect.height), 2, rl.Color(71, 85, 101, 255))
+    size = max(10, int(rect.height * .028))
+    bottom = int(rect.y + rect.height)
+    rl.draw_rectangle(int(rect.x), bottom - size - 6, int(rect.width), size + 6, rl.Color(18, 25, 34, 210))
+    rl.draw_text("© OpenStreetMap", int(rect.x + 6), bottom - size - 3, size, rl.WHITE)
+
+  def draw_map(self, rect, state, now):
+    if not self.update_map(state, now):
+      return
     v = self.style
     side = min(rect.width * 0.31, rect.height * 0.48) * v["map_size"] / 100
     x = rect.x + rect.width * (0.805 + v["map_x"] / 100) - side / 2
@@ -909,31 +973,35 @@ def draw_scene_instruments(rect, state, layout):
   small = rect.width < 1000
   rail = (rl.Rectangle(rect.x + 8, rect.y + rect.height * .31, min(108, rect.width * .22), rect.height * .66) if small else
           rl.Rectangle(rect.x, rect.y, rect.width * .22, rect.height))
-  rl.draw_rectangle_rounded(rail, .12 if small else .03, 4, tint(0x142120, alpha=235))
+  rl.draw_rectangle_rounded(rail, .15 if small else .03, 4, tint(0x081421, alpha=243))
+  for i in range(2):
+    band = rl.Rectangle(rail.x+rail.width*.045, rail.y+rail.height*(.405 + i*(.27 if small else .20)),
+                        rail.width*.91, rail.height*(.255 if small else .195))
+    rl.draw_rectangle_rounded(band, .22, 4, tint(0x14283B))
   factor = 1 if state.is_metric else .621371
 
   def number(key):
     return str(round(data[key] * factor)) if data[key] is not None else '—'
 
   def row(text, y, height, size, color, dx=0):
-    x = max(0, min(rail.width * .22, rail.width * .045 + dx))
+    x = max(rail.width * .045, min(rail.width * .22, rail.width * .068 + dx))
     caption(rl.Rectangle(rail.x + 3 + x, rail.y + y, rail.width - 6 - x, height), text, size, tint(color))
 
-  speed_size = min(layout['speed_font'] * (.54 if small else 1.), rail.height * .35, rail.width * .50)
+  speed_size = min(layout['speed_font'] * (.56 if small else 1.35), rail.height * .32, rail.width * .49)
   speed_y = max(0, min(rail.height * .045, rail.height * .025 + layout['hud_y'] + layout['speed_y']))
   speed_x = layout['hud_x'] + layout['speed_x']
   row(number('speedKph'), speed_y, rail.height * .28, speed_size, 0xF3F7F5, speed_x)
   row('km/h' if state.is_metric else 'mph', speed_y + rail.height * .27, rail.height * .1,
-      min(rail.height * .085, speed_size * .40), 0xBDCCC6, speed_x)
+      min(rail.height * .085, speed_size * .40), 0xA2B9CA, speed_x)
   offset = max(-rail.height * .025, min(rail.height * .025, layout['hud_y'] + layout['cruise_y']))
   cruise_x = layout['hud_x'] + layout['cruise_x']
   for i, (key, label) in enumerate((('limitKph', 'Road speed limit'), ('cruiseKph', 'Cruise ceiling'))):
-    y = rail.height * (.43 + i * (.27 if small else .20)) + offset
-    row(tr(label), y, rail.height * .09, min(rail.height * .087, 31), 0xACD8C1, cruise_x)
-    row(number(key), y + rail.height * .09, rail.height * (.16 if small else .10),
-        min(layout['cruise_font'] * (.59 if small else 1.), rail.height * .15), 0xF3F7F5, cruise_x)
+    y = rail.height * ((.419 if small else .414) + i * (.27 if small else .20)) + offset
+    row(tr(label), y, rail.height * (.09 if small else .065), min(rail.height * .082, 34), 0x62E4DC, cruise_x)
+    row(number(key), y + rail.height * (.085 if small else .064), rail.height * (.145 if small else .092),
+        min(layout['cruise_font'] * (.55 if small else 1.08), rail.height * .14), 0xF3F7F5, cruise_x)
   if not small and (distance := lead_distance(state, now)) is not None:
-    row(tr('Lead distance'), rail.height * .84, rail.height * .06, 26, 0xACD8C1, cruise_x)
+    row(tr('Lead distance'), rail.height * .84, rail.height * .06, 26, 0x62E4DC, cruise_x)
     row(f'{distance:.0f} m' if state.is_metric else f'{distance * 3.28084:.0f} ft',
         rail.height * .90, rail.height * .08, min(43, rail.height * .07), 0xF3F7F5, cruise_x)
 
@@ -950,13 +1018,16 @@ def draw_scene_instruments(rect, state, layout):
   if data['reason']:
     cues.append((tr(data['reason']), 0xEAF2ED))
   if cues:
-    h = max(17, min(46, rect.height * .066))
-    # On C4 the upper row is occupied by steering, traffic-signal and eGPU status.
-    box = rl.Rectangle(rect.x + rect.width * (.59 if small else .245), rect.y + rect.height * (.51 if small else .025),
-                       rect.width * (.38 if small else .45), h * len(cues) + 6)
-    rl.draw_rectangle_rounded(box, .15, 4, tint(0x102029, alpha=235))
+    h = max(17, min(58, rect.height * .073))
+    if small:
+      from openpilot.selfdrive.ui.device_design import compact_stack
+      box = compact_stack(rect)[0]
+      box.height = h * len(cues) + 6
+    else:
+      box = rl.Rectangle(rect.x + rect.width*.245, rect.y + rect.height*.025, rect.width*.45, h * len(cues) + 6)
+    rl.draw_rectangle_rounded(box, .15, 4, tint(0x081421, alpha=242))
     for i, (message, color) in enumerate(cues):
-      caption(rl.Rectangle(box.x + 4, box.y + 3 + i*h, box.width - 8, h), message, h * .82, tint(color), centered=True)
+      caption(rl.Rectangle(box.x + 4, box.y + 3 + i*h, box.width - 8, h), message, h * .72, tint(color), centered=True)
   return bool(data['lane'])
 
 
@@ -966,10 +1037,10 @@ def draw_minimal_hud(rect, state, hud, v):
   if small:
     # The critical steering icon and link diagnostics retain the top row on C4.
     rail = rl.Rectangle(rect.x+10, rect.y+rect.height*.34, 102, rect.height*.60)
-    rl.draw_rectangle_rounded(rail, .13, 4, tint(0x142120, alpha=230))
+    rl.draw_rectangle_rounded(rail, .13, 4, tint(0x081421, alpha=240))
   else:
     rail = rl.Rectangle(rect.x, rect.y, rect.width*.22, rect.height)
-    rl.draw_rectangle_rec(rail, tint(0x14201F, alpha=245))
+    rl.draw_rectangle_rec(rail, tint(0x081421, alpha=245))
 
   if not fresh(state, "carState", .5, now) or not isfinite(hud.speed):
     return
@@ -992,11 +1063,11 @@ def draw_minimal_hud(rect, state, hud, v):
     cruise = round(hud.set_speed * (1 if state.is_metric else .621371))
     size = v["cruise_font"] * (.48 if small else .80)
     x, y = origin("cruise", .69 if small else .50, size*1.55)
-    text("MAX", x, y, size*.53, 0xA5D6BB)
+    text("MAX", x, y, size*.53, 0x62E4DC)
     text(str(cruise), x, y+size*.57, size, 0xEFF7F2)
   if not small and (distance := lead_distance(state, now)) is not None:
     from openpilot.selfdrive.ui.device_design import caption
     from openpilot.system.ui.lib.multilang import tr
     x, y = origin("cruise", .70, 85)
-    caption(rl.Rectangle(x-4, y, rail.width-(x-rail.x), 34), tr("Lead distance"), 26, tint(0xA5D6BB))
+    caption(rl.Rectangle(x-4, y, rail.width-(x-rail.x), 34), tr("Lead distance"), 26, tint(0x62E4DC))
     text(f"{distance:.0f} m", x, y+34, 43, 0xEFF7F2)
