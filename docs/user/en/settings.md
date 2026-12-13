@@ -6,7 +6,9 @@ Open **Downloaded models** in the device model selector or the web model manager
 
 ## C3X and C4 driving controls
 
-On C3X and C4, this version runs the internal driving model. It keeps your saved external model preferences. Connecting a USB GPU or restarting the device does not activate external driving inference.
+C3X stays on the internal model. C4 defaults to internal until you confirm the rating on the **Chestnut 12V socket** tile in the eGPU menu. While parked with ignition off, read the label on the actual outlet. With the original direct 12 V cable, enter 120, 150 or 180 W and confirm. Enter 0 to turn off the profile. Do not guess the rating. Clear it before moving the device to another vehicle or using a converter.
+
+The respective GPU limits are 74, 95 and 100 W. The USB path shows the host, any hubs, then the negotiated bridge speed. The bridge measures board input only. Stop and inspect the supply after a protection trip. Reboot only when parked after resolving the cause. Keep the internal primary for local-only operation.
 
 **Panda/SPAS indicator output** (`CanfdBlinkerKick`) has two values, 0 for off and 1 for on. The default is off. Changes take effect at the next drive start. This setting requires supported camera SCC CAN-FD wiring and verified SPAS and stalk signals. The driver's stalk takes priority.
 
@@ -268,6 +270,8 @@ If the saved `LatSuspendAngleDeg` value is missing, unreadable, or nonpositive, 
 
 **EV6 HDA2 on the ADAS ECU (torque steering)** uses the taco2 speed bands on this branch. The torque scale is 384 CAN units below 11 m/s (39.6 km/h) and 330 at or above it. A smaller positive `CustomSteerMax` caps the scale. The normal and lane-change rise settings can reduce the 2-unit limit per 10 ms. Withdrawal is fixed at 3 units per 10 ms, including across the speed boundary. At a sustained absolute wheel angle of at least 85°, the ECU gets 89 requested frames followed by 2 frames with the request bit cleared. This timing stays fixed with any saved `MaxAngleFrames`. The speed bands and rates also apply with `HkgPhase1Assist` or `LowSpeedSteerReserve` enabled. Steering response records and the existing cluster displays remain available. The band values describe torque commands. The resulting wheel angle depends on the vehicle and driving conditions.
 
+**Kia low-speed turn response** (`KiaTurnInAssist`) is off by default. It reduces model filter lag only during confirmed same-direction turns above 5 and below 30 km/h. The original Niro PHEV and Optima G4 minimum steering speeds exclude them. Direct model output, lane planning and lat2v are unchanged. This switch does not enable the four-family torque reserve or curve speed control. If both options are enabled, the turn adjustment applies once. Not road validated.
+
 **Hyundai/Kia four-family steering and curve assist** (`HkgPhase1Assist`). Applies only to the registered EV6, Ioniq 5, Carnival and Sorento platforms; existing fingerprint, HDA and torque/angle detection stay authoritative. At low speed, increasing same-direction turn demand reduces the existing target filter time constant by up to 40%, tapering back over 30–40 km/h. Return and reversal retain the original filter. CAN-FD torque variants also reuse LowSpeedSteerReserve with the same qualification, torque ceiling and slew protections. Angle variants and classic Sorento receive no additional actuator authority. At highway speed, small curvature corrections receive additional filtering with at most 0.08 s time constant; larger requests use less filtering. Existing final curvature and actuator limits still apply. The faster low-speed model-target response applies only to the lane-less model path; custom lane-planner filtering and its delay compensation remain unchanged.
 
 Enable in Driving > Steering > Steering Feel while parked and validate one vehicle configuration at a time. Polling takes about 0.5 s for steering and 1 second for curve assistance. Both this switch and LowSpeedSteerReserve must be off to restore stored manual limits; neither switch overwrites them. Current compatible Panda firmware remains required for the existing low-speed torque path. For a preview curve speed ceiling, direct longitudinal control and lateral control must both be active in ACC mode, with valid vehicle/control/model data and three consecutive new model frames. Stock ACC and blended mode are unchanged. The comfort envelope uses up to 4 seconds of near model geometry, a 2.0 m/s² lateral target and 1.2 m/s² approach budget; its ceiling falls at up to 1.2 m/s per second and releases at 0.5 m/s per second. It is passed to MPC after Carrot speed selection, never raises lower speed or stop targets, and prevents coasting/lead acceleration preview from relaxing curve braking.
@@ -333,7 +337,7 @@ These settings describe the car, harness, and device hardware configuration. Do 
 | Group | Parameters | Purpose |
 |---|---|---|
 | Hyundai/Kia | `HyundaiCameraSCC`, `KiaClusterSceneObjects`, `IsLdwsCar`, `HapticFeedbackWhenSpeedCamera` | SCC connection, nearby objects on supported Kia clusters, LDWS behavior, and speed-event haptics |
-| CAN FD/HDA | `CanfdHDA2`, `HyundaiCanfdClusterDirectTx`, `CanfdDebug`, `HDPuse` | HDA2 selection, cluster direct send, CAN FD diagnostics, and HDP |
+| CAN FD/HDA | `CanfdHDA2`, `HyundaiCanfdClusterDirectTx`, `CanfdDebug`, `HDPuse` | Camera connection for HDA1 and HDA2 or ADAS ECU connection for HDA2 with a special cable, cluster direct send, CAN FD diagnostics, and HDP |
 | Radar | `EnableRadarTracks`, `RadarTrackFlip`, `EnableCornerRadar`, `CarrotRadarMode`, `CarrotRadarCutInSensitivity` | SCC radar, front-track orientation, corner radar, and Carrot Radar processing and cut-in sensitivity |
 | Driver monitoring | `DriverMonitoringEnabled` (search only), `DriverMonitoringMode`, `CarrotVisionEnabled`, `MuteDoor`, `MuteSeatbelt` | Driver monitoring and selected vehicle alerts |
 | Vehicle assistance | `MaxAngleFrames`, `SpeedFromPCM` | Steering-angle frames and stock-SCC speed control |
@@ -527,6 +531,9 @@ Open **Tools ? Nav Map / ?? ??** in Carrot Web to view the map, search/select a 
 The map is generated onroad with usable position and guidance. USB screen mode `ClusterHudScreenMode=7` displays the same image beside the driving view, on the right. N16 Nav uses navigation inputs on both eGPU and Jetson. Flip Flop, Light speed and Light speed 2 do not support NOO; the internal CD210 and driver-monitoring model are independent. Mapbox search, directions and tiles require network access and a suitable account/key. Search requests use Permanent Geocoding so selected destinations can be saved. See [design and validation limits](../../nav_model_integration_20261012.md).
 # Lead brake lamp observation (trial)
 
+> The restored 86e498fa3 eGPU settings do not include the Chestnut 12 V rating dialog. The firmware check accepts only custom ed4e39b7-CLEAN.
+
+
 **Lead Brake Lamp Observation** (`LeadBrakeLights`) in Traffic Light settings
 defaults OFF. ON displays/logs a central brake-lamp candidate on the immediate
 radar/vision-matched lead in signal assistance modes 1/2. The USB/HUD road-camera
@@ -612,7 +619,7 @@ Open Device → FormosaLink (C3X) or Settings → FormosaLink (C4) for independe
 
 ## Low-speed radar and lat2v
 
-> **External model reference.** The lat2v startup and handoff instructions below apply only to builds that enable external driving inference. This C3X/C4 release uses the internal model throughout the drive.
+> With the external preference selected on C4, the 100 W lat2v package requires the confirmed 180 W profile. Park to prepare ETCW first. A verified ETCW cache can substitute at drive startup when lat2v is unavailable. Verify the actual source before relying on any displayed installation state.
 
 While lat2v loads on C4, extra camera classifications in the 3D view pause to free system RAM. If RAM or recording disk space reaches its reserve, lat2v waits before retrying. The cockpit shows which resource triggered the stop when the device recorded that information.
 
