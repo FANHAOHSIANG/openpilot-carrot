@@ -32,6 +32,7 @@ from opendbc.car.hyundai.phase1 import phase1_enabled
 from openpilot.selfdrive.controls.lib.hkg_phase1 import CurveSpeedEnvelope
 from openpilot.common.stopping_params import get_stopping_speed
 from openpilot.selfdrive.carrot.carrot_man_input import get_carrot_man
+from openpilot.selfdrive.carrot.ioniq5.plan_trace import publish_trace
 from openpilot.selfdrive.carrot.signal_stop_prepare import PrepareAccel
 from openpilot.selfdrive.controls.lib.cruise_coasting import CruiseCoastingPlan, coasting_percent, no_coasting_lead
 from openpilot.selfdrive.controls.lib.tesla_traffic_stop import STOP_BUFFER, create_tesla_traffic_stop
@@ -226,6 +227,7 @@ class LongitudinalPlanner:
       if self.tesla_traffic_decision.active:
         self.mpc.mode = 'acc'
 
+    cruise_before_hkg = v_cruise
     if getattr(self, 'hkg_phase1_enabled', False):
       v_cruise = self.update_hkg_curve_speed(sm, v_cruise, reset_state or force_slow_decel)
     else:
@@ -314,6 +316,9 @@ class LongitudinalPlanner:
       and accel_limits_turns[1] > 0.0
       and not self.output_should_stop
     )
+    # Keep the exact pre-solve inputs. No shadow value feeds back into the MPC.
+    self._i5_inputs = ((cruise_before_hkg, reset_state, force_slow_decel, accel_limits_turns[1])
+                       if getattr(self.CP, 'carFingerprint', '') == 'HYUNDAI_IONIQ_5' else None)
     self.mpc.set_accel_limits(accel_limits_turns[0], accel_limits_turns[1])
     self.mpc.set_cur_state(self.v_desired_filter.x, self.a_desired)
     self.mpc.update(
@@ -603,4 +608,6 @@ class LongitudinalPlanner:
     longitudinalPlan.events = carrot.events.to_msg()
     longitudinalPlan.myDrivingMode = carrot.myDrivingMode.value
 
+    if getattr(self, '_i5_inputs', None) is not None:
+      publish_trace(longitudinalPlan, self, sm, carrot)
     pm.send('longitudinalPlan', plan_send)

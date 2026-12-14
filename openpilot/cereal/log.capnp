@@ -1300,6 +1300,27 @@ struct LongitudinalPlan @0xe00b5b3eba12876c {
   signalObservationColor @65 :UInt8; # helper current evidence: 0 unknown, 1 red, 2 green, 3 mixed
   signalAssistAction @66 :UInt8; # actual helper action: 0 none, 1 departure veto, 2 preparation, 3 confirmed green transition
 
+  # Inputs for a passive reader, not a second ceiling or an actuator request.
+  i5Trace @67 :I5Trace;
+  struct I5Trace {
+    valid @0 :Bool;
+    hkg @1 :Bool;
+    reset @2 :Bool;
+    forced @3 :Bool;
+    accMode @4 :Bool;
+    engaged @5 :Bool;
+    cruise @6 :Float32;  # m/s before HKG
+    carrot @7 :Float32;  # m/s at the Carrot/MPC boundary
+    ceiling @8 :Float32; # m/s, 0 if absent
+    reason @9 :Text;
+    upper @10 :Float32;  # m/s^2, before the MPC solve
+    speed @11 :Float32;  # m/s
+    gasProbability @12 :Float32 = -1;
+    override @13 :Bool;
+    modelValid @14 :Bool;
+    carrotMonoTime @15 :UInt64;
+  }
+
   solverExecutionTime @35 :Float32;
 
   enum PlanningTrigger {
