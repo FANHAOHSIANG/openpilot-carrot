@@ -93,6 +93,8 @@ async def ws_camera(request: web.Request) -> web.WebSocketResponse:
 
 
 def register(app: web.Application) -> None:
+  from ...ioniq5.stream import stream
+  app.router.add_get("/ws/ioniq5_observe", stream)
   app.router.add_get("/ws/compact_state", ws_compact_state)
   app.router.add_get("/ws/raw_multiplex", ws_raw_multiplex)
   app.router.add_get("/ws/raw/{service}", ws_raw)
