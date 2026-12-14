@@ -51,6 +51,7 @@ class SteeringObservations:
     except Exception:
       pass
     self.previous = None
+    self.last_command = None
     self.next_status = self.next_save = 0.
     self.dirty = False
     self.was_enabled = self.was_active = False
@@ -58,9 +59,13 @@ class SteeringObservations:
   def update(self, *, now, enabled, active, cs, requested, command, target_angle, base, ceiling, up, down, reason):
     values = (now, cs.vEgo, cs.vEgoRaw, cs.steeringAngleDeg, cs.steeringTorque, requested, command, target_angle, base, ceiling, up, down)
     if not all(math.isfinite(v) and abs(v) <= 1e12 for v in values):
-      self.previous = None
+      self.previous = self.last_command = None
       return
     angle, rate = cs.steeringAngleDeg, None
+    prior_command = None
+    if self.previous is not None and self.was_active and self.was_enabled and .005 <= now - self.previous[0] <= .015:
+      prior_command = self.last_command
+    self.last_command = command
     if self.previous is not None:
       dt = now - self.previous[0]
       if .005 <= dt <= .05:
@@ -91,6 +96,15 @@ class SteeringObservations:
                       current={'reason': reason, 'requested': requested, 'command': command,
                                'targetAngle': target_angle, 'angle': angle, 'angleRate': rate,
                                'base': base, 'ceiling': ceiling, 'up': up, 'down': down})
+      # Extra evidence for an independent reader, limited to the pre-existing
+      # opt-in volatile status. Never saved with the aggregate profile.
+      if self.data['fingerprint'] == 'HYUNDAI_IONIQ_5':
+        snapshot['current'].update(
+          previous=prior_command, driver=cs.steeringTorque,
+          usable=bool(enabled and active and reason == 'demand' and cs.canValid and not cs.canTimeout
+                      and not cs.steeringPressed and not cs.steerFaultTemporary and not cs.steerFaultPermanent
+                      and not cs.brakePressed and not cs.gasPressed and cs.gearShifter == 'drive'
+                      and not cs.standstill and .3 <= cs.vEgo < 40/3.6))
       try:
         self.runtime.put_nonblocking(STATUS_KEY, json.dumps(snapshot, allow_nan=False))
       except Exception:
