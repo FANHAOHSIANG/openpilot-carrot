@@ -871,6 +871,11 @@ struct ControlsState @0x97ff69c53601abf1 {
   steeringInfluence @68 :Text;  # Reserved for wire compatibility with fusion; not populated by this port.
   modelCurveCenteringEnabled @69 :Bool;
   modelCurveCenteringDelta @70 :Float32;
+  # Valid only in the laneless HKG model path. No candidate in carControl.
+  i5ModelFilter @71 :Bool;
+  i5CurvatureLimited @72 :Bool;
+  i5Previous @73 :Float32;
+  i5Roll @74 :Float32;
 
   lateralControlState :union {
     pidState @53 :LateralPIDState;
@@ -1058,6 +1063,15 @@ struct ModelDataV2 {
 
   # e2e lateral planner
   action @26: Action;
+  # Match Tony's wire ordinals and types. The five reserved slots are never populated here.
+  reservedCameraInputs @27 :UInt16;
+  reservedCompute @28 :UInt16;
+  reservedQueryTime @29 :UInt64;
+  reservedLocalAction @30 :Action;
+  reservedReasoning @31 :Text;
+  actionModelId @32 :Text;
+  actionModelSource @33 :ActionModelSource;
+  enum ActionModelSource { unknown @0; internal @1; usbGpu @2; jetlink @3; }
 
   lateralPlannerSolutionDEPRECATED @25: Deprecated.LateralPlannerSolution;
 

@@ -261,6 +261,7 @@ class Controls:
       alpha = 1 - np.exp(-DT_CTRL / tau) if tau > 0 else 1
       return alpha * val + (1 - alpha) * prev_val
 
+    assist = False
     if not CC.latActive:
       new_desired_curvature = self.curvature
     elif self.is_vw_meb:
@@ -296,7 +297,11 @@ class Controls:
       else:
         new_desired_curvature = smooth_value(model_target, self.desired_curvature, laneless_tau)
 
+    # Copy inputs only. All observer math runs outside controlsd.
+    previous = self.desired_curvature
     self.desired_curvature, curvature_limited = clip_curvature(CS.vEgo, self.desired_curvature, new_desired_curvature, lp.roll)
+    self._i5_filter = ((previous, lp.roll, curvature_limited)
+                       if assist and self.CP.carFingerprint == 'HYUNDAI_IONIQ_5' else None)
 
     actuators.curvature = float(self.desired_curvature)
 
@@ -552,6 +557,14 @@ class Controls:
     cs.activeLaneLine = self.lanefull_mode_enabled
     cs.modelCurveCenteringEnabled = self.curve_centering_enabled
     cs.modelCurveCenteringDelta = self.curve_centering_delta
+    if getattr(self, '_i5_filter', None) is not None:
+      try:
+        prior, roll, limited = self._i5_filter
+        cs.i5Previous, cs.i5Roll = float(prior), float(roll)
+        cs.i5CurvatureLimited, cs.i5ModelFilter = bool(limited), True
+      except Exception:
+        # Mixed-schema replay must still publish the original control messages.
+        pass
     self.pm.send('controlsState', dat)
 
     # carControl
