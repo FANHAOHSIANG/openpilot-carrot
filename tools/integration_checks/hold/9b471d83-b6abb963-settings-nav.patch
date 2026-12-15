@@ -1,0 +1,81 @@
+HOLD — conflict resolution review only. Do not merge or apply to the current Test.
+Test: 9b471d83dd50c9b8000540814e45d58c889260f3
+Upstream ajouatom/openpilot: b6abb96322397a9bb700471d68a5be33341706be
+Merge base: a5350e34cadd2ac5c599178f620c801cc373a731
+
+This is a proposed resolution for two paths relative to Test, not a full merge.
+Settings: only six descriptions for AutoTurnControl and MapTurnSpeedFactor.
+Keep inactive until the matching behavior has been independently approved.
+Navigation: preserve Test cases plus the segmented-road and fork/merge tests.
+Selected offline navigation checks: Test 12/13 (segmented road fails),
+upstream matcher with shared dependencies 13/13. Not model or safety validation.
+No car.capnp changes: @142 and @143 are already occupied in Test.
+No control code, safety logic, workflow, deployment, or runtime change.
+
+--- a/openpilot/selfdrive/carrot_settings.json
++++ b/openpilot/selfdrive/carrot_settings.json
+@@ -1657,13 +1657,13 @@
+       "group": "조향일반",
+       "name": "AutoTurnControl",
+       "title": "ATC: AutoTurnControl(0)",
+-      "descr": "0:사용안함\n1:차선변경·턴\n2:차선변경·턴+속도\n3:속도\n우회전 전 자동 차선변경 거리는 세부 설정에서 조정합니다. 0m는 끄기입니다. 추가 기능은 1·2번에서만 작동합니다.",
++      "descr": "0:사용안함\n1:차선변경·턴\n2:차선변경·턴+속도\n3:속도\n우회전 전 자동 차선변경 거리는 세부 설정에서 조정합니다. 0m는 끄기입니다. 추가 기능은 1·2번에서만 작동합니다. ATC가 시작한 차선변경 중 운전자의 반대 조향이 감지되면 차선변경과 자동 깜박이 요청을 함께 취소합니다. 차량의 잔여 점멸은 잠시 이어질 수 있습니다.",
+       "egroup": "LATSET",
+       "etitle": "ATC: AutoTurnControl",
+-      "edescr": "0: off, 1: lane change/turn, 2: lane change/turn + speed, 3: speed. Set the right lane-change distance in details. Zero metres disables it. The add-on operates with mode 1 or 2.",
++      "edescr": "0: off, 1: lane change/turn, 2: lane change/turn + speed, 3: speed. Set the right lane-change distance in details. Zero metres disables it. The add-on operates with mode 1 or 2. When the driver steers against an ATC lane change, the system cancels both the lane change and the automatic indicator request. The vehicle may finish flashing briefly.",
+       "cgroup": "轉向設定",
+       "ctitle": "ATC: 自動轉向控制",
+-      "cdescr": "0: 關閉，1: 變換車道/轉彎，2: 變換車道/轉彎+速度，3: 速度。右轉前自動變換車道距離在詳細設定中調整，0米關閉，僅在模式1或2下工作。",
++      "cdescr": "0: 關閉，1: 變換車道/轉彎，2: 變換車道/轉彎+速度，3: 速度。右轉前自動變換車道距離在詳細設定中調整，0米關閉，僅在模式1或2下工作。 ATC 自動變換車道時，若偵測到駕駛人反向轉動方向盤，系統會同時取消變換車道與自動方向燈請求。車輛方向燈可能仍會短暫閃爍。",
+       "min": 0,
+       "max": 3,
+       "default": 0,
+@@ -4891,13 +4891,13 @@
+       "group": "감속제어",
+       "name": "MapTurnSpeedFactor",
+       "title": "경로턴속도반영비율(100%)",
+-      "descr": "낮추면 네비 경로턴 목표속도가 낮아집니다. 남은 거리와 현재·목표속도 차이로 감속 여유를 계산하며, 이미 충분히 느리면 추가 여유를 줄입니다. 작은 단독 꺾임은 주변 경로와 함께 판단하고, 짧고 급한 회전은 좁은 범위에서도 확인합니다. 지난 커브의 제한은 직선에서 해제하며, 경로턴은 가속페달을 놓으면 감속을 다시 적용합니다. 카메라·방지턱과 순정 CAN 커브는 별도로 계산합니다.",
++      "descr": "낮추면 네비 경로턴 목표속도가 낮아집니다. 남은 거리와 현재·목표속도 차이로 감속 여유를 계산하며, 이미 충분히 느리면 추가 여유를 줄입니다. 작은 단독 꺾임은 주변 경로와 함께 판단하고, 짧고 급한 회전은 좁은 범위에서도 확인합니다. 지난 커브의 제한은 직선에서 해제하며, 경로턴은 가속페달을 놓으면 감속을 다시 적용합니다. 카메라·방지턱과 순정 CAN 커브는 별도로 계산합니다. 급한 감속이 필요하면 접근 여유를 최대 2초 늘리고 회전 직전에는 줄입니다.",
+       "egroup": "SPEED",
+       "etitle": "MapTurnSpeedFactor",
+-      "edescr": "Lower values reduce the navigation route-turn target speed. Braking allowance follows remaining distance and the current-to-target speed difference, shrinking when already slow enough. Small isolated kinks are checked against surrounding geometry, and compact sharp turns also use a shorter window. Past curve limits release on the following straight; route braking resumes when the accelerator is released. Camera, bump and stock CAN curve calculations remain separate.",
++      "edescr": "Lower values reduce the navigation route-turn target speed. Braking allowance follows remaining distance and the current-to-target speed difference, shrinking when already slow enough. Small isolated kinks are checked against surrounding geometry, and compact sharp turns also use a shorter window. Past curve limits release on the following straight; route braking resumes when the accelerator is released. Camera, bump and stock CAN curve calculations remain separate. Large speed reductions allow up to two extra seconds of lead, tapering near the turn.",
+       "cgroup": "速度控制",
+       "ctitle": "地圖轉向速度因子",
+-      "cdescr": "數值越低，導航路線轉彎目標速度越低。減速餘量依剩餘距離及目前與目標速度差計算，車速已足夠低時會縮減餘量。小幅單獨折點會結合周圍路線判斷，緊湊急彎也會以較短範圍檢查。駛出彎道進入直線後解除已通過彎道的限制；鬆開油門後恢復路線減速。攝影機、減速丘與原車 CAN 彎道仍分開計算。",
++      "cdescr": "數值越低，導航路線轉彎目標速度越低。減速餘量依剩餘距離及目前與目標速度差計算，車速已足夠低時會縮減餘量。小幅單獨折點會結合周圍路線判斷，緊湊急彎也會以較短範圍檢查。駛出彎道進入直線後解除已通過彎道的限制；鬆開油門後恢復路線減速。攝影機、減速丘與原車 CAN 彎道仍分開計算。 需要大幅減速時，最多額外提前兩秒開始減速；接近轉彎處時，提前量會逐漸縮減。",
+       "min": 50,
+       "max": 300,
+       "default": 100,
+--- a/openpilot/selfdrive/navigation/tests/test_vehicle_navi_route.py
++++ b/openpilot/selfdrive/navigation/tests/test_vehicle_navi_route.py
+@@ -127,6 +127,28 @@
+   roads = [([(x, -150), (x, 350)], 'primary', 'none', True) for x in (-4, 4)]
+   synth = VehicleNaviRouteSynthesizer()
+   assert synth.synthesize(_gps(), _inst('turn', 'right', 450),
++                          MapRenderer(_FakeMapboxArchive(roads)), now=10.) is None
++  assert synth.last_failure == 'match_ego'
++
++
++def test_segmented_single_road_vertices_do_not_self_reject_match_ego():
++  # Mapbox Streets v8 subdivides roads at vertices/intersections/tile edges; a vertex 2.8-4 m away on the
++  # same road continuation must not trigger the parallel-road ambiguity check.
++  roads = [([(-1.5, -150), (-1.5, -3.0), (-1.5, 2.8), (-1.2, 8.0), (-1.0, 350)], 'primary', 'none', False)]
++  synth = VehicleNaviRouteSynthesizer()
++  result = synth.synthesize(_gps(), _inst('continue', 'straight', 300),
++                            MapRenderer(_FakeMapboxArchive(roads)), now=10.)
++  assert result is not None
++  assert synth.last_failure is None
++
++
++@pytest.mark.parametrize('direction', [1, -1])
++def test_nearby_fork_or_merge_is_not_a_single_road(direction):
++  roads = [([(-1.5, -150), (-1.5, 2.8 * direction), (-1.5, 350)], 'primary', 'none', True)]
++  branch = [(-1.5, 2.8 * direction), (5, 350 * direction)]
++  roads.append((branch[::direction], 'primary', 'none', True))
++  synth = VehicleNaviRouteSynthesizer()
++  assert synth.synthesize(_gps(), _inst('continue', 'straight', 300),
+                           MapRenderer(_FakeMapboxArchive(roads)), now=10.) is None
+   assert synth.last_failure == 'match_ego'
+ 
