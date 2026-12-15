@@ -1,0 +1,22 @@
+name: Driver intervention audit
+on:
+  pull_request:
+    paths:
+      - 'openpilot/tools/driver_intervention_audit.py'
+      - '.github/workflows/driver-intervention-audit.yml'
+      - 'openpilot/selfdrive/carrot/carrot_serv.py'
+  push:
+    paths:
+      - 'openpilot/tools/driver_intervention_audit.py'
+      - '.github/workflows/driver-intervention-audit.yml'
+      - 'openpilot/selfdrive/carrot/carrot_serv.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m py_compile openpilot/tools/driver_intervention_audit.py
+      - run: python3 openpilot/tools/driver_intervention_audit.py --self-test
