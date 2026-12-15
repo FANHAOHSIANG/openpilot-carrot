@@ -128,6 +128,17 @@ def test_ambiguous_parallel_roads_do_not_synthesize_a_route():
   synth = VehicleNaviRouteSynthesizer()
   assert synth.synthesize(_gps(), _inst('turn', 'right', 450),
                           MapRenderer(_FakeMapboxArchive(roads)), now=10.) is None
+  assert synth.last_failure == 'match_ego'
+
+
+def test_missing_tiles_distinguished_from_empty_map():
+  synth = VehicleNaviRouteSynthesizer()
+  for complete, expected in [(False, 'tiles'), (True, 'no_roads')]:
+    renderer = NS(view_roads=lambda lon, lat, ready=complete: ([], ready))
+    assert synth.synthesize(_gps(), _inst('continue', 'straight', 300), renderer, now=10.) is None
+    assert synth.last_failure == expected
+  synth.reset()
+  assert synth.last_failure is None
 
 
 def test_equally_plausible_nearby_turns_do_not_choose_arbitrarily():
