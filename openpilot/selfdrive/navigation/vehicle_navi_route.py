@@ -662,12 +662,14 @@ class VehicleNaviRouteSynthesizer:
     self._straight = None
     self.turn_status: dict | None = None
     self.ramp_status: dict | None = None
+    self.last_failure: str | None = None
 
   def reset(self):
     self._locked = None
     self._straight = None
     self.turn_status = None
     self.ramp_status = None
+    self.last_failure = None
 
   def _update_ramp_status(self, curves: list[tuple[float, float]], progress: float, now: float):
     ahead = [[round(s_route - progress, 1), round(radius, 1)] for s_route, radius in curves if s_route - progress > -20.0]
@@ -743,6 +745,7 @@ class VehicleNaviRouteSynthesizer:
 
   def synthesize(self, gps, nav_instruction, renderer: MapRenderer,
                  now: float | None = None) -> tuple[np.ndarray, tuple[float, float, float]] | None:
+    self.last_failure = None
     if gps is None or renderer is None:
       self.reset()
       return None
@@ -794,6 +797,7 @@ class VehicleNaviRouteSynthesizer:
 
     merc_roads, complete = renderer.view_roads(lon, lat)
     if not complete or not merc_roads:
+      self.last_failure = 'tiles' if not complete else 'no_roads'
       return None
 
     origin_merc = mercator(np.array([[lon, lat]], dtype=np.float64))[0]
@@ -802,6 +806,7 @@ class VehicleNaviRouteSynthesizer:
     graph = _LocalRoadGraph(enu_roads)
     match = graph.match_ego(bearing)
     if match is None:
+      self.last_failure = 'match_ego'
       return None
     edge, t_ego, ego_proj = match
     initial_remaining = (1.0 - t_ego) * edge.length
@@ -818,6 +823,7 @@ class VehicleNaviRouteSynthesizer:
         fwd_pts, junction_pt = turn_res
       elif mdist <= TURN_FAIL_CLOSED_M:
         # Never draw a misleading straight route through an imminent unmatched turn.
+        self.last_failure = 'unmatched_turn'
         return None
       else:
         fwd_pts = graph.trace_straight(edge, ego_proj, initial_remaining, max(60.0, mdist - 15.0))
@@ -826,13 +832,16 @@ class VehicleNaviRouteSynthesizer:
 
     route_enu = _dedup_polyline(back_pts + fwd_pts)
     if len(route_enu) < 2:
+      self.last_failure = 'short_route'
       return None
     total_len = float(np.linalg.norm(np.diff(route_enu, axis=0), axis=1).sum())
     if total_len < MIN_ROUTE_LENGTH_M:
+      self.last_failure = 'short_route'
       return None
 
     route_lonlat = enu_to_lonlat(route_enu, origin_merc, scale)
     if not np.isfinite(route_lonlat).all():
+      self.last_failure = 'invalid_route'
       return None
 
     tracker = RouteTracker(route_lonlat)
@@ -840,8 +849,10 @@ class VehicleNaviRouteSynthesizer:
     advance = max(0.0, float(getattr(gps, 'speed', 0.0)) * dt)
     pose = tracker.update_pose(lon, lat, advance, max_distance=MAX_MATCH_DIST_M + advance)
     if pose is None:
+      self.last_failure = 'pose'
       return None
     if abs(angle_diff_deg(bearing, pose[2])) > 75.0:
+      self.last_failure = 'heading'
       return None
 
     # Route progress is measured on lon/lat; the ENU arc length matches it within the local plane's scale error.
