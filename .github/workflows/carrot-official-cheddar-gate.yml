@@ -26,9 +26,28 @@ jobs:
           test -n "$TEST_BASE"
           git merge-base --is-ancestor "$TEST_BASE" HEAD
           git merge-base --is-ancestor 34ce0aa171ef5145ff37bcd420ac13c733138410 HEAD
-          for file in tools/iphone_led openpilot/selfdrive/carrot/iphone_led_bridge.py openpilot/system/manager/process_config.py openpilot/cereal/custom.capnp openpilot/selfdrive/carrot/carrot_navi_control.py openpilot/selfdrive/modeld/jetlink; do
+          for file in tools/iphone_led openpilot/selfdrive/carrot/iphone_led_bridge.py openpilot/cereal/custom.capnp openpilot/selfdrive/carrot/carrot_navi_control.py; do
             test "$(git rev-parse "$TEST_BASE:$file")" = "$(git rev-parse "HEAD:$file")" || { echo "Unexpected change: $file"; exit 1; }
           done
+          # The reviewed Tony selector admits only these two exact transitions.
+          # Every other change in manager config or JetLink still fails.
+          check_exact_transition() {
+            path="$1"
+            before="$(git rev-parse "$TEST_BASE:$path")"
+            after="$(git rev-parse "HEAD:$path")"
+            if [ "$before" != "$after" ]; then
+              test "$before:$after" = "$2:$3" || { echo "Unexpected change: $path"; exit 1; }
+            fi
+          }
+          check_exact_transition openpilot/system/manager/process_config.py \
+            ede38aa451594002e84a45aceaa0f82ad49c64a8 84199c1c5ffbf780a43e7476fcfc1fcc2018a3ce
+          jetlink_dir=openpilot/selfdrive/modeld/jetlink
+          jetlink_diff="$(git diff --name-only "$TEST_BASE" HEAD -- "$jetlink_dir")"
+          if [ -n "$jetlink_diff" ]; then
+            test "$jetlink_diff" = "$jetlink_dir/model.py" || { echo "Unexpected JetLink files: $jetlink_diff"; exit 1; }
+            check_exact_transition "$jetlink_dir/model.py" \
+              c4868e258e92870e7c12f7c656ad927a96854176 d4ecf7b8d6ed3669c9898ba088eadc67fb49000a
+          fi
           bash -n launch_chffrplus.sh
   cheddar_native_cpu:
     name: Cheddar, model contract, selected-model fallback and native runtime

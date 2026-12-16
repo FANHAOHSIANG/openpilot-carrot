@@ -3,6 +3,7 @@ import platform
 import importlib.util
 
 from openpilot.cereal import car
+from openpilot.common.big_model_catalog import legacy_external_enabled
 from openpilot.common.params import Params
 from openpilot.common.api import comma_connect_enabled
 from openpilot.system.hardware import HARDWARE, PC, TICI
@@ -149,7 +150,7 @@ procs = [
   PythonProcess("signalcolord", "openpilot.selfdrive.modeld.signal_color_shadow", signal_color_observer, spawn=True),
   PythonProcess("low_speed_oscillation_shadow", "openpilot.selfdrive.carrot.low_speed_oscillation_shadow", low_speed_oscillation_observer, spawn=True),
   PythonProcess("curve_centering_v2_observe", "openpilot.selfdrive.carrot.curve_centering_v2_observe", curve_centering_v2_observer, spawn=True),
-  PythonProcess("jetlinkd", "openpilot.selfdrive.modeld.jetlink.daemon", always_run, enabled=TICI, restart_if_crash=True),
+  PythonProcess("jetlinkd", "openpilot.selfdrive.modeld.jetlink.daemon", always_run, enabled=TICI and legacy_external_enabled(), restart_if_crash=True),
   PythonProcess("dmonitoringmodeld", "openpilot.selfdrive.modeld.dmonitoringmodeld", enable_dm_model, enabled=(WEBCAM or not PC)),
   PythonProcess("sensord", "openpilot.system.sensord.sensord", only_onroad, enabled=not PC),
   PythonProcess("ui", "openpilot.selfdrive.ui.ui", always_run, restart_if_crash=True),

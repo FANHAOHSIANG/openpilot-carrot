@@ -37,6 +37,8 @@ from . import (
 
 
 def register_all(app: web.Application) -> None:
+  from .. import driving_models
+  driving_models.register(app)
   from . import forced_offroad
   forced_offroad.register(app)
   adas_readonly.register(app)

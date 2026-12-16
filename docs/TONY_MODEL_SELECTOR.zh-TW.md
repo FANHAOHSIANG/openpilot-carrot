@@ -1,0 +1,46 @@
+# Tony 大小模型選擇器
+
+本分支將選擇器接入行車用的 `modeld`。基底為 `test/carrot-wip-upstream-20261104` 的 `9b471d83`，模型目錄和執行元件參考 [Tony 的 carrot-wip](https://github.com/TonyBinheWu/sunnypilot/tree/6ae97715b35a11a5a2455ca1f38faa9ae0664ffd)。保留 [sunnypilot 授權聲明](../openpilot/sunnypilot/modeld_v2/LICENSE.md)。
+
+## 操作與判讀
+
+1. 停駛後，在 Carrot Web 的「工具 → 大小模型選擇器」或車機「設定 → 裝置」選擇小模型、大模型和 GPU 優先順序。等候下載與驗證完成。行車中、輔助已啟用或強制停駛時，系統會拒絕變更。
+2. 在 Web 按「啟用所選模型」，或在車機選「下次開機 → 自選駕駛模型」，核對整組設定並確認。舊版的試跑設定不會自動啟用。啟用後，模型輸出會進入規劃與控制流程，可能影響轉向及車速。
+3. 完整重開車機。啟動器會在 Web、外接模型準備和 `modeld` 啟動前固定這次使用的設定。重新啟動服務不會套用新選擇。選擇 Michael RL V2 或 Rebel Legion 時，車機會在啟動期間編譯並記錄檔案雜湊。
+4. 在「即時推論」確認實際發布結果的模型。「本次開機」是開機時的選擇，「下次開機」是待套用設定。「載入中」或沒有回報無法證明模型已在行車。只有三種有效訊息均已發送，才顯示「使用中」或「已回退」。
+5. 要恢復原有流程，停駛後按「恢復 Carrot 原設定」並完整重開車機。原有外接模型偏好會保留。
+
+## 模型接入與回退
+
+「優先外接 GPU」先嘗試指定的大模型。外接 GPU 缺席、模型無法載入或推論失敗時，改用所選小模型。小模型失敗時由已預熱的 CD210 接手。「只用內建 GPU」會略過外接模型與 JetLink。選用原有外接模型時仍沿用原本的安裝、拒用標記和復原規則。選用 Tony 大模型時不會改用其他已快取的大模型。
+
+Scarab、Springbok 與特殊視角模型需要前鏡頭和廣角鏡頭同時可用，且 `UseWideCamera` 已啟用。模型執行使用原有同步畫面及校正資料。推論逾時、必要輸出形狀錯誤或數值異常時，丟棄該幀，等下一組同步畫面才執行備援。回退不保證行車輔助持續可用。CAN、Panda 和致動器限制保持不變。
+
+網頁的「試跑」可選用合成影像做獨立檢查，須有最新的點火關閉訊號。試跑結果不會送給控制器，也不影響啟用狀態。重新選取原模型並按「驗證與修復」可補下載損壞或缺少的權重。
+
+## 驗證範圍
+
+清單有 85 個小模型及 34 個大模型選項，包含別名和不同視角設定。型號能否執行仍取決於 GPU、攝影機、可用記憶體與供電。lat2v-2 標籤共用 ETCW 權重，未包含獨立 lat2v 的錄影回放或 Fusion TW v2 預覽。主機回放使用合成資料和模擬硬體，尚未驗證實體車機的推論時限、熱負載、硬體切換或封閉場控制。
+
+## 離線複驗
+
+在儲存庫根目錄使用有 ONNX Runtime 的 Python 3.12 環境執行以下測試。CPU 測試使用儲存庫內的 CD210 權重、兩種相機尺寸及合成影像。JetLink 測試需要可建立具名 Unix 通訊端的 Linux 環境。
+
+```bash
+PYTHONPATH=.:opendbc_repo:third_party/jetlink:tinygrad_repo python3 -m pytest -c /dev/null --noconftest -q -rs \
+  openpilot/selfdrive/modeld/tests/test_driving*.py \
+  openpilot/selfdrive/modeld/tests/test_observation*.py \
+  openpilot/selfdrive/modeld/tests/test_jetlink.py \
+  openpilot/selfdrive/carrot/server/tests/test_driving_models.py
+node --test openpilot/selfdrive/carrot/web/tests/driving_models.test.mjs
+```
+
+This software is licensed under a custom license requiring permission for use.
+
+This project uses software from Haibin Wen and SUNNYPILOT LLC and is licensed under a custom license requiring permission for use.
+
+### 與 openpilot 1.0 移植合用
+
+未啟用明確的 Tony 行駛模型設定時，符合雙路攝影機條件的裝置沿用 1.0 內建 Scarab；不符條件或載入失敗則使用 CD210。明確設定的 Tony 大／小模型優先，不以內建 Scarab 取代所選小模型。兩種 Scarab 的來源不同；1.0 內建版在行駛狀態回報為 `scarab-bundled-1.0`。推論失敗的影格不發布，回退使用下一個合格影格。
+
+這個合版不變更 Panda 安全參數，也不改變既有巡航啟用條件。兩條來源分支的實車紀錄不能代替合版的實車驗證。

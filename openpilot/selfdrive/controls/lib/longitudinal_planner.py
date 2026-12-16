@@ -9,6 +9,8 @@ from openpilot.common.constants import CV
 from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.common.realtime import DT_MDL
 from openpilot.selfdrive.modeld.constants import ModelConstants
+from openpilot.selfdrive.controls.lib.lead_forecast import LeadForecastHistory
+from openpilot.selfdrive.controls.lib.curve_speed import CurveSpeed
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import LongitudinalMpc, N
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import T_IDXS as T_IDXS_MPC
@@ -58,6 +60,8 @@ class LongitudinalPlanner:
   def __init__(self, CP, init_v=0.0, init_a=0.0, dt=DT_MDL):
     self.CP = CP
     self.mpc = LongitudinalMpc(dt=dt)
+    self.lead_forecasts = LeadForecastHistory()
+    self.scene_curve = CurveSpeed(dt)
     self.fcw = False
     # VW MEB(ID.4/ID.5)에서만 True. 가속 오버라이드 중 출발 FCW 오탐을 끄기 위한 게이트.
     self.is_vw_meb = is_volkswagen_meb(CP)
@@ -316,6 +320,7 @@ class LongitudinalPlanner:
     )
     self.mpc.set_accel_limits(accel_limits_turns[0], accel_limits_turns[1])
     self.mpc.set_cur_state(self.v_desired_filter.x, self.a_desired)
+    model_stamp = getattr(sm, 'logMonoTime', {}).get('modelV2', 0)
     self.mpc.update(
       carrot, reset_state, sm['radarState'], v_cruise, x, v, a, j,
       personality=sm['selfdriveState'].personality,
@@ -332,6 +337,11 @@ class LongitudinalPlanner:
         and not force_slow_decel and not self.output_should_stop
       ),
       lead_track_frames=lead_track_frames,
+      lead_prediction=self.lead_forecasts.update(
+        sm['modelV2'], model_stamp, sm['radarState'], time.monotonic_ns(),
+        self.CP.openpilotLongitudinalControl and not reset_state and not force_slow_decel
+        and sm['carControl'].longActive and not sm['carState'].gasPressed and not sm['carState'].brakePressed
+        and sm.all_checks(['carState', 'carControl', 'modelV2', 'radarState'])),
       measured_a_ego=sm['carState'].aEgo,
       curve_speed_ceiling=self.hkg_curve_ceiling,
       tesla_stop_distance=(
@@ -439,6 +449,21 @@ class LongitudinalPlanner:
       output_a_target = min(output_a_target_mpc, output_a_target_e2e)
       output_v_target_now = min(output_v_target_mpc, output_v_target_now_e2e)
       self.output_should_stop = output_should_stop_e2e or output_should_stop_mpc
+
+    curve_enabled = (model_stamp > 0 and self.CP.openpilotLongitudinalControl and not reset_state and not force_slow_decel
+                     and sm['carControl'].longActive and sm['selfdriveState'].enabled and v_ego >= 3.
+                     and not sm['carState'].gasPressed and not sm['carState'].brakePressed
+                     and sm.all_checks(['modelV2', 'liveParameters', 'carState', 'carControl', 'controlsState', 'selfdriveState']))
+    curve_offset = self.scene_curve.update(sm['modelV2'], sm['liveParameters'].roll if curve_enabled else 0., model_stamp,
+                                          time.monotonic_ns(), curve_enabled)
+    if curve_offset < 0. and np.isfinite(output_a_target_e2e):
+      # Compete with the final Carrot target; never stack two curve corrections on it.
+      curve_target = max(ACCEL_MIN, output_a_target_e2e + curve_offset)
+      if curve_target < output_a_target:
+        output_a_target = curve_target
+        output_v_target_now = min(output_v_target_now, v_cruise, max(0., v_ego + curve_target * self.dt))
+        self.mpc.source = 'e2e'
+      coasting_turn_blocked = True
 
     #for idx in range(2):
     #  accel_clip[idx] = np.clip(accel_clip[idx], self.prev_accel_clip[idx] - 0.05, self.prev_accel_clip[idx] + 0.05)

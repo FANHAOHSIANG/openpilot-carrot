@@ -242,6 +242,10 @@ class JoiningModel:
         if self.connection.future.done():
           self.client = self.connection.future.result()
           self.connection = None
+          if getattr(self, 'required_sha', None) and self.client.spec.sha256 != self.required_sha:
+            client, self.client = self.client, None
+            client.close()
+            raise ValueError('Jetlink peer does not match the selected driving model')
           self.spec = self.client.spec
           self.packed = np.zeros(self.spec.packed_nelem, np.float32)
           self.views = {name: a.reshape(shape) for (name, shape), a in zip(

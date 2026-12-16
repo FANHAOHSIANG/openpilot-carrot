@@ -14,6 +14,7 @@ from openpilot.selfdrive.controls.radar_constants import LEAD_ACCEL_TAU
 from openpilot.selfdrive.carrot.traffic_stop import get_traffic_stop_distance_adjust, get_traffic_stop_obstacle_distance
 from openpilot.selfdrive.controls.lib.longitudinal_preview import LEAD_ACCEL_MIN_TRACK_FRAMES, LeadAccelResponseState, get_lead_accel_mpc_request
 from openpilot.selfdrive.controls.lib.longitudinal_cutout import cutout_obstacle_relief
+from openpilot.selfdrive.controls.lib.lead_forecast import fuse_lead_trajectory
 from openpilot.selfdrive.controls.lib.longitudinal_gap_recovery import LeadGapState, displayed_follow_distance
 from openpilot.selfdrive.controls.lib.longitudinal_braking_gap import LeadComfortState, braking_gap_reference, comfort_path_has_reserve
 from openpilot.selfdrive.carrot.radar_motion.lane_change_gap import LaneChangeGapPlan
@@ -378,7 +379,7 @@ class LongitudinalMpc:
     lead_xv = np.column_stack((x_lead_traj, v_lead_traj))
     return lead_xv
 
-  def process_lead(self, lead):
+  def process_lead(self, lead, prediction=None):
     v_ego = self.x0[1]
     if lead is not None and lead.status:
       x_lead = lead.dRel
@@ -400,6 +401,9 @@ class LongitudinalMpc:
     a_lead = np.clip(a_lead, -10., 5.)
 
     lead_xv = self.extrapolate_lead(x_lead, v_lead, a_lead, a_lead_tau)
+    if prediction is not None:
+      lead_xv = fuse_lead_trajectory(lead_xv, prediction, a_lead, a_lead_tau, v_ego,
+                                     T_IDXS, T_DIFFS, ACCEL_MIN, COMFORT_BRAKE, STOP_DISTANCE)
     return lead_xv, v_lead
 
   def set_accel_limits(self, min_a, max_a):
@@ -419,7 +423,7 @@ class LongitudinalMpc:
              measured_a_ego=0.0,
              cutout_relief_enabled=False,
              tesla_stop_distance=None,
-             curve_speed_ceiling=None):
+             curve_speed_ceiling=None, lead_prediction=None):
     tesla_stop_active = (tesla_stop_distance is not None and not reset_state
                          and math.isfinite(tesla_stop_distance) and 0 <= tesla_stop_distance < 255)
     if tesla_stop_active:
@@ -430,7 +434,7 @@ class LongitudinalMpc:
     t_follow = carrot.get_T_FOLLOW(personality, v_ego, a_ego)
     jerk_factor = carrot.jerk_factor
 
-    lead_xv_0, lead_v_0 = self.process_lead(radarstate.leadOne)
+    lead_xv_0, lead_v_0 = self.process_lead(radarstate.leadOne, lead_prediction)
     lead_xv_1, lead_v_1 = self.process_lead(radarstate.leadTwo)
 
     mode = self.mode

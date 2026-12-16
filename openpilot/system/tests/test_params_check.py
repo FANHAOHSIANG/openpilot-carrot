@@ -91,7 +91,12 @@ def test_post_build_check_blocks_manager_if_native_registry_stays_stale(native_r
   guard = launcher.split('  # Never start driving services', 1)[1].split('  start_big_model_update', 1)[0]
   guard = guard[guard.index('\n'):]
   script = f'''
-python3() {{ return {native_result}; }}
+{launcher[launcher.index('function run_startup_command {'):launcher.index('function show_startup_failure {')]}
+python3() {{
+  if [[ "$1" = "-m" ]]; then cat >/dev/null; return 0; fi
+  return {native_result}
+}}
+show_startup_failure() {{ echo recovery_started; exit 1; }}
 launch_test() {{{guard}
 echo manager_started
 }}
@@ -100,3 +105,4 @@ launch_test
   result = subprocess.run([bash, '-c', script], capture_output=True, text=True)
   assert result.returncode == native_result
   assert ('manager_started' in result.stdout) == (native_result == 0)
+  assert ('recovery_started' in result.stdout) == (native_result != 0)

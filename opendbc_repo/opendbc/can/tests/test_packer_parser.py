@@ -8,6 +8,21 @@ MAX_BAD_COUNTER = 5
 
 
 class TestCanParserPacker:
+  @pytest.mark.parametrize("frequency", [0.5, 1, 2, 10, 50, 100])
+  def test_learned_frequency(self, frequency):
+    packer = CANPacker(TEST_DBC)
+    parser = CANParser(TEST_DBC, [], 0)
+    parser.vl["CAN_FD_MESSAGE"]  # Register without a configured frequency.
+    for i in range(1, 2 * int(frequency) + 5):
+      now = round(i * 1e9 / frequency)
+      msg = packer.make_can_msg("CAN_FD_MESSAGE", 0, {})
+      parser.update([now, [msg]])
+    state = parser.message_states[msg[0]]
+    assert state.frequency == pytest.approx(frequency)
+    assert state.timeout_threshold == pytest.approx(10e9 / frequency)
+    assert state.valid(now + round(9e9 / frequency), False)
+    assert not state.valid(now + round(11e9 / frequency), False)
+
   def test_packer(self):
     packer = CANPacker(TEST_DBC)
 
@@ -66,6 +81,15 @@ class TestCanParserPacker:
       msg = packer.make_can_msg("CAN_FD_MESSAGE", 0, {})
       parser.update([t, [msg]])
       assert parser.can_valid
+
+  def test_registration_grace_requires_current_bus_traffic(self):
+    parser = CANParser(TEST_DBC, [("CAN_FD_MESSAGE", 10)], 0)
+    state = parser.message_states[245]
+    registered = state.first_seen_nanos
+    assert not state.valid(registered - 1, False)
+    assert not state.valid(registered + 1, True)
+    assert state.valid(registered + 1_999_999_999, False)
+    assert not state.valid(registered + 2_000_000_000, False)
 
   def test_parser_updated_list(self):
     msgs = [("CAN_FD_MESSAGE", 10), ]

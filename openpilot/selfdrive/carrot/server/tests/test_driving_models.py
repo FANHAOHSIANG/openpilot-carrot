@@ -1,0 +1,179 @@
+import asyncio
+from threading import Event
+from types import SimpleNamespace
+
+import pytest
+from aiohttp import web
+from aiohttp.test_utils import TestClient, TestServer
+
+from openpilot.selfdrive.carrot.server import driving_models as api
+from openpilot.selfdrive.carrot.server.config import WEB_DIR
+
+
+@pytest.mark.parametrize('parked', [False, True])
+def test_web_selector(tmp_path, monkeypatch, parked):
+  monkeypatch.setenv('CARROT_BIG_MODEL_DIR', str(tmp_path))
+  monkeypatch.setattr(api.models, 'STATUS', tmp_path / 'live.json')
+  params = SimpleNamespace(get_bool=lambda key: parked and key == 'IsOffroad')
+  monkeypatch.setattr(api, 'device_params', lambda: params)
+  app = web.Application()
+  api.register(app)
+  app.router.add_static('/', WEB_DIR)
+
+  async def exercise():
+    async with TestClient(TestServer(app, host='127.0.0.1')) as client:
+      page = await client.get('/driving-models.html')
+      script = '/src/features/tools/driving_models.js'
+      assert page.status == 200 and script in await page.text()
+      module = await client.get(script)
+      assert module.status == 200 and 'javascript' in module.content_type
+      response = await client.get('/api/driving-models/catalog')
+      rows = (await response.json())['models']
+      assert len(rows) == 119 and all(row['id'] != 'md-v3' for row in rows)
+      status = '/api/driving-models/status'
+      change = '/api/driving-models/selection'
+      data = await (await client.get(status)).json()
+      assert data['offroad'] is parked and data['observationOnly'] is False and data['boot'] is None
+      assert data['next']['mode'] == 'stock' and data['live'] == {}
+      body = {'field':'primary', 'value':'internal'}
+      for headers in ({'Sec-Fetch-Site':'cross-site'}, {'Origin':'https://example.org'}):
+        assert (await client.post(change, json=body, headers=headers)).status == 403
+      assert (await client.post(change, data='test')).status == 403
+      for bad in ([], {}, dict(body, other=True), dict(body, value='n16'), dict(body, field='controls'),
+                  dict(body, field=[]), dict(body, value={}), {'field': 'probe', 'value': 'other'}):
+        assert (await client.post(change, json=bad)).status == 400
+      assert (await client.post(change, json={'field': 'probe', 'value': 'boot'})).status == 409
+      assert app[api.PREPARATION].task is None
+      response = await client.post(change, json=body)
+      assert response.status == (202 if parked else 409)
+      if parked:
+        await app[api.PREPARATION].task
+      result = await (await client.get(status)).json()
+      assert result['next']['primary'] == ('internal' if parked else 'auto')
+      assert result['boot'] is None
+      if parked:
+        assert result['job']['state'] == 'saved'
+        api.models.freeze_boot()
+        frozen = result['next']
+        assert (await (await client.get(status)).json())['boot'] == frozen
+        enable = {'field': 'mode', 'value': 'drive', 'expected': frozen, 'confirmDrive': True}
+        assert (await client.post(change, json=enable)).status == 202
+        await app[api.PREPARATION].task
+        enabled = await (await client.get(status)).json()
+        assert enabled['boot'] == frozen and enabled['next'] == dict(frozen, mode='drive')
+        assert api.models.drive_selection() is None
+        restore = {'field': 'mode', 'value': 'stock', 'expected': enabled['next']}
+        assert (await client.post(change, json=restore)).status == 202
+        await app[api.PREPARATION].task
+        restored = await (await client.get(status)).json()
+        assert restored['next'] == restored['boot'] == frozen
+
+  asyncio.run(exercise())
+
+
+def test_busy_repair_cannot_overlap_or_save_after_offroad_exit(tmp_path, monkeypatch):
+  monkeypatch.setenv('CARROT_BIG_MODEL_DIR', str(tmp_path))
+  parked, started, resume = Event(), Event(), Event()
+  parked.set()
+  params = SimpleNamespace(get_bool=lambda key: key == 'IsOffroad' and parked.is_set())
+  monkeypatch.setattr(api, 'device_params', lambda: params)
+
+  def download(field, key, offroad, progress, *, expected):
+    assert expected == {**api.models.selection(), 'mode': 'stock'}
+    assert (field, key) == ('large', 'n16')
+    progress('downloading', key, 1, 2)
+    started.set()
+    assert resume.wait(5)
+    if not offroad():
+      raise ValueError('Interrupted')
+
+  monkeypatch.setattr(api.models, 'choose', download)
+  app = web.Application()
+  api.register(app)
+
+  async def exercise():
+    async with TestClient(TestServer(app, host='127.0.0.1')) as client:
+      change = '/api/driving-models/selection'
+      status = '/api/driving-models/status'
+      try:
+        assert (await client.post(change, json={'field': 'large', 'value': 'n16'})).status == 202
+        assert await asyncio.to_thread(started.wait, 3)
+        data = await (await client.get(status)).json()
+        assert data['job']['progress']['received'] == 1
+        assert (await client.post(change, json={'field': 'probe', 'value': 'next'})).status == 409
+        parked.clear()
+      finally:
+        resume.set()
+      await app[api.PREPARATION].task
+      result = await (await client.get(status)).json()
+      assert not result['offroad'] and result['job'] == {'state': 'failed', 'model': 'n16', 'reason': 'offroad'}
+      assert not api.models.prefs()
+
+  asyncio.run(exercise())
+
+
+def test_drive_confirmation_snapshot_and_rollback(tmp_path, monkeypatch):
+  monkeypatch.setenv('CARROT_BIG_MODEL_DIR', str(tmp_path))
+  offroad = Event()
+  params = SimpleNamespace(get_bool=lambda key: key == 'IsOffroad' and offroad.is_set())
+  monkeypatch.setattr(api, 'device_params', lambda: params)
+  live = {'state': 'fallback', 'id': 'cd210', 'reason': 'USB'}
+  monkeypatch.setattr(api.models, 'drive_status', lambda: live)
+  calls = []
+  monkeypatch.setattr(api.models, 'driving_enabled', lambda boot=False: not boot and bool(calls))
+
+  def choose(field, key, parked, progress, *, expected):
+    assert parked()
+    calls.append((field, key, expected))
+
+  monkeypatch.setattr(api.models, 'choose', choose)
+  app = web.Application()
+  api.register(app)
+
+  async def exercise():
+    async with TestClient(TestServer(app, host='127.0.0.1')) as client:
+      change = '/api/driving-models/selection'
+      status = '/api/driving-models/status'
+      data = await (await client.get(status)).json()
+      assert data['live'] == live
+      previous = data['next']
+      enable = {'field': 'mode', 'value': 'drive'}
+      confirmed = dict(enable, expected=previous, confirmDrive=True)
+      assert (await client.post(change, json=confirmed)).status == 409
+      offroad.set()
+      for invalid in (enable, dict(enable, expected=previous), dict(confirmed, confirmDrive=1), dict(confirmed, expected='stock')):
+        assert (await client.post(change, json=invalid)).status == 400
+      for stale in ({'mode': 'stock'}, dict(previous, primary='internal'), dict(previous, mode='drive')):
+        assert (await client.post(change, json=dict(confirmed, expected=stale))).status == 409
+      assert app[api.PREPARATION].task is None
+      assert (await client.post(change, json=confirmed)).status == 202
+      await app[api.PREPARATION].task
+      assert calls == [('mode', 'drive', previous)]
+      current = (await (await client.get(status)).json())['next']
+      assert current == dict(previous, mode='drive')
+      edit = {'field': 'primary', 'value': 'internal'}
+      assert (await client.post(change, json=edit)).status == 400
+      assert (await client.post(change, json=dict(edit, expected=current))).status == 400
+      assert (await client.post(change, json=dict(edit, expected=previous, confirmDrive=True))).status == 409
+      assert (await client.post(change, json=dict(edit, expected=current, confirmDrive=True))).status == 202
+      await app[api.PREPARATION].task
+      assert calls[-1] == ('primary', 'internal', current)
+      restore = {'field': 'mode', 'value': 'stock', 'expected': current}
+      assert (await client.post(change, json=restore)).status == 202
+      await app[api.PREPARATION].task
+      assert calls[-1] == ('mode', 'stock', current)
+
+      def missing(*_args):
+        raise FileNotFoundError
+
+      monkeypatch.setattr(api.models, 'catalog', missing)
+      monkeypatch.setattr(api.models, 'selection', missing)
+      assert (await (await client.get('/api/driving-models/catalog')).json())['models'] == []
+      unavailable = (await (await client.get(status)).json())['next']
+      assert unavailable == {'mode': 'drive'}
+      assert (await client.post(change, json=dict(edit, expected=unavailable, confirmDrive=True))).status == 409
+      assert (await client.post(change, json=dict(restore, expected=unavailable))).status == 202
+      await app[api.PREPARATION].task
+      assert calls[-1] == ('mode', 'stock', None)
+
+  asyncio.run(exercise())
