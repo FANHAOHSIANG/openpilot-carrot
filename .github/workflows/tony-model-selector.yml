@@ -2,6 +2,11 @@ name: Tony driving model checks
 on:
   push:
     branches: ['test/tony-model-selector-20261216', 'test/carrot-1.0-tony-integration-20261216', 'test/carrot-wip-upstream-20261104']
+  pull_request:
+    branches: ['test/carrot-wip-upstream-20261104']
+    paths:
+      - 'openpilot/selfdrive/modeld/**'
+      - '.github/workflows/tony-model-selector.yml'
 permissions:
   contents: read
 jobs:
