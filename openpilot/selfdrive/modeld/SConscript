@@ -8,7 +8,7 @@ from openpilot.common.transformations.camera import _ar_ox_fisheye, _os_fisheye
 from openpilot.common.transformations.model import MEDMODEL_INPUT_SIZE, DM_INPUT_SIZE
 from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.selfdrive.modeld.big_model import active_manifest, active_model_path
-from openpilot.selfdrive.modeld.helpers import TG_INPUT_DEVICES_PATH, modeld_pkl_path
+from openpilot.selfdrive.modeld.helpers import SCARAB_PKL, TG_INPUT_DEVICES_PATH, modeld_pkl_path
 
 
 CAMERA_CONFIGS = [
@@ -95,6 +95,8 @@ model_builds = []
 regular_prefix = 'big_' if os.getenv('BIG_INTO_SMALL') else ''
 regular_onnx = File(f"models/{regular_prefix}driving_supercombo.onnx").abspath
 model_builds.append((False, modeld_pkl_path(False), get_existing_chunks(regular_onnx), regular_onnx, tg_flags))
+scarab_onnx = File("models/scarab.onnx").abspath
+model_builds.append((False, SCARAB_PKL, get_existing_chunks(scarab_onnx), scarab_onnx, tg_flags))
 
 if USBGPU:
   big_manifest = active_manifest()
@@ -126,6 +128,9 @@ for usbgpu, pkl_path, driving_onnx_deps, driving_onnx, cmd_flags in model_builds
   if usbgpu:
     lenv.SideEffect(usbgpu_lock, node)
     lenv.NoCache(node)
+  elif tg_backend == 'QCOM':
+    # The two internal-model compilers would otherwise compete for C4 RAM and GPU resources at startup.
+    lenv.SideEffect(File("models/.internal_gpu.lock"), node)
 
 # get model metadata
 fn = File(f"models/dmonitoring_model").abspath

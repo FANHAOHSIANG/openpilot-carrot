@@ -100,25 +100,37 @@ def test_modeld_keeps_original_artifact_and_output():
   assert source.index('self.signal_shadow.capture(model_output, self.npy)') < source.index("self.npy['prev_feat'][:] = model_output")
 
 
-@pytest.mark.parametrize('external_ready,external_requested', [(True, True), (False, True), (False, False)])
-def test_standby_preserves_internal_model_without_spawning_comparison(external_ready, external_requested):
+@pytest.mark.parametrize('standby', [False, True])
+@pytest.mark.parametrize('use_scarab,fault', [(False, None), (True, None), (True, 'load'), (True, 'warmup')])
+def test_internal_model_selection_and_standby(monkeypatch, standby, use_scarab, fault):
+  from openpilot.selfdrive.modeld import internal_model_warmup
   tree = ast.parse((Path(__file__).parents[1] / 'modeld.py').read_text())
-  statement = next(n for n in ast.walk(tree) if isinstance(n, ast.Assign)
-                   and any(isinstance(t, ast.Name) and t.id == 'small_model' for t in n.targets))
-  calls = []
-  def model_state(*args, **kwargs):
-    calls.append((args, kwargs))
-    return 'internal'
-  scope = {'ModelState': model_state, 'vipc_client_main': SimpleNamespace(width=1344, height=760),
-           'model': object() if external_ready else None, 'USBGPU': external_requested,
-           'usbgpu_model_loaded': external_ready}
+  statement = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'load_internal_model')
+  loads, warms = [], []
+  def model_state(width, height, usbgpu, path='legacy', *, enable_shadow):
+    assert (width, height, usbgpu) == (1344, 760, False)
+    loads.append((path, enable_shadow))
+    if path == 'scarab' and fault == 'load':
+      raise ValueError('bad compiled file')
+    return path
+  def warm(model, camera):
+    warms.append(model)
+    if model == 'scarab' and fault == 'warmup':
+      raise RuntimeError('inference failed')
+  monkeypatch.setattr(internal_model_warmup, 'warm_internal_model_from_camera', warm)
+  scope = {'ModelState': model_state, 'SCARAB_PKL': 'scarab',
+           'cloudlog': SimpleNamespace(info=lambda *a: None, exception=lambda *a: None)}
   exec(compile(ast.fix_missing_locations(ast.Module(body=[statement], type_ignores=[])), '<standby>', 'exec'), scope)
-  assert scope['small_model'] == 'internal'
-  assert calls == [((1344, 760, False), {'enable_shadow': not external_ready})]
+  result = scope['load_internal_model'](SimpleNamespace(width=1344, height=760), use_scarab, standby)
+  want_scarab = use_scarab and fault != 'load' and not (standby and fault == 'warmup')
+  assert result == ('scarab' if want_scarab else 'legacy')
+  assert loads == ([('scarab', False)] if use_scarab else []) + ([] if want_scarab else [('legacy', not standby)])
+  assert warms == ([path for path, _ in loads if path != 'scarab' or fault != 'load'] if standby else [])
 
 
-@pytest.mark.parametrize('enable_shadow,usbgpu', [(False, False), (False, True), (True, True), (True, False)])
-def test_comparison_gate_skips_artifact_io_and_worker_start(enable_shadow, usbgpu):
+@pytest.mark.parametrize('enable_shadow,usbgpu,stateful', [(False, False, False), (False, True, False),
+                                                         (True, True, False), (True, False, False), (True, False, True)])
+def test_comparison_gate_skips_artifact_io_and_worker_start(enable_shadow, usbgpu, stateful):
   tree = ast.parse((Path(__file__).parents[1] / 'modeld.py').read_text())
   statement = next(n for n in ast.walk(tree) if isinstance(n, ast.Assign)
                    and any(isinstance(t, ast.Attribute) and t.attr == 'signal_shadow' for t in n.targets))
@@ -129,11 +141,11 @@ def test_comparison_gate_skips_artifact_io_and_worker_start(enable_shadow, usbgp
   def optional(path):
     calls.append(path)
     return 'observer'
-  model = SimpleNamespace()
+  model = SimpleNamespace(stateful=stateful)
   scope = {'self': model, 'enable_shadow': enable_shadow, 'usbgpu': usbgpu,
            'modeld_pkl_path': model_path, 'ShadowClient': SimpleNamespace(optional=optional)}
   exec(compile(ast.fix_missing_locations(ast.Module(body=[statement], type_ignores=[])), '<shadow gate>', 'exec'), scope)
-  active = enable_shadow and not usbgpu
+  active = enable_shadow and not usbgpu and not stateful
   assert model.signal_shadow == ('observer' if active else None)
   assert reads == ([False] if active else [])
   assert calls == ([Path('/models/driving_supercombo.onnx')] if active else [])

@@ -25,7 +25,7 @@ from openpilot.selfdrive.controls.lib.desire_lib.boundary_observer import Bounda
 from openpilot.selfdrive.controls.lib.desire_lib.tesla_turn import turn_signal_context
 from openpilot.selfdrive.controls.lib.drive_helpers import get_accel_from_plan, smooth_value, get_curvature_from_plan
 from openpilot.selfdrive.modeld.parse_model_outputs import Parser
-from openpilot.selfdrive.modeld.compile_modeld import make_input_queues, WARP_INPUTS, POLICY_INPUTS
+from openpilot.selfdrive.modeld.compile_modeld import make_input_queues, WARP_INPUTS, POLICY_INPUTS, SCARAB_INPUTS, SCARAB_STATES
 from openpilot.selfdrive.modeld.fill_model_msg import fill_model_msg, fill_driving_model_data, fill_pose_msg, PublishState
 from openpilot.common.file_chunker import open_file_chunked
 from openpilot.selfdrive.modeld.camera_sync import FrameMeta
@@ -33,7 +33,7 @@ from openpilot.selfdrive.modeld.camera_gap import CameraGapTrace
 from openpilot.selfdrive.modeld.constants import ModelConstants, Plan
 from openpilot.selfdrive.navigation.map_client import MapInput
 from openpilot.selfdrive.modeld.signal_shadow import ShadowClient
-from openpilot.selfdrive.modeld.helpers import (get_tg_input_devices, load_oob, modeld_pkl_path,
+from openpilot.selfdrive.modeld.helpers import (SCARAB_PKL, get_tg_input_devices, load_oob, modeld_pkl_path,
                                                 refresh_usbgpu_device_cache, select_vision_streams, usbgpu_compiled_path,
                                                 usbgpu_pcie_not_ready, usbgpu_present, wait_for_usbgpu_present)
 
@@ -127,6 +127,10 @@ def get_action_from_model(model_output: dict[str, np.ndarray], prev_action: log.
                                 shouldStop=bool(should_stop),
                                 desiredVelocity=float(desired_velocity_now))
 
+class ScarabInferenceError(RuntimeError):
+  """The local Scarab backend failed while processing a camera pair."""
+
+
 class ModelState:
   prev_desire: np.ndarray  # for tracking the rising edge of the pulse
 
@@ -136,7 +140,11 @@ class ModelState:
     jits = load_oob(open_file_chunked(pkl_path or modeld_pkl_path(usbgpu)))
     metadata = jits['metadata']
     self.input_shapes = metadata['input_shapes']
-    self.vision_input_names = [k for k in self.input_shapes if 'img' in k]
+    self.stateful = 'new_img' in self.input_shapes
+    if pkl_path == SCARAB_PKL and not self.stateful:
+      raise ValueError("Scarab artifact is missing its recurrent inputs")
+    self.vision_input_names = ('img', 'big_img') if self.stateful else [k for k in self.input_shapes if 'img' in k]
+    self.policy_inputs = SCARAB_INPUTS if self.stateful else POLICY_INPUTS
     self.output_slices = metadata['output_slices']
 
     self.prev_desire = np.zeros(ModelConstants.DESIRE_LEN, dtype=np.float32)
@@ -150,7 +158,8 @@ class ModelState:
     self.frame_buf_params = {k: get_nv12_info(cam_w, cam_h) for k in ('img', 'big_img')}
     self.run_policy = jits['run_policy']
     self.warp = jits[(cam_w,cam_h)]
-    self.signal_shadow = ShadowClient.optional(modeld_pkl_path(False).parent / 'driving_supercombo.onnx') if enable_shadow and not usbgpu else None
+    self.signal_shadow = (ShadowClient.optional(modeld_pkl_path(False).parent / 'driving_supercombo.onnx')
+                          if enable_shadow and not usbgpu and not self.stateful else None)
 
   def slice_outputs(self, model_outputs: np.ndarray, output_slices: dict[str, slice]) -> dict[str, np.ndarray]:
     parsed_model_outputs = {k: model_outputs[np.newaxis, v] for k,v in output_slices.items()}
@@ -167,6 +176,16 @@ class ModelState:
 
   def run(self, bufs: dict[str, VisionBuf], transforms: dict[str, np.ndarray],
           inputs: dict[str, np.ndarray], prepare_only: bool) -> dict[str, np.ndarray] | None:
+    if not self.stateful or self.usbgpu:
+      return self._run(bufs, transforms, inputs, prepare_only)
+    if prepare_only:
+      return None  # All three histories advance together on a successful inference.
+    try:
+      return self._run(bufs, transforms, inputs, False)
+    except Exception as exc:
+      raise ScarabInferenceError("Local Scarab inference failed") from exc
+
+  def _run(self, bufs, transforms, inputs, prepare_only):
     for key in bufs.keys():
       stride, y_height, uv_height, yuv_size = self.frame_buf_params[key]
       frame_data = np.frombuffer(bufs[key].data, dtype=np.uint8)
@@ -213,21 +232,41 @@ class ModelState:
     if prepare_only:
       return None
 
-    outs, = self.run_policy(
-      **{k: self.input_queues[k] for k in POLICY_INPUTS if k in self.input_queues}, warped=warped
-    )
+    outs, = self.run_policy(**{k: self.input_queues[k] for k in self.policy_inputs}, warped=warped)
     model_output = outs.numpy()[0]
     shadow_payload = self.signal_shadow.capture(model_output, self.npy) if self.signal_shadow is not None else None
-    if self.usbgpu and not np.all(np.isfinite(model_output)):
-      raise RuntimeError("eGPU model output is not finite")
+    if (self.usbgpu or self.stateful) and not np.all(np.isfinite(model_output)):
+      raise RuntimeError("Driving model output is not finite")
     outputs_dict = self.parser.parse_outputs(self.slice_outputs(model_output, self.output_slices))
-    self.npy['prev_feat'][:] = model_output[self.output_slices['hidden_state']]
+    if self.stateful:
+      for name in SCARAB_STATES:
+        next_name = f'next_{name}'
+        self.input_queues[name], self.input_queues[next_name] = self.input_queues[next_name], self.input_queues[name]
+    else:
+      self.npy['prev_feat'][:] = model_output[self.output_slices['hidden_state']]
 
     if SEND_RAW_PRED:
       outputs_dict['raw_pred'] = model_output.copy()
     if shadow_payload is not None:
       outputs_dict['_signal_shadow'] = shadow_payload
     return outputs_dict
+
+
+def load_internal_model(camera, use_scarab, standby):
+  from openpilot.selfdrive.modeld.internal_model_warmup import warm_internal_model_from_camera
+  if use_scarab:
+    try:
+      model = ModelState(camera.width, camera.height, False, SCARAB_PKL, enable_shadow=False)
+      if standby:
+        warm_internal_model_from_camera(model, camera)
+      cloudlog.info("Internal driving model: Scarab (openpilot 1.0)")
+      return model
+    except Exception:
+      cloudlog.exception("Scarab initialization failed; loading the bundled legacy model")
+  model = ModelState(camera.width, camera.height, False, enable_shadow=not standby)
+  if standby:
+    warm_internal_model_from_camera(model, camera)
+  return model
 
 
 def main(demo=False):
@@ -348,11 +387,8 @@ def main(demo=False):
   # A standby model must not spawn a separate experimental ONNX observer that
   # receives no live samples. Keep standby inference/warmup and fallback intact;
   # optional comparison remains available when internal inference starts active.
-  small_model = ModelState(vipc_client_main.width, vipc_client_main.height, False,
-                           enable_shadow=not usbgpu_model_loaded) if model is None or USBGPU else None
-  if usbgpu_model_loaded:
-    from openpilot.selfdrive.modeld.internal_model_warmup import warm_internal_model_from_camera
-    warm_internal_model_from_camera(small_model, vipc_client_main)
+  use_scarab = use_extra_client and not os.getenv('BIG_INTO_SMALL')
+  small_model = load_internal_model(vipc_client_main, use_scarab, usbgpu_model_loaded)
   cloudlog.warning("model startup internal model: %.3fs, loaded=%s", time.monotonic() - phase_start, small_model is not None)
   if model is None:
     model = small_model
@@ -527,6 +563,19 @@ def main(demo=False):
     inference_cpu_start = time.thread_time()
     try:
       model_output = model.run(bufs, transforms, inputs, prepare_only)
+    except ScarabInferenceError:
+      cloudlog.exception("Scarab inference failed; restarting with the bundled legacy model")
+      legacy = ModelState(vipc_client_main.width, vipc_client_main.height, False)
+      if model is small_model:
+        model = legacy
+      else:
+        # A Jetlink client can be waiting for an external model while executing locally.
+        model.small, model.small_runs = legacy, 0
+      small_model = legacy
+      internal_needs_reset = False
+      run_count = 0
+      last_vipc_frame_id = meta_main.frame_id
+      continue
     except Exception as exc:
       if not params.get_bool("UsbGpuActive") or small_model is None:
         raise
