@@ -44,3 +44,10 @@ This project uses software from Haibin Wen and SUNNYPILOT LLC and is licensed un
 未啟用明確的 Tony 行駛模型設定時，符合雙路攝影機條件的裝置沿用 1.0 內建 Scarab；不符條件或載入失敗則使用 CD210。明確設定的 Tony 大／小模型優先，不以內建 Scarab 取代所選小模型。兩種 Scarab 的來源不同；1.0 內建版在行駛狀態回報為 `scarab-bundled-1.0`。推論失敗的影格不發布，回退使用下一個合格影格。
 
 這個合版不變更 Panda 安全參數，也不改變既有巡航啟用條件。兩條來源分支的實車紀錄不能代替合版的實車驗證。
+
+### Cinque Terre V3 的 JetLink 試驗路徑
+
+- 車機停駛且關閉點火時，保留原本的小模型，選擇 **Cinque Terre V3 Model (September 17, 2026)**，行車優先順序選 **JetLink（Cinque Terre V3）**，確認後下次開機才生效。「優先外接 GPU」仍是原有的 USB GPU 選項。
+- 這個測試版只接已支援 JetLink protocol 3 的 Mac／手機 App。先在 App 端停駛準備並選同一個模型；車機不會替外接端上傳、切換模型或推送更新。尚未驗證 Jetson 或其他主機。
+- 真正接上必須符合官方 ONNX 出檔的 SHA-256、 tensor 形狀和輸出欄位，並由兩路同步道路畫面送出有效結果。不符、未連線與外接推論失敗時保留所選小模型的備援路徑；不變更車輛接管條件。請勿將離線測試結果當成上路驗證。
+- 來源：comma.ai 的 ONNX [f78ed37d-afad-4dbc-8050-40ea885eedde/12864](https://huggingface.co/commaai/openpilot_driving_models/tree/a9684c71d33ab16a6ecb235be05543cce29fc985/f78ed37d-afad-4dbc-8050-40ea885eedde/12864)，與 [JetLink 模型索引](https://github.com/zoompilot/jetlink-model-index) 核對。模型檔未納入程式庫。

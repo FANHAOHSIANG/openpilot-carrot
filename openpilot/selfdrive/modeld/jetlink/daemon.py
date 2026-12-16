@@ -12,12 +12,14 @@ import time
 import numpy as np
 
 from openpilot.common.jetlink_config import JETLINK_WIFI_PARAM
+from openpilot.common import sunny_models
 from openpilot.common.jetlink_peer import classify_auto_peer, may_provision
 from openpilot.common.jetson_model import is_jetson
 from openpilot.selfdrive.modeld.jetlink import VENDOR
 from openpilot.selfdrive.modeld.jetlink.link import (SOCKET, STATUS, REQUEST, REPLY, PacketReader, send, send_parts)
 from openpilot.selfdrive.modeld.jetlink.phase import Publisher as PhasePublisher
 from openpilot.selfdrive.modeld.jetlink.mac import prepare, PreparationDeferred
+from openpilot.selfdrive.modeld.jetlink.tony_resident import use_resident
 from openpilot.selfdrive.modeld.jetlink.compat import ProtocolChoice
 from openpilot.selfdrive.modeld.jetlink.mobile import transport_mode, setup_gadget, connect_wifi, MobileCable, AutoTransport, MobileLinkError
 from openpilot.selfdrive.modeld.jetlink.power import UsbInputPower
@@ -657,7 +659,9 @@ def main():
           # Provision before ensure_engine: a new host may need Internet to
           # fetch its first model. This is outside every model frame deadline.
           wifi.send(client, initial=True)
-        wait_for_boot_update(client, peer, wifi, host_attached, publish)
+        tony_spec = sunny_models.jetlink_spec(sunny_models.drive_selection())
+        if tony_spec is None:
+          wait_for_boot_update(client, peer, wifi, host_attached, publish)
         publish('loading', peer=peer)
         params = Params()
         last_progress = 0.
@@ -668,9 +672,12 @@ def main():
             publish('loading', peer=current_peer, preparation={'stage': stage, 'fraction': fraction, 'message': str(message)[:160]})
             last_progress = time.monotonic()
 
-        peer = wait_for_selection(client, peer, progress)
-        prepare(client, peer, lambda current=params: current.get_bool('IsOffroad') and not current.get_bool('IsOnroad'),
-                host_attached, progress, mode=session_mode())
+        if tony_spec is None:
+          peer = wait_for_selection(client, peer, progress)
+          prepare(client, peer, lambda current=params: current.get_bool('IsOffroad') and not current.get_bool('IsOnroad'),
+                  host_attached, progress, mode=session_mode())
+        else:
+          use_resident(client, peer, tony_spec, session_mode())
         spec = client.spec
         if spec is None:
           raise ValueError('Jetlink preparation completed without a model spec')

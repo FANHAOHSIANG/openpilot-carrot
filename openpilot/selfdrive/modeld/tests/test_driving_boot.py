@@ -61,7 +61,7 @@ def test_missing_selector_preserves_stock_when_freezing(monkeypatch, failure):
   assert library.legacy_external_enabled()
 
 
-def check_optional_backends(legacy):
+def check_optional_backends(legacy, jetlink):
   # Run the real build entry point with compiler calls replaced by probes.
   build = MANAGER / 'build.py'
   entry = ast.parse(build.read_text()).body[-1]
@@ -79,17 +79,18 @@ def check_optional_backends(legacy):
               and isinstance(node.args[0], ast.Constant) and node.args[0].value == 'jetlinkd')
   enabled = next(kw.value for kw in proc.keywords if kw.arg == 'enabled')
   assert eval(compile(ast.Expression(enabled), str(config), 'eval'),
-              {'TICI': True, 'legacy_external_enabled': library.legacy_external_enabled}) is legacy
+              {'TICI': True, 'jetlink_enabled': library.jetlink_enabled}) is jetlink
 
 
-@pytest.mark.parametrize('mode,primary,big,legacy,effective', [
-  ('stock', 'internal', models.ETCW, True, 'light-speed'),
-  ('drive', 'auto', 'flip-flop', True, 'flip-flop'),
-  ('drive', 'auto', models.ETCW, False, 'light-speed'),
-  ('drive', 'internal', 'flip-flop', False, 'light-speed'),
-  ('drive', 'internal', models.ETCW, False, 'light-speed'),
+@pytest.mark.parametrize('mode,primary,big,legacy,jetlink,effective', [
+  ('stock', 'internal', models.ETCW, True, True, 'light-speed'),
+  ('drive', 'auto', 'flip-flop', True, True, 'flip-flop'),
+  ('drive', 'auto', models.ETCW, False, False, 'light-speed'),
+  ('drive', 'internal', 'flip-flop', False, False, 'light-speed'),
+  ('drive', 'internal', models.ETCW, False, False, 'light-speed'),
+  ('drive', 'jetlink', models.JETLINK_CINQUE_V3, False, True, 'light-speed'),
 ])
-def test_launcher_build_and_jetlink_agree(tmp_path, mode, primary, big, legacy, effective):
+def test_launcher_build_and_jetlink_agree(tmp_path, mode, primary, big, legacy, jetlink, effective):
   if not (bash := shutil.which('bash')):
     pytest.skip('Vehicle launcher uses bash')
   save(mode, primary, big)
@@ -121,7 +122,7 @@ boot
   assert library.effective_id() == effective
   assert (tmp_path / 'probed').exists() is legacy
   assert (tmp_path / 'updater').exists() is legacy
-  check_optional_backends(legacy)
+  check_optional_backends(legacy, jetlink)
 
 
 @pytest.mark.parametrize('prep_rc,params_rc', [(0, 0), (1, 0), (0, 1), (1, 1)])

@@ -56,7 +56,8 @@ class ModelChoices:
     if field == 'mode':
       return {'stock': self.text('Carrot 原設定', 'Carrot settings'), 'drive': self.text('自選駕駛模型', 'Custom models')}
     if field == 'primary':
-      return {'auto': self.text('優先外接 GPU', 'Prefer external GPU'), 'internal': self.text('只用內建 GPU', 'Internal GPU only')}
+      return {'auto': self.text('優先外接 GPU', 'Prefer external GPU'), 'internal': self.text('只用內建 GPU', 'Internal GPU only'),
+              'jetlink': 'JetLink (Cinque Terre V3)'}
     return self.names.get(field, {})
 
   def label(self, field):

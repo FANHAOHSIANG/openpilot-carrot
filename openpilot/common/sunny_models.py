@@ -265,7 +265,7 @@ def _selection(data, boot):
   if not valid(big, True, library.available()):
     big = library.effective_id() if boot else library.preferences()['selected']
   return {'small': small if valid(small, False, internal_models.MODELS) else 'cd210', 'large': big,
-          'primary': 'internal' if data.get('primary') == 'internal' else 'auto'}
+          'primary': data.get('primary') if data.get('primary') in ('internal', 'jetlink') else 'auto'}
 
 
 def selection(boot=False):
@@ -287,11 +287,30 @@ def drive_selection():
   if data.get('mode') == 'drive':
     try:
       chosen = _profile(data)
-      if all(available(field, key) for field, key in chosen.items()):
+      if all(available(field, key) for field, key in chosen.items()) and supported_transport(chosen):
         return chosen
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
       pass
   return None
+
+
+JETLINK_CINQUE_V3 = 'sunny-28-13-7559a5d378'
+JETLINK_SPEC_DIR = library.DIRECTORY
+JETLINK_ASSET = 'cinque-v3-jetlink.json'
+
+
+def jetlink_spec(chosen):
+  if not chosen or chosen.get('primary') != 'jetlink' or chosen.get('large') != JETLINK_CINQUE_V3:
+    return None
+  pin = library.read_json(JETLINK_SPEC_DIR / JETLINK_ASSET)
+  if (pin.get('sha256'), pin.get('nbytes')) != (
+      '404a18cfd86d29637d20c697dfde245bb47c666ae016730ab674c65f4d1e1aa4', 766354845):
+    return None
+  return pin
+
+
+def supported_transport(chosen):
+  return chosen.get('primary') != 'jetlink' or jetlink_spec(chosen) is not None
 
 
 def use_legacy_external():
@@ -304,7 +323,7 @@ def freeze_boot():
     if not prefs(True):
       data = prefs()
       chosen = _selection(data, False)
-      armed = data.get('mode') == 'drive' and chosen == _profile(data)
+      armed = data.get('mode') == 'drive' and chosen == _profile(data) and supported_transport(chosen)
       library.atomic_json(directory() / 'boot.json', {'boot': library.boot_id(), 'small': chosen['small'],
                                                       'big': chosen['large'], 'primary': chosen['primary'],
                                                       'mode': 'drive' if armed else 'stock'})
@@ -378,7 +397,7 @@ def available(field, value):
   if field == 'mode':
     return value in ('stock', 'drive')
   if field == 'primary':
-    return value in ('auto', 'internal')
+    return value in ('auto', 'internal', 'jetlink')
   return field in ('small', 'large') and any(key == value and big == (field == 'large') for big, key, _ in model_items())
 
 
@@ -426,6 +445,12 @@ def choose(field, value, offroad, progress=None, *, expected=None):
         raise ValueError('Confirm the complete driving profile')
       if expected is not None and expected != (current if isinstance(expected, dict) else current[field]):
         raise ValueError('Selection changed since confirmation')
+    if not restore:
+      proposed = {k: current[k] for k in ('small', 'large', 'primary')}
+      if field in proposed:
+        proposed[field] = value
+      if (current['mode'] == 'drive' or field == 'mode') and not supported_transport(proposed):
+        raise ValueError('JetLink mode supports only the pinned Cinque Terre V3 model')
     if field in ('small', 'large'):
       if value in catalog():
         prepare_catalog_model(field == 'large', value, offroad, progress)

@@ -112,6 +112,11 @@ def legacy_external_enabled():
   return selector is None or selector.use_legacy_external()
 
 
+def jetlink_enabled():
+  selector = _selector()
+  return legacy_external_enabled() or (selector is not None and selector.jetlink_spec(selector.drive_selection()) is not None)
+
+
 @synchronized
 def freeze_boot():
   path = storage() / 'boot-selection.json'

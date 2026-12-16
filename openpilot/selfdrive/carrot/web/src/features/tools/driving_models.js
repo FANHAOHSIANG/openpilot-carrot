@@ -1,7 +1,7 @@
 const $ = id => document.getElementById(id);
 const root = '/api/driving-models/';
 const fields = new Map();
-const names = new Map([['auto', '優先外接 GPU'], ['internal', '只用內建 GPU']]);
+const names = new Map([['auto', '優先外接 GPU'], ['internal', '只用內建 GPU'], ['jetlink', 'JetLink（Cinque Terre V3）']]);
 const modes = new Map([['stock', 'Carrot 原設定'], ['drive', '所選模型']]);
 const label = key => names.get(key) || key || '尚無開機紀錄';
 const text = (tag, value) => Object.assign(document.createElement(tag), {textContent: value});
@@ -195,8 +195,8 @@ async function refresh() {
           item.shared = item.sha256 && models.some(other => other.id !== item.id && item.sha256 === other.sha256);
         }
         build('small', '小模型 · 內建 GPU', small.length + ' 個選項。外接模型無法使用時，優先使用此模型。', small);
-        build('large', '大模型 · USB GPU', large.length + ' 個選項。需要相容的外接 GPU。未連接也可以瀏覽。', large);
-        build('primary', '行車優先順序', '切換順序不會清除另一組選擇。', ['auto','internal'].map(id => ({id, name: label(id), source:'優先順序'})));
+        build('large', '大模型 · 外接推論', large.length + ' 個選項。JetLink 模式只支援 Cinque Terre V3，須先在 JetLink App 準備同一模型。', large);
+        build('primary', '行車優先順序', '切換順序不會清除另一組選擇。', ['auto','internal','jetlink'].map(id => ({id, name: label(id), source:'優先順序'})));
         locks();
       }
     }
