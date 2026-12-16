@@ -1,7 +1,7 @@
 name: Tony driving model checks
 on:
   push:
-    branches: ['test/tony-model-selector-20261216', 'test/carrot-1.0-tony-integration-20261216', 'test/carrot-wip-upstream-20261104']
+    branches: ['test/tony-model-selector-20261216', 'test/carrot-1.0-tony-integration-20261216', 'test/carrot-wip-upstream-20261104', 'test/tony-jetlink-20261216']
   pull_request:
     branches: ['test/carrot-wip-upstream-20261104']
     paths:
@@ -25,7 +25,7 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install pytest numpy onnx onnxruntime pycapnp aiohttp parameterized jinja2 requests pyserial zstandard pycryptodome psutil pyzmq
       - name: JetLink with real named Unix sockets
-        run: python -m pytest -c /dev/null --noconftest -q -v openpilot/selfdrive/modeld/tests/test_jetlink.py openpilot/selfdrive/modeld/tests/test_jetlink_phase.py
+        run: python -m pytest -c /dev/null --noconftest -q -v openpilot/selfdrive/modeld/tests/test_jetlink.py openpilot/selfdrive/modeld/tests/test_jetlink_phase.py openpilot/selfdrive/modeld/tests/test_tony_jetlink.py
       - name: Driving model replay, boot, UI and HTTP checks
         run: |
           python -m pytest -c /dev/null --noconftest -q -rs \

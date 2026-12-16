@@ -20,14 +20,18 @@ _LOCK = threading.RLock()
 
 
 @contextmanager
-def library_lock():
-  with _LOCK:
+def library_lock(*, blocking=True):
+  if not _LOCK.acquire(blocking=blocking):
+    raise BlockingIOError('Another model library operation is in progress')
+  try:
     storage().mkdir(parents=True, exist_ok=True)
     with (storage() / '.library.lock').open('a') as f:
       if os.name != 'nt':
         import fcntl
-        fcntl.flock(f, fcntl.LOCK_EX)
+        fcntl.flock(f, fcntl.LOCK_EX | (0 if blocking else fcntl.LOCK_NB))
       yield
+  finally:
+    _LOCK.release()
 
 
 def synchronized(fn):
@@ -63,7 +67,7 @@ def read_json(path):
     return {}
 
 
-def atomic_json(path, value):
+def atomic_json(path, value, *, durable=False):
   path.parent.mkdir(parents=True, exist_ok=True)
   fd, name = tempfile.mkstemp(prefix='.selection-', dir=path.parent)
   try:
@@ -73,6 +77,12 @@ def atomic_json(path, value):
       f.flush()
       os.fsync(f.fileno())
     os.replace(name, path)
+    if durable:
+      folder = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+      try:
+        os.fsync(folder)
+      finally:
+        os.close(folder)
   finally:
     if os.path.exists(name):
       os.unlink(name)
@@ -110,6 +120,11 @@ def legacy_external_enabled():
   # The launcher, optional build and JetLink daemon must agree on the USB owner.
   selector = _selector()
   return selector is None or selector.use_legacy_external()
+
+
+def jetlink_enabled():
+  selector = _selector()
+  return legacy_external_enabled() or (selector is not None and selector.jetlink_spec(selector.drive_selection()) is not None)
 
 
 @synchronized

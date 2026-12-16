@@ -26,7 +26,7 @@ def indicators(tmp_path, monkeypatch):
 
   monkeypatch.setattr(jetlink_status, 'badge', lambda: read('jetlink', 'jetlink'))
   namespace = {
-    'time': time, 'legacy_external_enabled': lambda: read('owner', big_model_catalog.legacy_external_enabled()),
+    'time': time, 'jetlink_enabled': big_model_catalog.jetlink_enabled, 'legacy_external_enabled': lambda: read('owner', big_model_catalog.legacy_external_enabled()),
     'active_usbgpu_compiled_path': lambda: read('compiled', None), 'usbgpu_compile_pending': lambda: read('pending', True),
     'delivery_badge': lambda value: value, 'read_big_model_status': lambda _: read('delivery', 'delivery'), 'model_cache_dir': lambda: tmp_path,
     'recovery_badge': lambda value: value, 'read_egpu_recovery': lambda: read('recovery', 'recovery'),

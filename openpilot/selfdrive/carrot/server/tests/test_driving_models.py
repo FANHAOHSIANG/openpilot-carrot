@@ -29,7 +29,9 @@ def test_web_selector(tmp_path, monkeypatch, parked):
       assert module.status == 200 and 'javascript' in module.content_type
       response = await client.get('/api/driving-models/catalog')
       rows = (await response.json())['models']
-      assert len(rows) == 119 and all(row['id'] != 'md-v3' for row in rows)
+      assert len(rows) == 144 and all(row['id'] != 'md-v3' for row in rows)
+      assert sum(row['jetlink'] for row in rows) == 27
+      assert sum(row['jetlinkOnly'] for row in rows) == 25
       status = '/api/driving-models/status'
       change = '/api/driving-models/selection'
       data = await (await client.get(status)).json()
@@ -175,5 +177,138 @@ def test_drive_confirmation_snapshot_and_rollback(tmp_path, monkeypatch):
       assert (await client.post(change, json=dict(restore, expected=unavailable))).status == 202
       await app[api.PREPARATION].task
       assert calls[-1] == ('mode', 'stock', None)
+
+  asyncio.run(exercise())
+
+
+@pytest.mark.parametrize('condition', ['park', 'drive', 'moving', 'stale', 'invalid', 'can_error', 'engaged', 'future'])
+def test_park_preview_checks_fresh_valid_stationary_park(monkeypatch, condition):
+  now = 5_000_000_000
+  monkeypatch.setattr(api.time, 'monotonic_ns', lambda: now)
+  car = SimpleNamespace(gearShifter='drive' if condition == 'drive' else 'park',
+                        canValid=condition != 'can_error', standstill=condition != 'moving',
+                        vEgo=0.2 if condition == 'moving' else 0.)
+  timestamp = now - 600_000_000 if condition == 'stale' else now + 1 if condition == 'future' else now - 50_000_000
+
+  class Feed:
+    logMonoTime = {'carState': timestamp}
+    valid = {'carState': condition != 'invalid'}
+
+    def update(self, timeout):
+      assert timeout == 0
+
+    def __getitem__(self, key):
+      assert key == 'carState'
+      return car
+
+  preview = api.ParkPreview()
+  preview.sm = Feed()
+  params = SimpleNamespace(get_bool=lambda key: key == 'IsEngaged' and condition == 'engaged')
+  assert preview.read(params) is (condition == 'park')
+
+
+def test_park_preview_does_not_authorize_writes_with_ignition_on(tmp_path, monkeypatch):
+  monkeypatch.setenv('CARROT_BIG_MODEL_DIR', str(tmp_path))
+  flags = {'IsOnroad'}
+  monkeypatch.setattr(api, 'device_params', lambda: SimpleNamespace(get_bool=flags.__contains__))
+  app = web.Application()
+  api.register(app)
+  monkeypatch.setattr(app[api.PREPARATION].park_preview, 'read', lambda params: True)
+
+  async def exercise():
+    async with TestClient(TestServer(app, host='127.0.0.1')) as client:
+      path = '/api/driving-models/'
+      current = await (await client.get(path + 'status')).json()
+      assert current['parkPreview'] is True and current['offroad'] is False
+      for body in ({'field': 'primary', 'value': 'internal'},
+                   {'field': 'mode', 'value': 'drive', 'expected': current['next'], 'confirmDrive': True},
+                   {'field': 'probe', 'value': 'next'}):
+        reply = await client.post(path + 'selection', json=body)
+        assert reply.status == 409
+      assert app[api.PREPARATION].task is None and not api.models.prefs()
+
+  asyncio.run(exercise())
+
+
+@pytest.mark.parametrize('scenario', ['success', 'springbok', 'exit_park', 'conflicting_save', 'unprepared', 'no_boot'])
+def test_park_next_boot_http(tmp_path, monkeypatch, scenario):
+  models = api.models
+  monkeypatch.setenv('CARROT_BIG_MODEL_DIR', str(tmp_path))
+  boot_id = ['boot-a']
+  monkeypatch.setattr(models.library, 'boot_id', lambda: boot_id[0])
+  park = Event()
+  park.set()
+  started, resume = Event(), Event()
+  if scenario != 'no_boot':
+    models.freeze_boot()
+  boot = models.prefs(True)
+  flags = {'IsOnroad'}
+  monkeypatch.setattr(api, 'device_params', lambda: SimpleNamespace(get_bool=flags.__contains__))
+  app = web.Application()
+  api.register(app)
+  service = app[api.PREPARATION]
+  monkeypatch.setattr(service.park_preview, 'read', lambda params: park.is_set())
+  verify = models.verify_park_profile
+
+  def validate(selection):
+    started.set()
+    assert resume.wait(5)
+    verify(selection)
+
+  def no_write_path(*args, **kwargs):
+    pytest.fail('Park must never invoke the installation or live-switch path')
+
+  monkeypatch.setattr(models, 'verify_park_profile', validate)
+  monkeypatch.setattr(models, 'choose', no_write_path)
+  monkeypatch.setattr(models, 'prepare_catalog_model', no_write_path)
+
+  async def exercise():
+    async with TestClient(TestServer(app, host='127.0.0.1')) as client:
+      path = '/api/driving-models/'
+      current = await (await client.get(path + 'status')).json()
+      assert current['parkSave'] is (scenario != 'no_boot')
+      selection = dict(small=models.op10.SCARAB if scenario == 'unprepared' else 'cd210',
+                       large=models.op10.SPRINGBOK if scenario == 'springbok' else models.JETLINK_CINQUE_V3, primary='jetlink')
+      body = {'selection': selection, 'expected': current['next'], 'confirmDrive': True}
+      endpoint = path + 'park-selection'
+      assert (await client.post(endpoint, json=body, headers={'Origin':'https://example.org'})).status == 403
+      assert (await client.post(endpoint, json=dict(body, confirmDrive=False))).status == 400
+      assert (await client.post(endpoint, json=dict(body, expected={}))).status == 409
+      assert (await client.post(endpoint, json=dict(body, selection=dict(selection, large='n16')))).status == 400
+      park.clear()
+      assert (await client.post(endpoint, json=body)).status == 409
+      park.set()
+      assert (await client.post(path + 'selection', json={'field':'probe', 'value':'next'})).status == 409
+      reply = await client.post(endpoint, json=body)
+      if scenario == 'no_boot':
+        assert reply.status == 409 and service.task is None and not models.prefs()
+        return
+      assert reply.status == 202
+      try:
+        assert await asyncio.to_thread(started.wait, 3)
+        assert (await client.post(endpoint, json=body)).status == 409
+        if scenario == 'exit_park':
+          park.clear()
+        if scenario == 'conflicting_save':
+          models.library.atomic_json(models.directory() / 'selection.json', {'primary': 'internal'})
+      finally:
+        resume.set()
+      await service.task
+      assert models.prefs(True) == boot
+      assert models.drive_selection() is None
+      after = await (await client.get(path + 'status')).json()
+      if scenario in ('success', 'springbok'):
+        assert after['job'] == {'state': 'saved', 'model': 'drive', 'parkSave': True}
+        assert after['next'] == dict(selection, mode='drive')
+        models.freeze_boot()  # Restart of a process, same physical boot.
+        assert models.drive_selection() is None
+        boot_id[0] = 'boot-b'
+        models.freeze_boot()
+        assert models.drive_selection() == selection
+      else:
+        assert after['job']['state'] == 'failed'
+        assert after['job']['reason'] == {'exit_park':'park_changed', 'conflicting_save':'ValueError',
+                                          'unprepared':'ModelNotPrepared'}[scenario]
+        assert models.prefs() == ({'primary':'internal'} if scenario == 'conflicting_save' else {})
 
   asyncio.run(exercise())

@@ -44,3 +44,20 @@ This project uses software from Haibin Wen and SUNNYPILOT LLC and is licensed un
 未啟用明確的 Tony 行駛模型設定時，符合雙路攝影機條件的裝置沿用 1.0 內建 Scarab；不符條件或載入失敗則使用 CD210。明確設定的 Tony 大／小模型優先，不以內建 Scarab 取代所選小模型。兩種 Scarab 的來源不同；1.0 內建版在行駛狀態回報為 `scarab-bundled-1.0`。推論失敗的影格不發布，回退使用下一個合格影格。
 
 這個合版不變更 Panda 安全參數，也不改變既有巡航啟用條件。兩條來源分支的實車紀錄不能代替合版的實車驗證。
+
+### JetLink 官方模型的試驗路徑
+
+- 車輛停妥並排入 P 檔時，保留已備妥的小模型，從標記支援 JetLink 的大模型選一款，行車優先順序選 **JetLink**，確認後下次開機才生效。「優先外接 GPU」仍是原有的 USB GPU 選項。
+- 這個測試版只接已支援 JetLink protocol 3 的 Mac／手機 App。先在 App 端停駛準備並選同一個模型；車機不會替外接端上傳、切換模型或推送更新。尚未驗證 Jetson 或其他主機。
+- 真正接上必須符合該款官方 ONNX 出檔的 SHA-256、輸入形狀和輸出欄位，並由兩路同步道路畫面送出有效結果。不符、未連線與外接推論失敗時保留所選小模型的備援路徑；不變更車輛接管條件。請勿將離線測試結果當成上路驗證。
+- 來源：comma.ai 的 ONNX [f78ed37d-afad-4dbc-8050-40ea885eedde/12864](https://huggingface.co/commaai/openpilot_driving_models/tree/a9684c71d33ab16a6ecb235be05543cce29fc985/f78ed37d-afad-4dbc-8050-40ea885eedde/12864)，與 [JetLink 模型索引](https://github.com/zoompilot/jetlink-model-index) 核對。模型檔未納入程式庫。
+
+- 測試分支固定官方模型清單的 2026-12-16 快照：27 款（含 1 款標記 Preview）。[官方來源](https://github.com/zoompilot/jetlink-model-index)。車機不會自動從網路更新支援名單。
+- 27 款均以官方模型檔尾端的 ONNX I/O 與輸出切片建立規格，再核對官方索引的檔案識別及 I/O 資料。這只是離線契約驗證，並不代表每款都已在 Mac/iPhone 上實跑。兩端必須選相同模型；舊版 App 若不回報 Behavior Conditioning 的附加輸入，不會啟用該模型。新版使用官方已公布的固定值 1.0，不提供調校選項。
+- Springbok (openpilot 1.0) 對應 JetLink App 的 Springbock Model (December 08, 2026)。兩個公開 comma 版本的編譯模型檔相同，但 Carrot 的車輛行為仍須獨立驗證。
+
+### P 檔儲存供下次開機套用
+
+車輛停妥並排入 P 檔，且輔助駕駛未啟用時，可在點火仍開啟的情況下選好大小模型與外接方式，按一次「儲存供下次開機套用」。看到「已儲存」再熄火，不必另外按啟用。車機本次開機與即時推論不變；程序重啟亦不套用，要等下一次完整開機。
+
+儲存時車機需收到有效且未逾時的 P 檔、靜止訊號，並且已建立本次開機快照。寫入前會再檢查。P 檔流程只會驗證已備妥的模型檔案，不能下載、安裝、編譯或試跑；若缺檔或驗證失敗，需先在原本允許準備模型的停駛狀態完成準備。JetLink 大模型仍由外接 App 準備，且須通過原本的連線與模型驗證。

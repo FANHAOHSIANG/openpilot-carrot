@@ -81,16 +81,18 @@ class DrivePlan:
     self.small = self.profile['small'] if self.profile else 'cd210'
     self.internal_only = bool(self.profile and self.profile['primary'] == 'internal')
     self.large = self.profile['large'] if self.profile else library.effective_id()
-    self.sunny_big = self.large if self.profile and not self.internal_only and self.large in choices.catalog() else None
-    self.legacy = not self.internal_only and not self.sunny_big and (not self.profile or self.large == library.effective_id())
-    self.jetlink_sha = None
+    spec = choices.jetlink_spec(self.profile)
+    self.sunny_big = self.large if self.profile and self.profile['primary'] == 'auto' and self.large in choices.catalog() else None
+    self.legacy = not self.internal_only and not self.sunny_big and not spec and (not self.profile or self.large == library.effective_id())
+    self.jetlink_sha = spec['sha256'] if spec else None
     if self.profile and self.legacy:
       try:
         self.jetlink_sha = library.model_spec(self.large)['sha256']
       except (OSError, ValueError, KeyError, TypeError):
         # No JetLink handoff without a pinned identity. USB has its own manifest.
         self.jetlink_sha = None
-    self.jetlink = self.legacy and (not self.profile or bool(self.jetlink_sha))
+    self.jetlink_resident = spec is not None
+    self.jetlink = self.jetlink_resident or (self.legacy and (not self.profile or bool(self.jetlink_sha)))
     self.last_source = None
 
   def external_path(self, compiled_path):

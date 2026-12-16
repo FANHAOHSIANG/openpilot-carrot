@@ -243,7 +243,8 @@ def model_items():
   from openpilot.common import internal_models as internal
   return ([(False, key, model[0]) for key, model in internal.MODELS.items()]
           + [(True, key, model['name']) for key, model in library.available().items()]
-          + [(row['big'], key, row['name']) for key, row in reversed(catalog().items())])
+          + [(row['big'], key, row['name']) for key, row in reversed(catalog().items())]
+          + [(True, key, row['name']) for key, row in jetlink_models().items() if jetlink_only(key)])
 
 
 def parked(params):
@@ -262,10 +263,10 @@ def _selection(data, boot):
   def valid(key, large, base):
     return isinstance(key, str) and (key in base or catalog().get(key, {}).get('big') is large)
 
-  if not valid(big, True, library.available()):
+  if not valid(big, True, library.available()) and not (isinstance(big, str) and jetlink_only(big) and big in jetlink_models()):
     big = library.effective_id() if boot else library.preferences()['selected']
   return {'small': small if valid(small, False, internal_models.MODELS) else 'cd210', 'large': big,
-          'primary': 'internal' if data.get('primary') == 'internal' else 'auto'}
+          'primary': data.get('primary') if data.get('primary') in ('internal', 'jetlink') else 'auto'}
 
 
 def selection(boot=False):
@@ -287,11 +288,55 @@ def drive_selection():
   if data.get('mode') == 'drive':
     try:
       chosen = _profile(data)
-      if all(available(field, key) for field, key in chosen.items()):
+      if all(available(field, key) for field, key in chosen.items()) and supported_transport(chosen):
         return chosen
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
       pass
   return None
+
+
+JETLINK_CINQUE_V3 = 'sunny-28-13-7559a5d378'
+JETLINK_SPEC_DIR = library.DIRECTORY
+JETLINK_ASSET = 'cinque-v3-jetlink.json'
+
+
+def jetlink_only(key):
+  return isinstance(key, str) and key.startswith('jetlink-')
+
+
+@lru_cache(maxsize=1)
+def jetlink_registry():
+  document = library.read_json(JETLINK_SPEC_DIR / 'jetlink-models-reviewed.json')
+  rows = document.get('models', [])
+  return rows if isinstance(rows, list) else []
+
+
+def jetlink_models():
+  return {r['id']: r for r in jetlink_registry() if r.get('status') == 'reviewed'}
+
+
+def jetlink_spec(chosen):
+  if not chosen or chosen.get('primary') != 'jetlink':
+    return None
+  key = chosen.get('large')
+  if key == JETLINK_CINQUE_V3:
+    pin = library.read_json(JETLINK_SPEC_DIR / JETLINK_ASSET)
+    identity = ('404a18cfd86d29637d20c697dfde245bb47c666ae016730ab674c65f4d1e1aa4', 766354845)
+  elif key in jetlink_models():
+    row = jetlink_models()[key]
+    pin = row.get('spec', {})
+    identity = (row['sha256'], row['nbytes'])
+  else:
+    return None
+  if (pin.get('sha256'), pin.get('nbytes')) != identity:
+    return None
+  return pin
+
+
+def supported_transport(chosen):
+  if chosen.get('primary') == 'jetlink':
+    return jetlink_spec(chosen) is not None
+  return chosen.get('primary') != 'auto' or not jetlink_only(chosen.get('large'))
 
 
 def use_legacy_external():
@@ -304,7 +349,7 @@ def freeze_boot():
     if not prefs(True):
       data = prefs()
       chosen = _selection(data, False)
-      armed = data.get('mode') == 'drive' and chosen == _profile(data)
+      armed = data.get('mode') == 'drive' and chosen == _profile(data) and supported_transport(chosen)
       library.atomic_json(directory() / 'boot.json', {'boot': library.boot_id(), 'small': chosen['small'],
                                                       'big': chosen['large'], 'primary': chosen['primary'],
                                                       'mode': 'drive' if armed else 'stock'})
@@ -378,7 +423,7 @@ def available(field, value):
   if field == 'mode':
     return value in ('stock', 'drive')
   if field == 'primary':
-    return value in ('auto', 'internal')
+    return value in ('auto', 'internal', 'jetlink')
   return field in ('small', 'large') and any(key == value and big == (field == 'large') for big, key, _ in model_items())
 
 
@@ -413,6 +458,70 @@ def legacy_path(key):
   return None
 
 
+def valid_park_profile(chosen):
+  return (isinstance(chosen, dict) and chosen.keys() == {'small', 'large', 'primary'}
+          and all(available(field, value) for field, value in chosen.items()) and supported_transport(chosen))
+
+
+class ModelNotPrepared(ValueError):
+  pass
+
+
+def verify_park_profile(chosen):
+  """Read-only validation. Never fetch, compile, or probe while ignition is on."""
+  from openpilot.common import internal_models
+  if not valid_park_profile(chosen):
+    raise ValueError('Invalid next-boot profile')
+  small, big, primary = (chosen[key] for key in ('small', 'large', 'primary'))
+
+  def require_hash(path, sha):
+    if digest(path) != sha:
+      raise ModelNotPrepared('Model file failed verification')
+
+  def verify_catalog(key, large):
+    entry = catalog()[key]
+    official = key in op10.MODELS
+    verify_runtime(official=official)
+    require_hash(model_file(key), entry['sha256'])
+    if official:
+      for name, (sha, _) in op10.WARPS.items():
+        if not name.startswith('big_'):
+          require_hash(op10.warp_dir(directory()) / name, sha)
+    elif 'camera_view' not in entry:
+      for name, (sha, _) in WARPS.items():
+        if name.startswith('big_') == large:
+          require_hash(warp_directory() / name, sha)
+
+  try:
+    if small in catalog():
+      verify_catalog(small, False)
+    elif small != 'cd210' and not internal_models.verify(internal_models.artifact(small, '.onnx'), internal_models.MODELS[small][1]):
+      raise ModelNotPrepared('Internal model not prepared')
+    if primary == 'auto':
+      if big in catalog():
+        verify_catalog(big, True)
+      elif legacy_path(big) is None:
+        raise ModelNotPrepared('USB model not prepared')
+    # JetLink loads the pinned model on the peer; the existing handshake verifies it.
+  except (OSError, ValueError, zipfile.BadZipFile) as exc:
+    raise ModelNotPrepared('Prepare or repair model files first') from exc
+
+
+def save_park_profile(chosen, expected, park_allowed):
+  """Atomically save a validated whole profile without touching this boot's snapshot."""
+  if not valid_park_profile(chosen):
+    raise ValueError('Invalid next-boot profile')
+  with choice_lock(), library.library_lock(blocking=False):
+    pending = prefs()
+    current = {**_selection(pending, False), 'mode': 'drive' if pending.get('mode') == 'drive' else 'stock'}
+    if expected != current or not prefs(True):
+      raise ValueError('Selection changed or current boot not frozen')
+    if not park_allowed():
+      raise ValueError('Park state changed')
+    updated = {**pending, 'small': chosen['small'], 'big': chosen['large'], 'primary': chosen['primary'], 'mode': 'drive'}
+    library.atomic_json(directory() / 'selection.json', updated, durable=True)
+
+
 def choose(field, value, offroad, progress=None, *, expected=None):
   from openpilot.common import internal_models
   if not available(field, value) or not offroad():
@@ -426,8 +535,16 @@ def choose(field, value, offroad, progress=None, *, expected=None):
         raise ValueError('Confirm the complete driving profile')
       if expected is not None and expected != (current if isinstance(expected, dict) else current[field]):
         raise ValueError('Selection changed since confirmation')
+    if not restore:
+      proposed = {k: current[k] for k in ('small', 'large', 'primary')}
+      if field in proposed:
+        proposed[field] = value
+      if (current['mode'] == 'drive' or field == 'mode') and not supported_transport(proposed):
+        raise ValueError('Selected large model does not support this transport')
     if field in ('small', 'large'):
-      if value in catalog():
+      if field == 'large' and (jetlink_only(value) or jetlink_spec(proposed)):
+        pass  # Only the peer installs/prepares the exact ONNX.
+      elif value in catalog():
         prepare_catalog_model(field == 'large', value, offroad, progress)
       elif field == 'small':
         internal_models.prepare(value, offroad, progress)

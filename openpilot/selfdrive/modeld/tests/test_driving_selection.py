@@ -201,3 +201,27 @@ def test_worker_refuses_modified_runtime(tmp_path, monkeypatch):
   module.write_bytes(b'edited')
   with pytest.raises(ValueError, match='Modified'):
     choices.verify_runtime()
+
+
+@pytest.mark.parametrize('key', list(choices.jetlink_models()), ids=[r['name'] for r in choices.jetlink_models().values()])
+def test_jetlink_owns_neither_legacy_nor_tony_usb_and_falls_back_on_selected_small(key):
+  plan = boot(big=key, primary='jetlink')
+  assert library.jetlink_enabled() and not library.legacy_external_enabled()
+  assert plan.jetlink and not plan.legacy and plan.sunny_big is None
+  assert plan.jetlink_sha == choices.jetlink_spec(plan.profile)['sha256']
+  assert plan.external_path(lambda: pytest.fail('unexpected eGPU artifact lookup')) is None
+  internal = SelectedModel(Mock(), op10.SCARAB)
+  plan.published(plan.source(internal, internal), True)
+  assert choices.drive_status()['id'] == op10.SCARAB and choices.drive_status()['state'] == 'fallback'
+  peer_model = SimpleNamespace(active=True, spec=SimpleNamespace(sha256=plan.jetlink_sha))
+  plan.published(plan.source(peer_model, internal), True)
+  assert choices.drive_status()['id'] == key and choices.drive_status()['state'] == 'running'
+
+
+def test_unmapped_jetlink_selection_cannot_be_armed():
+  library.atomic_json(choices.directory() / 'selection.json',
+                      dict(small=op10.SCARAB, big='n16', primary='jetlink', mode='stock'))
+  expected = {**choices.selection(), 'mode': 'stock'}
+  with pytest.raises(ValueError, match='does not support this transport'):
+    choices.choose('mode', 'drive', lambda: True, expected=expected)
+  assert not choices.driving_enabled()

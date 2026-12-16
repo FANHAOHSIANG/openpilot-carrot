@@ -385,7 +385,7 @@ def main(demo=False):
     model = small_model
   # Keep the existing eGPU selection unchanged. A separate USB owner handles
   # external computers and late server startup through the selected Jetlink model.
-  if drive.jetlink and not USBGPU and os.path.isfile('/AGNOS'):
+  if drive.jetlink and not USBGPU and (paired or not drive.jetlink_resident) and os.path.isfile('/AGNOS'):
     phase_start = time.monotonic()
     adapter_ready = False
     try:

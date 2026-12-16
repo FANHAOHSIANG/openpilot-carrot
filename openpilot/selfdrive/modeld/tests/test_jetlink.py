@@ -5,6 +5,7 @@ import sys
 import threading
 import time
 from types import SimpleNamespace as NS
+from openpilot.common.sunny_models import jetlink_models, jetlink_spec
 
 import numpy as np
 import pytest
@@ -97,8 +98,15 @@ def test_model_contract_checks_checkpoint_and_every_output_slice():
     link.validate_spec(ModelSpec.from_dict(spec))
 
 
+@pytest.fixture(params=['default', *jetlink_models()], ids=['default', *(r['name'] for r in jetlink_models().values())])
+def ipc_model(request, monkeypatch):
+  if request.param != 'default':
+    model = jetlink_spec({'primary': 'jetlink', 'large': request.param})
+    monkeypatch.setattr(link, 'SPEC', ModelSpec.from_dict(model))
+
+
 @pytest.mark.parametrize('failure', ['frame', 'nan', 'length', 'timeout'])
-def test_ipc_rejects_stale_nonfinite_truncated_and_missing_results(tmp_path, failure):
+def test_ipc_rejects_stale_nonfinite_truncated_and_missing_results(tmp_path, ipc_model, failure):
   if not hasattr(socket, 'AF_UNIX'):
     pytest.skip('Unix sockets unavailable')
   path = str(tmp_path / 's')
@@ -121,7 +129,8 @@ def test_ipc_rejects_stale_nonfinite_truncated_and_missing_results(tmp_path, fai
   worker.start()
   client = link.Client(path, timeout=.05)
   try:
-    with pytest.raises((ValueError, TimeoutError, ConnectionError)):
+    error = {'frame': 'stale inference reply', 'nan': 'nonfinite inference reply', 'length': 'invalid inference reply size'}.get(failure)
+    with pytest.raises(ValueError if error else TimeoutError, match=error):
       client.infer(np.zeros(link.SPEC.warped_shape, np.uint8), np.zeros(link.SPEC.packed_nelem, np.float32), 7)
   finally:
     client.close()
@@ -227,7 +236,7 @@ def test_reusable_reader_abandons_partial_header_on_timeout():
     b.close()
 
 
-def test_ipc_reuses_storage_without_overwriting_retained_output(tmp_path):
+def test_ipc_reuses_storage_without_overwriting_retained_output(tmp_path, ipc_model):
   if not hasattr(socket, 'AF_UNIX'):
     pytest.skip('Unix sockets unavailable')
   path = str(tmp_path / 's')

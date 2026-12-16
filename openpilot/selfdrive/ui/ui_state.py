@@ -5,7 +5,7 @@ import threading
 from collections.abc import Callable
 from enum import Enum
 from openpilot.cereal import messaging, car, log
-from openpilot.common.big_model_catalog import legacy_external_enabled
+from openpilot.common.big_model_catalog import jetlink_enabled, legacy_external_enabled
 from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.common.params import Params
 from openpilot.common.swaglog import cloudlog
@@ -238,8 +238,9 @@ class UIState:
     if self._legacy_external is None:
       try:
         self._legacy_external = legacy_external_enabled()
+        self._jetlink_enabled = jetlink_enabled()
       except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        self._legacy_external = False
+        self._legacy_external = self._jetlink_enabled = False
     if self._legacy_external:
       from openpilot.common.jetlink_status import badge
       # A previous fallback PKL is not evidence the selected model compiled.
@@ -254,6 +255,9 @@ class UIState:
       self.usbgpu_compiled = self.usbgpu_active
       self.usbgpu_compile_pending = False
       self.usbgpu_delivery_badge = self.usbgpu_recovery_badge = self.jetlink_badge = None
+      if self._jetlink_enabled:
+        from openpilot.common.jetlink_status import badge
+        self.jetlink_badge = badge()
 
     self._param_update_time = time.monotonic()
 

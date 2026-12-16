@@ -466,6 +466,8 @@ class JetlinkClient:
     if self.dead:
       raise LinkError("link previously failed")
     version = self._protocol_version()
+    if self.spec.extra_inputs and version != 3:
+      raise LinkError('Extra inputs require Jetlink protocol 3')
     if self.spec.stateful and version == 2 and not self._stateful_v2:
       raise LinkError("stateful models require protocol 3 or explicit stateful_v2 host support")
     warped = _as_bytes(warped, self.spec.warped_nbytes, 'warped')
