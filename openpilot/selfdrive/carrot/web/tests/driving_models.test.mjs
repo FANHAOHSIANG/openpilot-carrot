@@ -19,7 +19,9 @@ async function start({missing = false, storage = new Map(), parkPreview = false}
   const rows = [
     {size:'small', id:'cd210', name:'CD210', source:'carrot-wip'},
     {size:'small', id:'other', name:'Sunny', source:'sunnypilot'},
-    {size:'large', id:'n16', name:'N16', source:'carrot-wip'}
+    {size:'large', id:'n16', name:'N16', source:'carrot-wip'},
+    {size:'large', id:'springbok', name:'Springbok', source:'comma.ai', jetlink:true},
+    {size:'large', id:'impala', name:'Impala', source:'JetLink', jetlink:true, jetlinkOnly:true}
   ];
   const post = [];
   const endpoints = [];
@@ -270,4 +272,26 @@ test('stationary Park saves the complete profile in one tap without downloading 
   await update();
   await ids.drive.onclick();
   assert.equal(post.length, 1);
+});
+
+
+test('Park save rejects invalid pairings and accepts a JetLink-only ONNX after selecting JetLink', async () => {
+  const {entries, ids, state, update, post} = await start({parkPreview:true});
+  state.boot = {...state.next};
+  state.parkSave = true;
+  await update();
+  const large = entries.get('large').select;
+  const primary = entries.get('primary').select;
+  large.value = 'impala';
+  large.onchange();
+  assert.match(ids.transportHint.textContent, /只支援 JetLink/);
+  assert.ok(ids.drive.disabled);
+  await ids.drive.onclick();
+  assert.equal(post.length, 0);
+  primary.value = 'jetlink';
+  primary.onchange();
+  assert.ok(!ids.drive.disabled);
+  assert.equal(ids.transportHint.textContent, '');
+  await ids.drive.onclick();
+  assert.deepEqual(post[0].selection, {small:'cd210',large:'impala',primary:'jetlink'});
 });

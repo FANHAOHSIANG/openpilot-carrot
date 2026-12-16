@@ -70,12 +70,22 @@ async def catalog(_request):
   except CATALOG_ERRORS:
     return web.json_response({'models': []}, headers={'Cache-Control': 'no-store'})
   rows = []
+  registry = models.jetlink_models()
   for big, key, name in items:
     entry = entries.get(key, {})
+    jetlink = models.jetlink_spec({'primary': 'jetlink', 'large': key}) if big else None
+    if key in registry and registry[key].get('preview'):
+      name += ' · Preview'
     rows.append({'id': key, 'name': name, 'size': 'large' if big else 'small',
-                 'source': 'comma.ai' if key in models.op10.MODELS else 'sunnypilot' if key in entries else 'carrot-wip',
-                 'sha256': entry.get('sha256'), 'alias': entry.get('source_key') or entry.get('weight_key')})
-  return web.json_response({'models': rows}, headers={'Cache-Control': 'no-store'})
+                 'source': 'JetLink' if models.jetlink_only(key) else
+                 'comma.ai' if key in models.op10.MODELS else 'sunnypilot' if key in entries else 'carrot-wip',
+                 'sha256': entry.get('sha256') or (jetlink or {}).get('sha256'),
+                 'alias': entry.get('source_key') or entry.get('weight_key'),
+                 'jetlink': jetlink is not None, 'jetlinkOnly': models.jetlink_only(key)})
+  unavailable = [{'name': row['name'], 'reason': row['status']} for row in models.jetlink_registry()
+                 if row['status'] != 'reviewed']
+  return web.json_response({'models': rows, 'jetlinkUnavailable': unavailable}, headers={'Cache-Control': 'no-store'})
+
 
 
 class ParkPreview:

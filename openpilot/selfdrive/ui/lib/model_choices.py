@@ -42,6 +42,8 @@ class ModelChoices:
       self.live = models.drive_status()
       if not self.names:
         items = models.model_items()
+        previews = {key for key, row in models.jetlink_models().items() if row.get('preview')}
+        items = [(big, key, f'{name} · Preview' if key in previews else name) for big, key, name in items]
         self.names = {field: {key: name for big, key, name in items if big == (field == 'large')} for field in ('small', 'large')}
       current.update(models.selection())
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
@@ -57,7 +59,7 @@ class ModelChoices:
       return {'stock': self.text('Carrot 原設定', 'Carrot settings'), 'drive': self.text('自選駕駛模型', 'Custom models')}
     if field == 'primary':
       return {'auto': self.text('優先外接 GPU', 'Prefer external GPU'), 'internal': self.text('只用內建 GPU', 'Internal GPU only'),
-              'jetlink': 'JetLink (Cinque Terre V3)'}
+              'jetlink': 'JetLink'}
     return self.names.get(field, {})
 
   def label(self, field):

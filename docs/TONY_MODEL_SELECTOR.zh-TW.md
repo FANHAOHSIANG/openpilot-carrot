@@ -45,12 +45,16 @@ This project uses software from Haibin Wen and SUNNYPILOT LLC and is licensed un
 
 這個合版不變更 Panda 安全參數，也不改變既有巡航啟用條件。兩條來源分支的實車紀錄不能代替合版的實車驗證。
 
-### Cinque Terre V3 的 JetLink 試驗路徑
+### JetLink 官方模型的試驗路徑
 
-- 車輛停妥並排入 P 檔時，保留已備妥的小模型，選擇 **Cinque Terre V3 Model (September 17, 2026)**，行車優先順序選 **JetLink（Cinque Terre V3）**，確認後下次開機才生效。「優先外接 GPU」仍是原有的 USB GPU 選項。
+- 車輛停妥並排入 P 檔時，保留已備妥的小模型，從標記支援 JetLink 的大模型選一款，行車優先順序選 **JetLink**，確認後下次開機才生效。「優先外接 GPU」仍是原有的 USB GPU 選項。
 - 這個測試版只接已支援 JetLink protocol 3 的 Mac／手機 App。先在 App 端停駛準備並選同一個模型；車機不會替外接端上傳、切換模型或推送更新。尚未驗證 Jetson 或其他主機。
-- 真正接上必須符合官方 ONNX 出檔的 SHA-256、 tensor 形狀和輸出欄位，並由兩路同步道路畫面送出有效結果。不符、未連線與外接推論失敗時保留所選小模型的備援路徑；不變更車輛接管條件。請勿將離線測試結果當成上路驗證。
+- 真正接上必須符合該款官方 ONNX 出檔的 SHA-256、輸入形狀和輸出欄位，並由兩路同步道路畫面送出有效結果。不符、未連線與外接推論失敗時保留所選小模型的備援路徑；不變更車輛接管條件。請勿將離線測試結果當成上路驗證。
 - 來源：comma.ai 的 ONNX [f78ed37d-afad-4dbc-8050-40ea885eedde/12864](https://huggingface.co/commaai/openpilot_driving_models/tree/a9684c71d33ab16a6ecb235be05543cce29fc985/f78ed37d-afad-4dbc-8050-40ea885eedde/12864)，與 [JetLink 模型索引](https://github.com/zoompilot/jetlink-model-index) 核對。模型檔未納入程式庫。
+
+- 測試分支固定官方模型清單的 2026-12-16 快照：27 款（含 1 款標記 Preview）。[官方來源](https://github.com/zoompilot/jetlink-model-index)。車機不會自動從網路更新支援名單。
+- 27 款均以官方模型檔尾端的 ONNX I/O 與輸出切片建立規格，再核對官方索引的檔案識別及 I/O 資料。這只是離線契約驗證，並不代表每款都已在 Mac/iPhone 上實跑。兩端必須選相同模型；舊版 App 若不回報 Behavior Conditioning 的附加輸入，不會啟用該模型。新版使用官方已公布的固定值 1.0，不提供調校選項。
+- Springbok (openpilot 1.0) 對應 JetLink App 的 Springbock Model (December 08, 2026)。兩個公開 comma 版本的編譯模型檔相同，但 Carrot 的車輛行為仍須獨立驗證。
 
 ### P 檔儲存供下次開機套用
 

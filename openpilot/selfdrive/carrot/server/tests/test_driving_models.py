@@ -29,7 +29,9 @@ def test_web_selector(tmp_path, monkeypatch, parked):
       assert module.status == 200 and 'javascript' in module.content_type
       response = await client.get('/api/driving-models/catalog')
       rows = (await response.json())['models']
-      assert len(rows) == 119 and all(row['id'] != 'md-v3' for row in rows)
+      assert len(rows) == 144 and all(row['id'] != 'md-v3' for row in rows)
+      assert sum(row['jetlink'] for row in rows) == 27
+      assert sum(row['jetlinkOnly'] for row in rows) == 25
       status = '/api/driving-models/status'
       change = '/api/driving-models/selection'
       data = await (await client.get(status)).json()
@@ -228,7 +230,7 @@ def test_park_preview_does_not_authorize_writes_with_ignition_on(tmp_path, monke
   asyncio.run(exercise())
 
 
-@pytest.mark.parametrize('scenario', ['success', 'exit_park', 'conflicting_save', 'unprepared', 'no_boot'])
+@pytest.mark.parametrize('scenario', ['success', 'springbok', 'exit_park', 'conflicting_save', 'unprepared', 'no_boot'])
 def test_park_next_boot_http(tmp_path, monkeypatch, scenario):
   models = api.models
   monkeypatch.setenv('CARROT_BIG_MODEL_DIR', str(tmp_path))
@@ -266,7 +268,7 @@ def test_park_next_boot_http(tmp_path, monkeypatch, scenario):
       current = await (await client.get(path + 'status')).json()
       assert current['parkSave'] is (scenario != 'no_boot')
       selection = dict(small=models.op10.SCARAB if scenario == 'unprepared' else 'cd210',
-                       large=models.JETLINK_CINQUE_V3, primary='jetlink')
+                       large=models.op10.SPRINGBOK if scenario == 'springbok' else models.JETLINK_CINQUE_V3, primary='jetlink')
       body = {'selection': selection, 'expected': current['next'], 'confirmDrive': True}
       endpoint = path + 'park-selection'
       assert (await client.post(endpoint, json=body, headers={'Origin':'https://example.org'})).status == 403
@@ -295,7 +297,7 @@ def test_park_next_boot_http(tmp_path, monkeypatch, scenario):
       assert models.prefs(True) == boot
       assert models.drive_selection() is None
       after = await (await client.get(path + 'status')).json()
-      if scenario == 'success':
+      if scenario in ('success', 'springbok'):
         assert after['job'] == {'state': 'saved', 'model': 'drive', 'parkSave': True}
         assert after['next'] == dict(selection, mode='drive')
         models.freeze_boot()  # Restart of a process, same physical boot.

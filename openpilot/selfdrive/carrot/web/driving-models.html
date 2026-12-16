@@ -50,6 +50,7 @@
   <section>
     <h2>下次開機的行車設定</h2>
     <p id="summary"></p>
+    <p id="transportHint" aria-live="polite"></p>
     <div class="row">
       <button id="drive" disabled>啟用所選模型</button>
       <button id="stock" disabled>恢復 Carrot 原設定</button>
@@ -57,7 +58,7 @@
   </section>
   <section>
     <h2>合成影像試跑（選用）</h2>
-    <p>停駛時可用合成影像連續推論 3 次，與實車推論分開。試跑不會啟用或切換行車模型。首次編譯需較長時間，請保持關閉點火。</p>
+    <p>停駛時可用合成影像連續推論 3 次，與實車推論分開。試跑不會啟用或切換行車模型；JetLink 模式下只試跑內建備援，不測外接 App。首次編譯需較長時間，請保持關閉點火。</p>
     <div class="row">
       <button id="next" disabled>試跑已儲存設定</button>
       <button id="boot" disabled>試跑本次開機設定</button>

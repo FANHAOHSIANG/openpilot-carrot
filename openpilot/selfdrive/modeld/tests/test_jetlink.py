@@ -5,7 +5,7 @@ import sys
 import threading
 import time
 from types import SimpleNamespace as NS
-from openpilot.common.sunny_models import JETLINK_CINQUE_V3, jetlink_spec
+from openpilot.common.sunny_models import jetlink_models, jetlink_spec
 
 import numpy as np
 import pytest
@@ -98,10 +98,10 @@ def test_model_contract_checks_checkpoint_and_every_output_slice():
     link.validate_spec(ModelSpec.from_dict(spec))
 
 
-@pytest.fixture(params=['default', 'cinque-v3'])
+@pytest.fixture(params=['default', *jetlink_models()], ids=['default', *(r['name'] for r in jetlink_models().values())])
 def ipc_model(request, monkeypatch):
-  if request.param == 'cinque-v3':
-    model = jetlink_spec({'primary': 'jetlink', 'large': JETLINK_CINQUE_V3})
+  if request.param != 'default':
+    model = jetlink_spec({'primary': 'jetlink', 'large': request.param})
     monkeypatch.setattr(link, 'SPEC', ModelSpec.from_dict(model))
 
 

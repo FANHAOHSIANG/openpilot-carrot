@@ -1,7 +1,8 @@
 const $ = id => document.getElementById(id);
 const root = '/api/driving-models/';
 const fields = new Map();
-const names = new Map([['auto', '優先外接 GPU'], ['internal', '只用內建 GPU'], ['jetlink', 'JetLink（Cinque Terre V3）']]);
+const jetlinkInfo = new Map();
+const names = new Map([['auto', '優先外接 GPU'], ['internal', '只用內建 GPU'], ['jetlink', 'JetLink']]);
 const modes = new Map([['stock', 'Carrot 原設定'], ['drive', '所選模型']]);
 const label = key => names.get(key) || key || '尚無開機紀錄';
 const text = (tag, value) => Object.assign(document.createElement(tag), {textContent: value});
@@ -50,7 +51,10 @@ function build(field, title, hint, rows) {
       select.append(group);
     }
     names.set(model.id, model.name);
-    groups.get(model.source).append(new Option(model.name + (model.shared ? ' · 共用權重' : ''), model.id));
+    if (field === 'large') jetlinkInfo.set(model.id, model);
+    const option = new Option(model.name + (model.shared ? ' · 共用權重' : ''), model.id);
+    groups.get(model.source).append(option);
+    if (field === 'large') model.option = option;
   }
   const button = text('button', '儲存');
   button.onclick = () => submit(field, select.value);
@@ -82,8 +86,15 @@ function locked() {
   return pending || state?.offroad !== true || state.job.state === 'preparing';
 }
 
+function compatibleLarge() {
+  if (!jetlinkInfo.size) return true;
+  const picked = jetlinkInfo.get(fields.get('large')?.select.value);
+  const transport = fields.get('primary')?.select.value;
+  return !!picked && (transport === 'jetlink' ? picked.jetlink === true : (transport !== 'auto' || picked.jetlinkOnly !== true));
+}
+
 function parkSaveReady() {
-  return previewOnly() && state.parkSave === true && state.boot !== null && fields.size === 3 &&
+  return previewOnly() && state.parkSave === true && state.boot !== null && fields.size === 3 && compatibleLarge() &&
     [...fields].every(([, entry]) => entry.options.has(entry.select.value));
 }
 
@@ -93,6 +104,10 @@ function dirty() {
 
 function locks() {
   const disabled = locked() || !fields.size;
+  const transport = fields.get('primary')?.select.value;
+  for (const {option, jetlink, jetlinkOnly} of jetlinkInfo.values()) {
+    option.disabled = transport === 'jetlink' ? jetlink !== true : transport === 'auto' && jetlinkOnly === true;
+  }
   for (const [field, entry] of fields) {
     const same = entry.select.value === state?.next[field];
     // Selected files can be missing after a cache cleanup, including the default N16.
@@ -107,8 +122,10 @@ function locks() {
   $('drive').textContent = state?.parkPreview ? '儲存供下次開機套用' : '啟用所選模型';
   $('drive').disabled = state?.parkPreview ?
     (!parkSaveReady() || (state.next.mode === 'drive' && !dirty())) :
-    (disabled || state.next.mode !== 'stock' || dirty());
+    (disabled || state.next.mode !== 'stock' || dirty() || !compatibleLarge());
   $('stock').disabled = locked() || state.next.mode !== 'drive';
+  $('transportHint').textContent = !state || compatibleLarge() ? '' :
+    (transport === 'jetlink' ? '請選擇支援 JetLink 的大模型。' : '這款大模型只支援 JetLink，不能用於 USB GPU。');
 }
 
 function disconnected(message) {
@@ -231,7 +248,7 @@ async function refresh() {
   const id = ++seq;
   try {
     if (!fields.size) {
-      const {models} = await request('catalog');
+      const {models, jetlinkUnavailable = []} = await request('catalog');
       if (id !== seq) return;
       if (!Array.isArray(models)) throw new Error('invalid catalog');
       if (models.length) {
@@ -242,7 +259,8 @@ async function refresh() {
           item.shared = item.sha256 && models.some(other => other.id !== item.id && item.sha256 === other.sha256);
         }
         build('small', '小模型 · 內建 GPU', small.length + ' 個選項。外接模型無法使用時，優先使用此模型。', small);
-        build('large', '大模型 · 外接推論', large.length + ' 個選項。JetLink 模式只支援 Cinque Terre V3，須先在 JetLink App 準備同一模型。', large);
+        build('large', '大模型 · 外接推論', large.filter(row => row.jetlink).length + ' 款 JetLink 模型。須在 App 準備同一模型。' +
+          (jetlinkUnavailable.length ? '另有 ' + jetlinkUnavailable.length + ' 款未通過相容性驗證，暫不開放。' : ''), large);
         build('primary', '行車優先順序', '切換順序不會清除另一組選擇。', ['auto','internal','jetlink'].map(id => ({id, name: label(id), source:'優先順序'})));
         locks();
       }

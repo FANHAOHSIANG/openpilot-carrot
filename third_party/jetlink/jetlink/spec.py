@@ -39,6 +39,7 @@ class ModelSpec:
   output_shapes: dict[str, tuple[int, ...]]
   output_slices: dict[str, slice]
   checkpoint: str | None
+  extra_inputs: tuple[str, ...] = ()
 
   # --- vision ---
   @property
@@ -95,6 +96,7 @@ class ModelSpec:
         'traffic_convention': tuple(self.input_shapes['traffic_convention']),
         'action_t': tuple(self.input_shapes['action_t']),
         **{name: tuple(self.input_shapes[name]) for name in ('nav_map', 'navigation') if name in self.input_shapes},
+        **{name: (math.prod(self.input_shapes[name]),) for name in self.extra_inputs},
       }
     dp = self.input_shapes['desire_pulse']
     tc = self.input_shapes['traffic_convention']
@@ -160,17 +162,21 @@ class ModelSpec:
       'input_shapes': {k: list(v) for k, v in self.input_shapes.items()},
       'output_shapes': {k: list(v) for k, v in self.output_shapes.items()},
       'output_slices': {k: [v.start, v.stop] for k, v in self.output_slices.items()},
+      **({'extra_inputs': list(self.extra_inputs)} if self.extra_inputs else {}),
     }
 
   @classmethod
   def from_dict(cls, d: dict) -> ModelSpec:
+    extra = d.get('extra_inputs', [])
+    if not isinstance(extra, list) or any(not isinstance(name, str) for name in extra):
+      raise ValueError('Invalid Jetlink extra inputs')
     return cls(
       sha256=d['sha256'], nbytes=d['nbytes'],
       frame_skip=d.get('frame_skip', DEFAULT_FRAME_SKIP),
       input_shapes={k: tuple(v) for k, v in d['input_shapes'].items()},
       output_shapes={k: tuple(v) for k, v in d['output_shapes'].items()},
       output_slices={k: slice(*v) for k, v in d['output_slices'].items()},
-      checkpoint=d.get('checkpoint'))
+      checkpoint=d.get('checkpoint'), extra_inputs=tuple(extra))
 
 
 def sha256_file(path: str, bufsize: int = 1 << 20) -> tuple[str, int]:

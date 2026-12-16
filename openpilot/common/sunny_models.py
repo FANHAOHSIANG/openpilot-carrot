@@ -243,7 +243,8 @@ def model_items():
   from openpilot.common import internal_models as internal
   return ([(False, key, model[0]) for key, model in internal.MODELS.items()]
           + [(True, key, model['name']) for key, model in library.available().items()]
-          + [(row['big'], key, row['name']) for key, row in reversed(catalog().items())])
+          + [(row['big'], key, row['name']) for key, row in reversed(catalog().items())]
+          + [(True, key, row['name']) for key, row in jetlink_models().items() if jetlink_only(key)])
 
 
 def parked(params):
@@ -262,7 +263,7 @@ def _selection(data, boot):
   def valid(key, large, base):
     return isinstance(key, str) and (key in base or catalog().get(key, {}).get('big') is large)
 
-  if not valid(big, True, library.available()):
+  if not valid(big, True, library.available()) and not (isinstance(big, str) and jetlink_only(big) and big in jetlink_models()):
     big = library.effective_id() if boot else library.preferences()['selected']
   return {'small': small if valid(small, False, internal_models.MODELS) else 'cd210', 'large': big,
           'primary': data.get('primary') if data.get('primary') in ('internal', 'jetlink') else 'auto'}
@@ -299,18 +300,43 @@ JETLINK_SPEC_DIR = library.DIRECTORY
 JETLINK_ASSET = 'cinque-v3-jetlink.json'
 
 
+def jetlink_only(key):
+  return isinstance(key, str) and key.startswith('jetlink-')
+
+
+@lru_cache(maxsize=1)
+def jetlink_registry():
+  document = library.read_json(JETLINK_SPEC_DIR / 'jetlink-models-reviewed.json')
+  rows = document.get('models', [])
+  return rows if isinstance(rows, list) else []
+
+
+def jetlink_models():
+  return {r['id']: r for r in jetlink_registry() if r.get('status') == 'reviewed'}
+
+
 def jetlink_spec(chosen):
-  if not chosen or chosen.get('primary') != 'jetlink' or chosen.get('large') != JETLINK_CINQUE_V3:
+  if not chosen or chosen.get('primary') != 'jetlink':
     return None
-  pin = library.read_json(JETLINK_SPEC_DIR / JETLINK_ASSET)
-  if (pin.get('sha256'), pin.get('nbytes')) != (
-      '404a18cfd86d29637d20c697dfde245bb47c666ae016730ab674c65f4d1e1aa4', 766354845):
+  key = chosen.get('large')
+  if key == JETLINK_CINQUE_V3:
+    pin = library.read_json(JETLINK_SPEC_DIR / JETLINK_ASSET)
+    identity = ('404a18cfd86d29637d20c697dfde245bb47c666ae016730ab674c65f4d1e1aa4', 766354845)
+  elif key in jetlink_models():
+    row = jetlink_models()[key]
+    pin = row.get('spec', {})
+    identity = (row['sha256'], row['nbytes'])
+  else:
+    return None
+  if (pin.get('sha256'), pin.get('nbytes')) != identity:
     return None
   return pin
 
 
 def supported_transport(chosen):
-  return chosen.get('primary') != 'jetlink' or jetlink_spec(chosen) is not None
+  if chosen.get('primary') == 'jetlink':
+    return jetlink_spec(chosen) is not None
+  return chosen.get('primary') != 'auto' or not jetlink_only(chosen.get('large'))
 
 
 def use_legacy_external():
@@ -514,9 +540,11 @@ def choose(field, value, offroad, progress=None, *, expected=None):
       if field in proposed:
         proposed[field] = value
       if (current['mode'] == 'drive' or field == 'mode') and not supported_transport(proposed):
-        raise ValueError('JetLink mode supports only the pinned Cinque Terre V3 model')
+        raise ValueError('Selected large model does not support this transport')
     if field in ('small', 'large'):
-      if value in catalog():
+      if field == 'large' and (jetlink_only(value) or jetlink_spec(proposed)):
+        pass  # Only the peer installs/prepares the exact ONNX.
+      elif value in catalog():
         prepare_catalog_model(field == 'large', value, offroad, progress)
       elif field == 'small':
         internal_models.prepare(value, offroad, progress)

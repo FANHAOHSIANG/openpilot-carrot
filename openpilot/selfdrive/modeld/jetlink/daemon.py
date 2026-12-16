@@ -24,7 +24,7 @@ from openpilot.selfdrive.modeld.jetlink.compat import ProtocolChoice
 from openpilot.selfdrive.modeld.jetlink.mobile import transport_mode, setup_gadget, connect_wifi, MobileCable, AutoTransport, MobileLinkError
 from openpilot.selfdrive.modeld.jetlink.power import UsbInputPower
 from openpilot.selfdrive.modeld.jetlink.scheduling import UsbCompletionPriority
-from openpilot.selfdrive.modeld.jetlink.contracts import JETSON_SPEC, model_name
+from openpilot.selfdrive.modeld.jetlink.contracts import BEHAVIOR_COND, JETSON_SPEC, model_name
 from openpilot.selfdrive.modeld.jetlink.selection import ModelChanged, check_loaded
 from openpilot.selfdrive.modeld.jetlink.startup import (CAPABILITY as BOOT_UPDATE_CAPABILITY, wait_for_boot_update,
                                                        RuntimeHandoff, ConnectionStartup)
@@ -688,8 +688,12 @@ def main():
           owner.enable_read_pipeline()
         # Warm independently of camera/modeld; every real session resets state.
         usb_priority.start(peer, bulk_usb=transport is owner)
+        packed = np.zeros(spec.packed_nelem, np.float32)
+        if spec.extra_inputs == ('behavior_cond',):
+          packed[-1] = BEHAVIOR_COND  # reviewed float is last in the protocol-3 payload
+        blank = np.zeros(spec.warped_shape, np.uint8)
         for frame in range(10):
-          client.infer(np.zeros(spec.warped_shape, np.uint8), np.zeros(spec.packed_nelem, np.float32), frame, reset=True)
+          client.infer(blank, packed, frame, reset=True)
         log.info('Jetlink ready: %s', peer)
         startup.ready_once = True
         serve_local(listener, client, peer, wifi)
