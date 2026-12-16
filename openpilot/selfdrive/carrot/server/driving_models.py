@@ -1,4 +1,4 @@
-"""Offroad-only configuration of next-boot driving models and optional synthetic tests."""
+"""Next-boot model settings, with offroad-only downloads and synthetic tests."""
 import asyncio
 import math
 import time
@@ -38,6 +38,17 @@ class Preparation:
     except Exception as exc:
       self.job = {'state': 'failed', 'model': key, 'reason': type(exc).__name__ if parked() else 'offroad'}
 
+  async def save_park(self, params, chosen, expected):
+    def allowed():
+      return not self.closing.is_set() and self.park_preview.read(params)
+    try:
+      await asyncio.to_thread(models.verify_park_profile, chosen)
+      models.save_park_profile(chosen, expected, allowed)
+      self.job = {'state': 'saved', 'model': 'drive', 'parkSave': True}
+    except Exception as exc:
+      self.job = {'state': 'failed', 'model': 'drive', 'parkSave': True,
+                  'reason': type(exc).__name__ if allowed() else 'park_changed'}
+
 
 PREPARATION = web.AppKey('driving_model_preparation', Preparation)
 CATALOG_ERRORS = (OSError, ValueError, KeyError, TypeError, AttributeError)
@@ -68,7 +79,7 @@ async def catalog(_request):
 
 
 class ParkPreview:
-  """Fail-closed P indication for browser drafts only (no drive permission)."""
+  """Fail-closed P indication for drafts and next-boot saves."""
   def __init__(self):
     self.sm = None
     self.retry_at = 0.
@@ -97,16 +108,49 @@ class ParkPreview:
 async def status(request):
   params = device_params()
   offroad = models.parked(params)
-  data = {'offroad': offroad, 'parkPreview': not offroad and request.app[PREPARATION].park_preview.read(params),
+  park = not offroad and request.app[PREPARATION].park_preview.read(params)
+  frozen = bool(models.prefs(True))
+  data = {'offroad': offroad, 'parkPreview': park, 'parkSave': park and frozen,
           'observationOnly': False, 'live': models.drive_status(),
-          'boot': profile(True) if models.prefs(True) else None, 'next': profile(),
+          'boot': profile(True) if frozen else None, 'next': profile(),
           'job': request.app[PREPARATION].job}
   return web.json_response(data, headers={'Cache-Control': 'no-store'})
 
 
+def same_origin(request):
+  origin = str(request.url.origin())
+  return (request.content_type == 'application/json' and request.headers.get('Sec-Fetch-Site', 'same-origin') == 'same-origin'
+          and request.headers.get('Origin', origin) == origin)
+
+
+async def park_selection(request):
+  if not same_origin(request):
+    raise web.HTTPForbidden()
+  try:
+    body = await request.json()
+    if (not isinstance(body, dict) or body.keys() != {'selection', 'expected', 'confirmDrive'}
+        or body['confirmDrive'] is not True or not models.valid_park_profile(body['selection'])):
+      raise web.HTTPBadRequest()
+    current = profile()
+    chosen = body['selection']
+    if current.keys() != {'small', 'large', 'primary', 'mode'} or body['expected'] != current:
+      raise web.HTTPConflict()
+  except (ValueError, UnicodeError):
+    raise web.HTTPBadRequest() from None
+  except CATALOG_ERRORS:
+    raise web.HTTPConflict() from None
+  job, params = request.app[PREPARATION], device_params()
+  if (job.closing.is_set() or (job.task is not None and not job.task.done()) or not models.prefs(True)
+      or not job.park_preview.read(params)):
+    raise web.HTTPConflict()
+  job.job = {'state': 'preparing', 'model': 'drive', 'parkSave': True}
+  job.task = asyncio.create_task(job.save_park(params, chosen, current))
+  return web.json_response({'ok': True, 'job': job.job}, status=202)
+
+
+
 async def change(request):
-  if (request.content_type != 'application/json' or request.headers.get('Sec-Fetch-Site', 'same-origin') != 'same-origin'
-      or request.headers.get('Origin', str(request.url.origin())) != str(request.url.origin())):
+  if not same_origin(request):
     raise web.HTTPForbidden()
   try:
     data = await request.json()
@@ -164,3 +208,4 @@ def register(app):
   app.router.add_get('/api/driving-models/catalog', catalog)
   app.router.add_get('/api/driving-models/status', status)
   app.router.add_post('/api/driving-models/selection', change)
+  app.router.add_post('/api/driving-models/park-selection', park_selection)

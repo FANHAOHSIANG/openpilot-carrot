@@ -432,6 +432,70 @@ def legacy_path(key):
   return None
 
 
+def valid_park_profile(chosen):
+  return (isinstance(chosen, dict) and chosen.keys() == {'small', 'large', 'primary'}
+          and all(available(field, value) for field, value in chosen.items()) and supported_transport(chosen))
+
+
+class ModelNotPrepared(ValueError):
+  pass
+
+
+def verify_park_profile(chosen):
+  """Read-only validation. Never fetch, compile, or probe while ignition is on."""
+  from openpilot.common import internal_models
+  if not valid_park_profile(chosen):
+    raise ValueError('Invalid next-boot profile')
+  small, big, primary = (chosen[key] for key in ('small', 'large', 'primary'))
+
+  def require_hash(path, sha):
+    if digest(path) != sha:
+      raise ModelNotPrepared('Model file failed verification')
+
+  def verify_catalog(key, large):
+    entry = catalog()[key]
+    official = key in op10.MODELS
+    verify_runtime(official=official)
+    require_hash(model_file(key), entry['sha256'])
+    if official:
+      for name, (sha, _) in op10.WARPS.items():
+        if not name.startswith('big_'):
+          require_hash(op10.warp_dir(directory()) / name, sha)
+    elif 'camera_view' not in entry:
+      for name, (sha, _) in WARPS.items():
+        if name.startswith('big_') == large:
+          require_hash(warp_directory() / name, sha)
+
+  try:
+    if small in catalog():
+      verify_catalog(small, False)
+    elif small != 'cd210' and not internal_models.verify(internal_models.artifact(small, '.onnx'), internal_models.MODELS[small][1]):
+      raise ModelNotPrepared('Internal model not prepared')
+    if primary == 'auto':
+      if big in catalog():
+        verify_catalog(big, True)
+      elif legacy_path(big) is None:
+        raise ModelNotPrepared('USB model not prepared')
+    # JetLink loads the pinned model on the peer; the existing handshake verifies it.
+  except (OSError, ValueError, zipfile.BadZipFile) as exc:
+    raise ModelNotPrepared('Prepare or repair model files first') from exc
+
+
+def save_park_profile(chosen, expected, park_allowed):
+  """Atomically save a validated whole profile without touching this boot's snapshot."""
+  if not valid_park_profile(chosen):
+    raise ValueError('Invalid next-boot profile')
+  with choice_lock(), library.library_lock(blocking=False):
+    pending = prefs()
+    current = {**_selection(pending, False), 'mode': 'drive' if pending.get('mode') == 'drive' else 'stock'}
+    if expected != current or not prefs(True):
+      raise ValueError('Selection changed or current boot not frozen')
+    if not park_allowed():
+      raise ValueError('Park state changed')
+    updated = {**pending, 'small': chosen['small'], 'big': chosen['large'], 'primary': chosen['primary'], 'mode': 'drive'}
+    library.atomic_json(directory() / 'selection.json', updated, durable=True)
+
+
 def choose(field, value, offroad, progress=None, *, expected=None):
   from openpilot.common import internal_models
   if not available(field, value) or not offroad():

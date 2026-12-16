@@ -82,6 +82,11 @@ function locked() {
   return pending || state?.offroad !== true || state.job.state === 'preparing';
 }
 
+function parkSaveReady() {
+  return previewOnly() && state.parkSave === true && state.boot !== null && fields.size === 3 &&
+    [...fields].every(([, entry]) => entry.options.has(entry.select.value));
+}
+
 function dirty() {
   return [...fields].some(([field, entry]) => entry.select.value !== state.next[field]);
 }
@@ -99,7 +104,10 @@ function locks() {
   }
   $('next').disabled = disabled || dirty();
   $('boot').disabled = disabled || !state?.boot;
-  $('drive').disabled = disabled || state.next.mode !== 'stock' || dirty();
+  $('drive').textContent = state?.parkPreview ? '儲存供下次開機套用' : '啟用所選模型';
+  $('drive').disabled = state?.parkPreview ?
+    (!parkSaveReady() || (state.next.mode === 'drive' && !dirty())) :
+    (disabled || state.next.mode !== 'stock' || dirty());
   $('stock').disabled = locked() || state.next.mode !== 'drive';
 }
 
@@ -147,14 +155,18 @@ function render(data) {
   const hasDraft = Object.keys(draft).length > 0;
   $('notice').textContent = data.offroad ?
     (hasDraft ? '已帶入先前的預選。請核對並按「儲存」；預選不會自動套用。' : '變更前請確認已停妥並關閉點火。行車中不會切換模型。') :
-    data.parkPreview === true ? '已確認 P 檔且車輛靜止，可先預選。草稿只存在此瀏覽器，關閉點火後才能儲存或啟用。' :
+    data.parkSave === true ? '車輛已停穩並排入 P 檔。選好後按一次「儲存供下次開機套用」。請等到顯示已儲存才熄火。' :
+    data.parkPreview === true ? '可先預選。車機尚未確認本次開機設定，暫時不能儲存。' :
     '目前僅供瀏覽。請關閉點火，等裝置進入停駛狀態。';
+  if (data.parkPreview) {
+    $('summary').textContent = '按下儲存後，下次完整開機會使用所選模型，可能影響轉向與車速。本次推論不變。';
+  }
   progress.hidden = true;
   const p = job.progress;
   const phases = {connecting:'連線中', downloading:'下載中', verifying:'驗證中', installing:'安裝中', probing:'試跑中'};
   $('result').textContent = '';
   if (job.state === 'preparing') {
-    $('job').textContent = p ? (phases[p.phase] || '準備中') + ' · ' + label(p.file) : '準備中…';
+    $('job').textContent = job.parkSave ? '正在確認模型檔案並儲存，請保持 P 檔且不要熄火。' : p ? (phases[p.phase] || '準備中') + ' · ' + label(p.file) : '準備中…';
     progress.hidden = false;
     if (p?.total) {
       progress.max = p.total;
@@ -165,11 +177,15 @@ function render(data) {
       if (p?.received) $('job').textContent += ' · ' + (p.received/1048576).toFixed(1) + ' MiB';
     }
   } else if (job.state === 'failed') {
-    $('job').textContent = '操作未完成，保留上次設定。' + (job.reason === 'offroad' ? '停駛狀態已改變。' :
+    $('job').textContent = job.parkSave ?
+      (job.reason === 'park_changed' ? '未儲存：車輛已不符合 P 檔停車條件。' :
+        job.reason === 'ModelNotPrepared' ? '未儲存：模型檔案缺少或未通過驗證，請先完成模型準備。' :
+        '未確認儲存完成。請核對「已儲存」欄位，再決定是否重試。') :
+      '操作未完成，保留上次設定。' + (job.reason === 'offroad' ? '停駛狀態已改變。' :
       job.reason === 'IgnitionUnavailable' ? '無法確認點火已關閉，請檢查裝置連線與點火狀態。' :
       '請檢查網路、儲存空間與硬體。' + (job.reason || ''));
   } else if (job.state === 'saved') {
-    $('job').textContent = '已儲存「' + (modes.get(job.model) || label(job.model)) + '」。' +
+    $('job').textContent = job.parkSave ? '已儲存，下次完整開機套用。本次模型未變更。' : '已儲存「' + (modes.get(job.model) || label(job.model)) + '」。' +
       (data.next.mode === 'drive' ? '請重新開機套用行車設定。' : job.model === 'stock' ? '重新開機後恢復原設定。' : '啟用後才會用於行車。');
   } else if (job.state === 'observed') {
     const r = job.result;
@@ -235,6 +251,8 @@ async function refresh() {
     if (id !== seq) return;
     if (data?.observationOnly !== false || typeof data.offroad !== 'boolean' ||
         (data.parkPreview !== undefined && typeof data.parkPreview !== 'boolean') ||
+        (data.parkSave !== undefined && typeof data.parkSave !== 'boolean') ||
+        (data.parkSave === true && (data.parkPreview !== true || data.boot === null)) ||
         (data.parkPreview === true && data.offroad) || !validLive(data.live) ||
         !data.job || typeof data.job !== 'object' || Array.isArray(data.job) ||
         ![undefined, 'preparing', 'saved', 'failed', 'observed'].includes(data.job.state) ||
@@ -264,12 +282,22 @@ async function submit(field, value) {
       body.confirmDrive = true;
     }
   }
+  await sendSelection('selection', body);
+}
+
+async function saveForNextBoot() {
+  if (!parkSaveReady() || $('drive').disabled) return;
+  const selection = Object.fromEntries([...fields].map(([name, entry]) => [name, entry.select.value]));
+  await sendSelection('park-selection', {selection, expected: {...state.next}, confirmDrive: true});
+}
+
+async function sendSelection(path, body) {
   ++seq;
   clearTimeout(timer);
   pending = true;
   locks();
   try {
-    const reply = await request('selection', {method:'POST', headers:{'Content-Type':'application/json'},
+    const reply = await request(path, {method:'POST', headers:{'Content-Type':'application/json'},
       body:JSON.stringify(body)});
     if (reply?.ok !== true) throw new Error('rejected');
     await refresh();
@@ -281,6 +309,7 @@ async function submit(field, value) {
     locks();
   }
 }
-for (const mode of ['drive','stock']) $(mode).onclick = () => submit('mode', mode);
+$('drive').onclick = () => state?.parkPreview ? saveForNextBoot() : submit('mode', 'drive');
+$('stock').onclick = () => submit('mode', 'stock');
 for (const which of ['boot','next']) $(which).onclick = () => submit('probe', which);
 refresh();

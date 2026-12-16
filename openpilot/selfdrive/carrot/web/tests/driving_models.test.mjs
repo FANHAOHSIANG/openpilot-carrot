@@ -22,6 +22,7 @@ async function start({missing = false, storage = new Map(), parkPreview = false}
     {size:'large', id:'n16', name:'N16', source:'carrot-wip'}
   ];
   const post = [];
+  const endpoints = [];
   const state = {observationOnly:false, offroad:!parkPreview, parkPreview, live:{}, boot:null, job:{},
     next:missing ? {mode:'drive'} : {small:'cd210',large:'n16',primary:'auto',mode:'stock'}};
   const prompts = [];
@@ -33,6 +34,7 @@ async function start({missing = false, storage = new Map(), parkPreview = false}
     setTimeout: () => 1, clearTimeout() {}, AbortController,
     fetch: async (url, options) => {
       if (options.method === 'POST') {
+        endpoints.push(url);
         post.push(JSON.parse(options.body));
         state.job = {state:'preparing', progress:{phase:'downloading', received:4, total:8, file:'model'}};
         return {ok:true, json:async () => ({ok:true, job:state.job})};
@@ -43,7 +45,7 @@ async function start({missing = false, storage = new Map(), parkPreview = false}
   await vm.runInContext(code, context);
   const update = () => vm.runInContext('refresh()', context);
   const entries = vm.runInContext('fields', context);
-  return {entries, ids, state, update, progress, post, prompts, window};
+  return {entries, ids, state, update, progress, post, endpoints, prompts, window};
 }
 
 test('tools opens a selector outside the eGPU-only dialog', async () => {
@@ -238,4 +240,34 @@ test('park preview persists only a tab draft and never sends a selection or prob
   assert.deepEqual(next.post, []);
   await next.entries.get('small').button.onclick();
   assert.deepEqual(next.post, [{field:'small', value:'other', expected:next.state.next}]);
+});
+
+
+test('stationary Park saves the complete profile in one tap without downloading or activating this boot', async () => {
+  const {entries, ids, state, update, post, endpoints, prompts} = await start({parkPreview:true});
+  state.boot = {...state.next};
+  state.parkSave = true;
+  await update();
+  assert.equal(ids.drive.textContent, '儲存供下次開機套用');
+  assert.ok(!ids.drive.disabled && ids.next.disabled && entries.get('small').button.disabled);
+  entries.get('small').select.value = 'other';
+  entries.get('small').select.onchange();
+  entries.get('primary').select.value = 'internal';
+  entries.get('primary').select.onchange();
+  assert.deepEqual(post, []);
+  await ids.drive.onclick();
+  assert.deepEqual(endpoints, ['/api/driving-models/park-selection']);
+  assert.deepEqual(post, [{selection:{small:'other',large:'n16',primary:'internal'}, expected:state.next, confirmDrive:true}]);
+  assert.deepEqual(prompts, []);
+  assert.ok(ids.drive.disabled);
+  state.next = {...post[0].selection,mode:'drive'};
+  state.job = {state:'saved',model:'drive',parkSave:true};
+  await update();
+  assert.match(ids.job.textContent, /已儲存.*下次完整開機.*本次模型未變更/);
+  assert.match(ids.current.textContent, /Carrot/);
+  assert.ok(ids.drive.disabled);
+  state.parkSave = state.parkPreview = false;
+  await update();
+  await ids.drive.onclick();
+  assert.equal(post.length, 1);
 });

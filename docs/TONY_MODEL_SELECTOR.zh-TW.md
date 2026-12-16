@@ -47,11 +47,13 @@ This project uses software from Haibin Wen and SUNNYPILOT LLC and is licensed un
 
 ### Cinque Terre V3 的 JetLink 試驗路徑
 
-- 車機停駛且關閉點火時，保留原本的小模型，選擇 **Cinque Terre V3 Model (September 17, 2026)**，行車優先順序選 **JetLink（Cinque Terre V3）**，確認後下次開機才生效。「優先外接 GPU」仍是原有的 USB GPU 選項。
+- 車輛停妥並排入 P 檔時，保留已備妥的小模型，選擇 **Cinque Terre V3 Model (September 17, 2026)**，行車優先順序選 **JetLink（Cinque Terre V3）**，確認後下次開機才生效。「優先外接 GPU」仍是原有的 USB GPU 選項。
 - 這個測試版只接已支援 JetLink protocol 3 的 Mac／手機 App。先在 App 端停駛準備並選同一個模型；車機不會替外接端上傳、切換模型或推送更新。尚未驗證 Jetson 或其他主機。
 - 真正接上必須符合官方 ONNX 出檔的 SHA-256、 tensor 形狀和輸出欄位，並由兩路同步道路畫面送出有效結果。不符、未連線與外接推論失敗時保留所選小模型的備援路徑；不變更車輛接管條件。請勿將離線測試結果當成上路驗證。
 - 來源：comma.ai 的 ONNX [f78ed37d-afad-4dbc-8050-40ea885eedde/12864](https://huggingface.co/commaai/openpilot_driving_models/tree/a9684c71d33ab16a6ecb235be05543cce29fc985/f78ed37d-afad-4dbc-8050-40ea885eedde/12864)，與 [JetLink 模型索引](https://github.com/zoompilot/jetlink-model-index) 核對。模型檔未納入程式庫。
 
-### Carrot Web 的 P 檔預選
+### P 檔儲存供下次開機套用
 
-點火開啟時，若車身有新鮮、有效的 P 檔及靜止訊號，且未接管，可先在同一瀏覽器分頁預選大小模型及外接方式。這只是分頁草稿，重新整理後會保留，不會下載、試跑、寫入開機設定或切換行駛模型。離開 P 檔、移動或訊號失效時會鎖住選項。確認停妥並關閉點火後，仍須核對、儲存及確認啟用；下一次完整開機才會生效。
+車輛停妥並排入 P 檔，且輔助駕駛未啟用時，可在點火仍開啟的情況下選好大小模型與外接方式，按一次「儲存供下次開機套用」。看到「已儲存」再熄火，不必另外按啟用。車機本次開機與即時推論不變；程序重啟亦不套用，要等下一次完整開機。
+
+儲存時車機需收到有效且未逾時的 P 檔、靜止訊號，並且已建立本次開機快照。寫入前會再檢查。P 檔流程只會驗證已備妥的模型檔案，不能下載、安裝、編譯或試跑；若缺檔或驗證失敗，需先在原本允許準備模型的停駛狀態完成準備。JetLink 大模型仍由外接 App 準備，且須通過原本的連線與模型驗證。
