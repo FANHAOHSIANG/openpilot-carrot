@@ -645,6 +645,12 @@ The official internal model runtime now uses **Cheddar** for the built-in model 
 
 The external USB-GPU and Jetlink model selection, including N16, remains a separate path. If an external model is unavailable or errors, modeld can fall back to the internal runtime. Switching the underlying internal model may affect prediction and steering/longitudinal behavior, so platform build, performance and vehicle-safety verification are required before using it on a car. A successful source merge or offline CPU test is **not** permission to deploy it or evidence of road safety.
 
+## Model observer
+
+Open Device settings or Carrot Web → Tools → Driving models. Select a small model, a large model and either external GPU priority or internal GPU only. Wait for verification before leaving offroad mode. Each save changes the next observation profile. Restarting a service does not replace the current boot snapshot.
+
+The Web test sends synthetic frames through the saved or boot profile. It requires fresh ignition-off status and stops if that confirmation is lost. With external priority, an unavailable GPU or failed model leads to the small model, then the bundled CD210. Check the reported model name to see which one passed. These settings and cached artifacts stay separate from the driving model library. No observation result is sent to vehicle controls.
+
 ## Force offroad (Park only)
 
 Device Settings → Device and Carrot Web → Tools → User / System share a session-scoped switch. Park, stop, and disengage steering and cruise assistance before switching. Fresh, valid vehicle data is required; leaving Park, moving, losing vehicle data or switching ignition off cancels the mode. Normal driving processes and recordings stop; a read-only car observer remains. Manager restarts the car process before normal control can initialize again. The request resets on manager restart. Existing Panda safety and actuator limits are unchanged. [Traditional Chinese guide](../../FORCED_OFFROAD.zh-TW.md).

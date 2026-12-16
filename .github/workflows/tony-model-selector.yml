@@ -1,0 +1,35 @@
+name: Tony model selector offline checks
+on:
+  push:
+    branches: ['test/tony-model-selector-20261216']
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      PYTHONPATH: .:opendbc_repo:third_party/jetlink:tinygrad_repo
+      PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pytest numpy onnxruntime pycapnp aiohttp parameterized jinja2 requests pyserial zstandard pycryptodome psutil
+      - name: JetLink with real named Unix sockets
+        run: python -m pytest -c /dev/null --noconftest -q -v openpilot/selfdrive/modeld/tests/test_jetlink.py
+      - name: Selector, observer and HTTP checks
+        run: |
+          python -m pytest -c /dev/null --noconftest -q -rs \
+            openpilot/selfdrive/modeld/tests/test_observation*.py \
+            openpilot/selfdrive/modeld/tests/test_sunny*.py \
+            openpilot/selfdrive/modeld/tests/test_tw_runtime.py \
+            openpilot/selfdrive/modeld/tests/test_openpilot10.py \
+            openpilot/selfdrive/modeld/tests/test_egpu_power_guard.py \
+            openpilot/selfdrive/carrot/server/tests/test_driving_models.py
+      - name: Carrot Web
+        working-directory: openpilot/selfdrive/carrot/web
+        run: node --test tests/driving_models.test.mjs tests/egpu_model*.test.mjs tests/model_library.test.mjs

@@ -786,6 +786,8 @@ function launch {
   [ "$BUILD_STATE_RESET" = "1" ] && FORCE_REBUILD=1
   # Accept the pending external model once per real boot, before either backend.
   flock /tmp/big_model_selection.lock python3 -m openpilot.common.big_model_catalog || exit 1
+  # Snapshot observation preferences only. Never load, download or compile at startup.
+  python3 -m openpilot.common.sunny_models || echo "Offline model selection unavailable"
   prepare_big_model_if_needed
   invalidate_modeld_build_if_needed
   invalidate_native_build_if_needed
