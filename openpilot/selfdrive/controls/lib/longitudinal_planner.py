@@ -9,6 +9,7 @@ from openpilot.common.constants import CV
 from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.common.realtime import DT_MDL
 from openpilot.selfdrive.modeld.constants import ModelConstants
+from openpilot.selfdrive.controls.lib.lead_forecast import LeadForecastHistory
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import LongitudinalMpc, N
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import T_IDXS as T_IDXS_MPC
@@ -58,6 +59,7 @@ class LongitudinalPlanner:
   def __init__(self, CP, init_v=0.0, init_a=0.0, dt=DT_MDL):
     self.CP = CP
     self.mpc = LongitudinalMpc(dt=dt)
+    self.lead_forecasts = LeadForecastHistory()
     self.fcw = False
     # VW MEB(ID.4/ID.5)에서만 True. 가속 오버라이드 중 출발 FCW 오탐을 끄기 위한 게이트.
     self.is_vw_meb = is_volkswagen_meb(CP)
@@ -332,6 +334,11 @@ class LongitudinalPlanner:
         and not force_slow_decel and not self.output_should_stop
       ),
       lead_track_frames=lead_track_frames,
+      lead_prediction=self.lead_forecasts.update(
+        sm['modelV2'], sm.logMonoTime['modelV2'], sm['radarState'], time.monotonic_ns(),
+        self.CP.openpilotLongitudinalControl and not reset_state and not force_slow_decel
+        and sm['carControl'].longActive and not sm['carState'].gasPressed and not sm['carState'].brakePressed
+        and sm.all_checks(['carState', 'carControl', 'modelV2', 'radarState'])),
       measured_a_ego=sm['carState'].aEgo,
       curve_speed_ceiling=self.hkg_curve_ceiling,
       tesla_stop_distance=(

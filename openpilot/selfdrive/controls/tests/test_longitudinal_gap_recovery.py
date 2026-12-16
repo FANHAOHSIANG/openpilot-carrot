@@ -16,6 +16,7 @@ from openpilot.selfdrive.controls.lib.longitudinal_braking_gap import LeadComfor
 
 def load_mpc_update(path):
   """Run production wiring with a recording solver; this is not a solver test."""
+  from openpilot.selfdrive.controls.lib.lead_forecast import fuse_lead_trajectory
   from openpilot.selfdrive.controls.lib import longitudinal_preview as preview
   from openpilot.selfdrive.carrot.traffic_stop import get_traffic_stop_distance_adjust, get_traffic_stop_obstacle_distance
   from openpilot.selfdrive.carrot.radar_motion.lane_change_gap import LaneChangeGapPlan
@@ -42,6 +43,7 @@ def load_mpc_update(path):
             'get_traffic_stop_distance_adjust': get_traffic_stop_distance_adjust,
             'get_traffic_stop_obstacle_distance': get_traffic_stop_obstacle_distance,
             'LaneChangeGapPlan': LaneChangeGapPlan, 'cutout_obstacle_relief': cutout_obstacle_relief}
+  ns['fuse_lead_trajectory'] = fuse_lead_trajectory
   ns['T_IDXS'] = 10*(np.arange(13)/12)**2
   ns['T_DIFFS'] = np.diff(ns['T_IDXS'], prepend=0.)
   ns['A_CHANGE_FACTORS'] = tuple(np.interp(t, [0., 1., 2.], [1., 1., 0.]) for t in ns['T_IDXS'][:12])
