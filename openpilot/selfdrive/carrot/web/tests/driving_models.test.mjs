@@ -13,7 +13,7 @@ const code = readFileSync(new URL('../src/features/tools/driving_models.js', imp
 const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const html = readFileSync(new URL('../driving-models.html', import.meta.url), 'utf8');
 
-async function start({missing = false} = {}) {
+async function start({missing = false, storage = new Map(), parkPreview = false} = {}) {
   const ids = Object.fromEntries([...html.matchAll(/id="(\w+)"/g)].map(match => [match[1], new Element(match[1])]));
   const progress = new Element('progress');
   const rows = [
@@ -22,10 +22,11 @@ async function start({missing = false} = {}) {
     {size:'large', id:'n16', name:'N16', source:'carrot-wip'}
   ];
   const post = [];
-  const state = {observationOnly:false, offroad:true, live:{}, boot:null, job:{},
+  const state = {observationOnly:false, offroad:!parkPreview, parkPreview, live:{}, boot:null, job:{},
     next:missing ? {mode:'drive'} : {small:'cd210',large:'n16',primary:'auto',mode:'stock'}};
   const prompts = [];
-  const window = {confirm: message => { prompts.push(message); return true; }};
+  const window = {confirm: message => { prompts.push(message); return true; },
+    sessionStorage: {getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value)}};
   const context = vm.createContext({
     window, document: {getElementById: id => ids[id], querySelector: () => progress, createElement: tag => new Element(tag)},
     Option: class { constructor(text, value) { this.text = text; this.value = value; } },
@@ -208,4 +209,33 @@ test('a missing optional catalog only allows restoring Carrot when parked', asyn
   await update();
   await ids.stock.onclick();
   assert.deepEqual(post, [{field:'mode',value:'stock',expected:{mode:'drive'}}]);
+});
+
+test('park preview persists only a tab draft and never sends a selection or probe', async () => {
+  const storage = new Map();
+  const first = await start({storage, parkPreview:true});
+  const {entries, ids, post, state} = first;
+  const small = entries.get('small');
+  assert.equal(small.select.disabled, false);
+  assert.ok(small.button.disabled && ids.drive.disabled && ids.next.disabled);
+  small.select.value = 'other';
+  small.select.onchange();
+  await small.button.onclick();
+  await ids.next.onclick();
+  await ids.drive.onclick();
+  assert.deepEqual(post, []);
+  assert.equal(state.next.small, 'cd210');
+  const next = await start({storage, parkPreview:true});
+  assert.equal(next.entries.get('small').select.value, 'other');
+  assert.equal(next.entries.get('small').select.disabled, false);
+  next.state.parkPreview = false;
+  await next.update();
+  assert.equal(next.entries.get('small').select.disabled, true);
+  next.state.offroad = true;
+  await next.update();
+  assert.equal(next.entries.get('small').select.value, 'other');
+  assert.match(next.ids.notice.textContent, /不會自動套用/);
+  assert.deepEqual(next.post, []);
+  await next.entries.get('small').button.onclick();
+  assert.deepEqual(next.post, [{field:'small', value:'other', expected:next.state.next}]);
 });

@@ -1,5 +1,7 @@
 """Offroad-only configuration of next-boot driving models and optional synthetic tests."""
 import asyncio
+import math
+import time
 from threading import Event
 
 from aiohttp import web
@@ -17,6 +19,7 @@ class Preparation:
     self.task = None
     self.job = {}
     self.closing = Event()
+    self.park_preview = ParkPreview()
 
   def progress(self, phase, name, received, total):
     self.job = {**self.job, 'progress': {'phase': phase, 'file': name, 'received': received, 'total': total}}
@@ -64,9 +67,38 @@ async def catalog(_request):
   return web.json_response({'models': rows}, headers={'Cache-Control': 'no-store'})
 
 
+class ParkPreview:
+  """Fail-closed P indication for browser drafts only (no drive permission)."""
+  def __init__(self):
+    self.sm = None
+    self.retry_at = 0.
+
+  def read(self, params):
+    try:
+      if params is None or params.get_bool('IsEngaged'):
+        return False
+      if self.sm is None:
+        if time.monotonic() < self.retry_at:
+          return False
+        from openpilot.cereal import messaging
+        self.sm = messaging.SubMaster(['carState'])
+      self.sm.update(0)
+      sample = self.sm['carState']
+      age = time.monotonic_ns() - self.sm.logMonoTime['carState']
+      return bool(0 <= age < 500_000_000 and self.sm.valid['carState'] and sample.canValid
+                  and str(sample.gearShifter) == 'park' and sample.standstill
+                  and math.isfinite(sample.vEgo) and abs(sample.vEgo) < 0.1)
+    except Exception:
+      self.sm = None
+      self.retry_at = time.monotonic() + 5.
+      return False
+
+
 async def status(request):
   params = device_params()
-  data = {'offroad': models.parked(params), 'observationOnly': False, 'live': models.drive_status(),
+  offroad = models.parked(params)
+  data = {'offroad': offroad, 'parkPreview': not offroad and request.app[PREPARATION].park_preview.read(params),
+          'observationOnly': False, 'live': models.drive_status(),
           'boot': profile(True) if models.prefs(True) else None, 'next': profile(),
           'job': request.app[PREPARATION].job}
   return web.json_response(data, headers={'Cache-Control': 'no-store'})

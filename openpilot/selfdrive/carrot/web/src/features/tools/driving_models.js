@@ -10,6 +10,22 @@ let pending = false;
 let timer;
 let state;
 let seq = 0;
+const draftKey = 'carrot.driving-models.park-preview.v1';
+const draft = {};
+try {
+  const saved = JSON.parse(window.sessionStorage.getItem(draftKey) || '{}');
+  for (const key of ['small', 'large', 'primary']) {
+    if (typeof saved?.[key] === 'string') draft[key] = saved[key];
+  }
+} catch { /* The current tab still holds choices if storage is unavailable. */ }
+
+function saveDraft() {
+  try { window.sessionStorage.setItem(draftKey, JSON.stringify(draft)); } catch { /* optional */ }
+}
+
+function previewOnly() {
+  return !pending && state?.offroad === false && state.parkPreview === true && state.job.state !== 'preparing';
+}
 
 $('back').onclick = event => {
   if (document.referrer && new URL(document.referrer).origin === location.origin && history.length > 1) {
@@ -39,7 +55,15 @@ function build(field, title, hint, rows) {
   const button = text('button', '儲存');
   button.onclick = () => submit(field, select.value);
   const entry = {select, button, title, options: new Set(rows.map(row => row.id)), dirty: false};
-  select.onchange = () => { entry.dirty = true; locks(); };
+  select.onchange = () => {
+    if (entry.options.has(select.value) && (previewOnly() || (state?.offroad && draft[field]))) {
+      if (select.value === state.next[field]) delete draft[field];
+      else draft[field] = select.value;
+      saveDraft();
+    }
+    entry.dirty = true;
+    locks();
+  };
   row.append(select, button);
   const readout = document.createElement('div');
   readout.className = 'readout';
@@ -70,7 +94,7 @@ function locks() {
     const repair = same && field !== 'primary' && entry.select.value !== 'cd210';
     entry.button.textContent = repair ? '驗證與修復' : '儲存';
     entry.button.setAttribute('aria-label', entry.button.textContent + entry.title);
-    entry.select.disabled = disabled;
+    entry.select.disabled = disabled && !previewOnly();
     entry.button.disabled = disabled || !entry.select.value || (same && !repair);
   }
   $('next').disabled = disabled || dirty();
@@ -111,13 +135,20 @@ function render(data) {
   for (const [field, entry] of fields) {
     entry.boot.textContent = label(data.boot?.[field]);
     entry.next.textContent = label(data.next[field]);
+    if (draft[field] && (draft[field] === data.next[field] || !entry.options.has(draft[field]))) {
+      delete draft[field];
+      saveDraft();
+    }
     if (!entry.dirty || entry.select.value === data.next[field]) {
-      entry.select.value = data.next[field];
-      entry.dirty = false;
+      entry.select.value = draft[field] || data.next[field];
+      entry.dirty = entry.select.value !== data.next[field];
     }
   }
-  $('notice').textContent = data.offroad ? '變更前請確認已停妥並關閉點火。行車中不會切換模型。' :
-    '目前僅供瀏覽。請關閉點火，等裝置進入停駛狀態。強制停駛時不可變更。';
+  const hasDraft = Object.keys(draft).length > 0;
+  $('notice').textContent = data.offroad ?
+    (hasDraft ? '已帶入先前的預選。請核對並按「儲存」；預選不會自動套用。' : '變更前請確認已停妥並關閉點火。行車中不會切換模型。') :
+    data.parkPreview === true ? '已確認 P 檔且車輛靜止，可先預選。草稿只存在此瀏覽器，關閉點火後才能儲存或啟用。' :
+    '目前僅供瀏覽。請關閉點火，等裝置進入停駛狀態。';
   progress.hidden = true;
   const p = job.progress;
   const phases = {connecting:'連線中', downloading:'下載中', verifying:'驗證中', installing:'安裝中', probing:'試跑中'};
@@ -202,7 +233,9 @@ async function refresh() {
     }
     const data = await request('status');
     if (id !== seq) return;
-    if (data?.observationOnly !== false || typeof data.offroad !== 'boolean' || !validLive(data.live) ||
+    if (data?.observationOnly !== false || typeof data.offroad !== 'boolean' ||
+        (data.parkPreview !== undefined && typeof data.parkPreview !== 'boolean') ||
+        (data.parkPreview === true && data.offroad) || !validLive(data.live) ||
         !data.job || typeof data.job !== 'object' || Array.isArray(data.job) ||
         ![undefined, 'preparing', 'saved', 'failed', 'observed'].includes(data.job.state) ||
         !validProfile(data.next) || (data.boot !== null && !validProfile(data.boot))) {

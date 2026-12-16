@@ -51,3 +51,7 @@ This project uses software from Haibin Wen and SUNNYPILOT LLC and is licensed un
 - 這個測試版只接已支援 JetLink protocol 3 的 Mac／手機 App。先在 App 端停駛準備並選同一個模型；車機不會替外接端上傳、切換模型或推送更新。尚未驗證 Jetson 或其他主機。
 - 真正接上必須符合官方 ONNX 出檔的 SHA-256、 tensor 形狀和輸出欄位，並由兩路同步道路畫面送出有效結果。不符、未連線與外接推論失敗時保留所選小模型的備援路徑；不變更車輛接管條件。請勿將離線測試結果當成上路驗證。
 - 來源：comma.ai 的 ONNX [f78ed37d-afad-4dbc-8050-40ea885eedde/12864](https://huggingface.co/commaai/openpilot_driving_models/tree/a9684c71d33ab16a6ecb235be05543cce29fc985/f78ed37d-afad-4dbc-8050-40ea885eedde/12864)，與 [JetLink 模型索引](https://github.com/zoompilot/jetlink-model-index) 核對。模型檔未納入程式庫。
+
+### Carrot Web 的 P 檔預選
+
+點火開啟時，若車身有新鮮、有效的 P 檔及靜止訊號，且未接管，可先在同一瀏覽器分頁預選大小模型及外接方式。這只是分頁草稿，重新整理後會保留，不會下載、試跑、寫入開機設定或切換行駛模型。離開 P 檔、移動或訊號失效時會鎖住選項。確認停妥並關閉點火後，仍須核對、儲存及確認啟用；下一次完整開機才會生效。

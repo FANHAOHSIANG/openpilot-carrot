@@ -177,3 +177,52 @@ def test_drive_confirmation_snapshot_and_rollback(tmp_path, monkeypatch):
       assert calls[-1] == ('mode', 'stock', None)
 
   asyncio.run(exercise())
+
+
+@pytest.mark.parametrize('condition', ['park', 'drive', 'moving', 'stale', 'invalid', 'can_error', 'engaged', 'future'])
+def test_park_preview_checks_fresh_valid_stationary_park(monkeypatch, condition):
+  now = 5_000_000_000
+  monkeypatch.setattr(api.time, 'monotonic_ns', lambda: now)
+  car = SimpleNamespace(gearShifter='drive' if condition == 'drive' else 'park',
+                        canValid=condition != 'can_error', standstill=condition != 'moving',
+                        vEgo=0.2 if condition == 'moving' else 0.)
+  timestamp = now - 600_000_000 if condition == 'stale' else now + 1 if condition == 'future' else now - 50_000_000
+
+  class Feed:
+    logMonoTime = {'carState': timestamp}
+    valid = {'carState': condition != 'invalid'}
+
+    def update(self, timeout):
+      assert timeout == 0
+
+    def __getitem__(self, key):
+      assert key == 'carState'
+      return car
+
+  preview = api.ParkPreview()
+  preview.sm = Feed()
+  params = SimpleNamespace(get_bool=lambda key: key == 'IsEngaged' and condition == 'engaged')
+  assert preview.read(params) is (condition == 'park')
+
+
+def test_park_preview_does_not_authorize_writes_with_ignition_on(tmp_path, monkeypatch):
+  monkeypatch.setenv('CARROT_BIG_MODEL_DIR', str(tmp_path))
+  flags = {'IsOnroad'}
+  monkeypatch.setattr(api, 'device_params', lambda: SimpleNamespace(get_bool=flags.__contains__))
+  app = web.Application()
+  api.register(app)
+  monkeypatch.setattr(app[api.PREPARATION].park_preview, 'read', lambda params: True)
+
+  async def exercise():
+    async with TestClient(TestServer(app, host='127.0.0.1')) as client:
+      path = '/api/driving-models/'
+      current = await (await client.get(path + 'status')).json()
+      assert current['parkPreview'] is True and current['offroad'] is False
+      for body in ({'field': 'primary', 'value': 'internal'},
+                   {'field': 'mode', 'value': 'drive', 'expected': current['next'], 'confirmDrive': True},
+                   {'field': 'probe', 'value': 'next'}):
+        reply = await client.post(path + 'selection', json=body)
+        assert reply.status == 409
+      assert app[api.PREPARATION].task is None and not api.models.prefs()
+
+  asyncio.run(exercise())
