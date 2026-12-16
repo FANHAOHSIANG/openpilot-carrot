@@ -203,8 +203,9 @@ def test_worker_refuses_modified_runtime(tmp_path, monkeypatch):
     choices.verify_runtime()
 
 
-def test_cinque_jetlink_owns_neither_legacy_nor_tony_usb_and_falls_back_on_selected_small():
-  plan = boot(big=choices.JETLINK_CINQUE_V3, primary='jetlink')
+@pytest.mark.parametrize('key', list(choices.jetlink_models()), ids=[r['name'] for r in choices.jetlink_models().values()])
+def test_jetlink_owns_neither_legacy_nor_tony_usb_and_falls_back_on_selected_small(key):
+  plan = boot(big=key, primary='jetlink')
   assert library.jetlink_enabled() and not library.legacy_external_enabled()
   assert plan.jetlink and not plan.legacy and plan.sunny_big is None
   assert plan.jetlink_sha == choices.jetlink_spec(plan.profile)['sha256']
@@ -214,13 +215,13 @@ def test_cinque_jetlink_owns_neither_legacy_nor_tony_usb_and_falls_back_on_selec
   assert choices.drive_status()['id'] == op10.SCARAB and choices.drive_status()['state'] == 'fallback'
   peer_model = SimpleNamespace(active=True, spec=SimpleNamespace(sha256=plan.jetlink_sha))
   plan.published(plan.source(peer_model, internal), True)
-  assert choices.drive_status()['id'] == choices.JETLINK_CINQUE_V3 and choices.drive_status()['state'] == 'running'
+  assert choices.drive_status()['id'] == key and choices.drive_status()['state'] == 'running'
 
 
 def test_unmapped_jetlink_selection_cannot_be_armed():
   library.atomic_json(choices.directory() / 'selection.json',
-                      dict(small=op10.SCARAB, big=op10.SPRINGBOK, primary='jetlink', mode='stock'))
+                      dict(small=op10.SCARAB, big='n16', primary='jetlink', mode='stock'))
   expected = {**choices.selection(), 'mode': 'stock'}
-  with pytest.raises(ValueError, match='pinned Cinque Terre'):
+  with pytest.raises(ValueError, match='does not support this transport'):
     choices.choose('mode', 'drive', lambda: True, expected=expected)
   assert not choices.driving_enabled()
