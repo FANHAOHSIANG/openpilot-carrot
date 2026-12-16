@@ -59,6 +59,7 @@ def load(key, width, height, validate_device, shared):
     from openpilot.selfdrive.modeld.egpu_power_guard import configure_springbok_load, attach
     claim_gpu_owner()
     cap, direct = configure_springbok_load()
+  library.verify_runtime(official=True)
   sys.path.insert(0, str(runtime))
   os.environ.update(DEV='USB+AMD:LLVM' if big else 'QCOM', GMMU='0')
   import tinygrad

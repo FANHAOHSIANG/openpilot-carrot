@@ -17,6 +17,8 @@ def test_chestnut_worker_warms_and_serves_only_the_selected_driving_model(monkey
   monkeypatch.setitem(sys.modules, 'tinygrad', SimpleNamespace(Device={'AMD': gpu}))
   monkeypatch.setitem(sys.modules, 'openpilot.selfdrive.modeld.gpu_workload', SimpleNamespace(GpuWorkload=workload))
   monkeypatch.setitem(sys.modules, 'openpilot.selfdrive.ui.onroad.scene_shared_gpu', SimpleNamespace(SharedOwner=shared_owner))
+  monkeypatch.setattr(worker.sys, 'dont_write_bytecode', True)
+  monkeypatch.setattr(worker.sys, 'pycache_prefix', None)
   monkeypatch.setattr(worker.sys, 'argv', ['worker', 'driving-model', '2', '2', '3', '4', '1'])
   monkeypatch.setattr(worker, 'threading', SimpleNamespace(Thread=Mock()))
   monkeypatch.setattr(worker, 'mmap', SimpleNamespace(mmap=lambda *_: bytearray(32)))

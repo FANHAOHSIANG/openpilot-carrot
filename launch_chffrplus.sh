@@ -323,6 +323,7 @@ function invalidate_modeld_build_if_needed {
 function prepare_big_model_if_needed {
   BIG_MODEL_SHA=""
   unset CARROT_BIG_MODEL_STARTUP_FAILED
+  [ "${USE_LEGACY_EXTERNAL:-1}" = 1 ] || return 0
 
   # With an attached eGPU, install this checkout's selection before building or
   # starting modeld. Offline delivery retries here instead of running an old model.
@@ -344,6 +345,7 @@ function prepare_big_model_if_needed {
 }
 
 function start_big_model_update {
+  [ "${USE_LEGACY_EXTERNAL:-1}" = 1 ] || return 0
   local log_path="/tmp/big_model_update.log"
   local lock_path="/tmp/big_model_update.lock"
 
@@ -764,6 +766,15 @@ function launch {
     return 1
   fi
 
+  # Freeze the driving profile before Web can accept edits for the next
+  # boot. Neither snapshot needs Params or any generated bindings.
+  python3 -m openpilot.common.sunny_models || echo "Driving model selector unavailable. Retaining stock selection."
+  flock /tmp/big_model_selection.lock python3 -m openpilot.common.big_model_catalog || exit 1
+  local USE_LEGACY_EXTERNAL=0
+  if python3 -c 'from openpilot.common.big_model_catalog import legacy_external_enabled; raise SystemExit(0 if legacy_external_enabled() else 1)'; then
+    USE_LEGACY_EXTERNAL=1
+  fi
+
   # Build Params before any long-running carrot service imports it.
   if ! run_startup_command bash "$DIR/scripts/ensure_params_build.sh"; then
     echo "Params registry build failed, not starting openpilot."
@@ -784,10 +795,6 @@ function launch {
   FORCE_REBUILD=0
   # A reset before the Params build must still force the full build below.
   [ "$BUILD_STATE_RESET" = "1" ] && FORCE_REBUILD=1
-  # Accept the pending external model once per real boot, before either backend.
-  flock /tmp/big_model_selection.lock python3 -m openpilot.common.big_model_catalog || exit 1
-  # Snapshot observation preferences only. Never load, download or compile at startup.
-  python3 -m openpilot.common.sunny_models || echo "Offline model selection unavailable"
   prepare_big_model_if_needed
   invalidate_modeld_build_if_needed
   invalidate_native_build_if_needed
@@ -817,6 +824,8 @@ function launch {
     fi
   fi
   finish_build_marker
+  # Compile selected internal graphs only at startup, including prebuilt boots.
+  python3 -m openpilot.common.sunny_models --prepare-internal || echo "Internal model preparation failed. Retaining CD210."
   # Never start driving services if a rebuild left the Params registry stale.
   if ! run_startup_command python3 "$DIR/openpilot/system/manager/params_check.py"; then
     echo "Native Params still do not match this checkout; not starting manager."

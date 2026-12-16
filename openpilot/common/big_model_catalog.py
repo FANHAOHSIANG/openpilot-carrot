@@ -98,12 +98,34 @@ def effective_id():
   return value['selected'] if value.get('boot') == boot_id() and isinstance(value.get('selected'), str) and value['selected'] in catalog() else DEFAULT
 
 
+def _selector():
+  try:
+    from openpilot.common import sunny_models
+    return sunny_models
+  except ImportError:
+    return None
+
+
+def legacy_external_enabled():
+  # The launcher, optional build and JetLink daemon must agree on the USB owner.
+  selector = _selector()
+  return selector is None or selector.use_legacy_external()
+
+
 @synchronized
 def freeze_boot():
   path = storage() / 'boot-selection.json'
   value = read_json(path)
   if value.get('boot') != boot_id() or not isinstance(value.get('selected'), str) or value['selected'] not in catalog():
-    value = {'boot': boot_id(), 'selected': preferences()['selected']}
+    # Use the frozen selector, never its pending choices. Do not overwrite the
+    # user's original external preference when enabling or restoring a profile.
+    selector = _selector()
+    profile = selector.drive_selection() if selector is not None else None
+    if profile and profile['primary'] == 'auto' and profile['large'] in available():
+      key = profile['large']
+    else:
+      key = preferences()['selected']
+    value = {'boot': boot_id(), 'selected': key}
     atomic_json(path, value)
   return value['selected']
 

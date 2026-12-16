@@ -151,6 +151,10 @@ def test_official_runtime_install(tmp_path, monkeypatch):
   runtime = library.directory() / packages.RUNTIME
   assert (runtime / 'tinygrad/__init__.py').is_file() and (runtime / 'examples/openpilot/helpers.py').is_file()
   assert not library.runtime().exists()
+  library.verify_runtime(official=True)
+  (runtime / 'examples/openpilot/helpers.py').write_text('# altered')
+  with pytest.raises(ValueError, match='Modified model runtime'):
+    library.verify_runtime(official=True)
 
 
 def test_install_interrupted_selection_unchanged(tmp_path, monkeypatch):

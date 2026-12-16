@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import tempfile
 import threading
+import time
 import urllib.request
 import zipfile
 from functools import lru_cache
@@ -105,20 +106,44 @@ def download(url, sha, path, offroad, limit, progress=None, name=None, size=None
     temp.unlink(missing_ok=True)
 
 
+def verify_runtime(*, official=False):
+  """Check installed code against the pinned archive before adding it to sys.path."""
+  ref, sha = (op10.RUNTIME, op10.RUNTIME_SHA) if official else (RUNTIME_REF, RUNTIME_SHA)
+  archive = directory() / (ref + '.zip')
+  root = directory() / ref
+  if digest(archive) != sha or root.is_symlink():
+    raise ValueError('Unverified model runtime')
+  prefix = f'tinygrad-{ref}/'
+  expected = set()
+  with zipfile.ZipFile(archive) as package:
+    for item in package.infolist():
+      if item.is_dir() or not (item.filename.startswith(prefix + 'tinygrad/') or
+                               (official and item.filename == prefix + 'examples/openpilot/helpers.py')):
+        continue
+      path = root / item.filename.removeprefix(prefix)
+      expected.add(path)
+      if path.stat().st_size != item.file_size or path.read_bytes() != package.read(item):
+        raise ValueError('Modified model runtime')
+  for path in root.rglob('*'):
+    if path.is_symlink() or (path.is_file() and path not in expected and '__pycache__' not in path.parts):
+      raise ValueError('Unexpected model runtime file')
+
+
 def install_runtime(offroad, progress=None, *, official=False):
   target = directory() / op10.RUNTIME if official else runtime()
 
   def ready(path):
     return (path / 'tinygrad/__init__.py').is_file() and (not official or (path / 'examples/openpilot/helpers.py').is_file())
 
-  if ready(target):
-    return
-  if official and target.exists():
+  if official and target.exists() and not ready(target):
     raise ValueError('Incomplete openpilot 1.0 runtime')
   ref, sha = (op10.RUNTIME, op10.RUNTIME_SHA) if official else (RUNTIME_REF, RUNTIME_SHA)
   owner = 'tinygrad' if official else 'sunnypilot'
   archive = directory() / (ref + '.zip')
   download(f'https://codeload.github.com/{owner}/tinygrad/zip/' + ref, sha, archive, offroad, 25 << 20, progress, 'tinygrad.zip')
+  if ready(target):
+    verify_runtime(official=official)
+    return
   notify(progress, 'installing', 'tinygrad')
   prefix = f'tinygrad-{ref}/'
   with tempfile.TemporaryDirectory(dir=directory()) as tmp:
@@ -230,32 +255,128 @@ def parked(params):
     return False
 
 
-def selection(boot=False):
+def _selection(data, boot):
   from openpilot.common import internal_models
-  data = prefs(boot)
-  defaults = library.effective_id() if boot else library.preferences()['selected']
   small, big = data.get('small'), data.get('big')
 
   def valid(key, large, base):
     return isinstance(key, str) and (key in base or catalog().get(key, {}).get('big') is large)
 
-  return {'small': small if valid(small, False, internal_models.MODELS) else 'cd210',
-          'large': big if valid(big, True, library.available()) else defaults,
+  if not valid(big, True, library.available()):
+    big = library.effective_id() if boot else library.preferences()['selected']
+  return {'small': small if valid(small, False, internal_models.MODELS) else 'cd210', 'large': big,
           'primary': 'internal' if data.get('primary') == 'internal' else 'auto'}
 
 
+def selection(boot=False):
+  return _selection(prefs(boot), boot)
+
+
+def driving_enabled(boot=False):
+  # Older selections are observer preferences, never implicit permission to drive.
+  return prefs(boot).get('mode') == 'drive'
+
+
+def _profile(data):
+  return {'small': data.get('small'), 'large': data.get('big'), 'primary': data.get('primary')}
+
+
+def drive_selection():
+  """Read only the complete, validated snapshot made at launch. No live preferences."""
+  data = prefs(True)
+  if data.get('mode') == 'drive':
+    try:
+      chosen = _profile(data)
+      if all(available(field, key) for field, key in chosen.items()):
+        return chosen
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+      pass
+  return None
+
+
+def use_legacy_external():
+  chosen = drive_selection()
+  return chosen is None or (chosen['primary'] == 'auto' and chosen['large'] not in catalog() and chosen['large'] == library.effective_id())
+
+
 def freeze_boot():
-  # A single atomic snapshot, independent of the live library. Never refresh on a process restart.
   with library.library_lock():
     if not prefs(True):
-      chosen = selection()
+      data = prefs()
+      chosen = _selection(data, False)
+      armed = data.get('mode') == 'drive' and chosen == _profile(data)
       library.atomic_json(directory() / 'boot.json', {'boot': library.boot_id(), 'small': chosen['small'],
-                                                      'big': chosen['large'], 'primary': chosen['primary']})
+                                                      'big': chosen['large'], 'primary': chosen['primary'],
+                                                      'mode': 'drive' if armed else 'stock'})
+
+
+def _compiled_digest(path):
+  from openpilot.common.file_chunker import open_file_chunked
+  with open_file_chunked(path) as stream:
+    return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def prepare_internal():
+  from openpilot.common import internal_models as internal
+  chosen = drive_selection()
+  if chosen and (key := chosen['small']) in internal.MODELS and key != 'cd210':
+    with library.library_lock():
+      marker = internal.directory() / 'driving.json'
+      marker.unlink(missing_ok=True)
+      path = internal.compile_verified(key)
+      library.atomic_json(marker, {'boot': library.boot_id(), 'key': key, 'sha256': _compiled_digest(path)})
+
+
+def compiled_internal(key):
+  from openpilot.common import internal_models as internal
+  marker = library.read_json(internal.directory() / 'driving.json')
+  path = internal.artifact(key, '.pkl')
+  if marker.get('boot') != library.boot_id() or marker.get('key') != key or marker.get('sha256') != _compiled_digest(path):
+    raise ValueError('No verified internal model for this boot')
+  return path
+
+
+# A short-lived modeld heartbeat, independent of requested and installed models.
+# Never write to persistent storage from the camera loop.
+STATUS = Path('/dev/shm/carrot-driving-model.json')
+
+
+def drive_status():
+  data = library.read_json(STATUS)
+  try:
+    if (data['boot'] == library.boot_id() and type(data['pid']) is int and data['pid'] > 0 and
+        data['state'] in ('running', 'fallback', 'loading') and 0 <= time.monotonic() - data['at'] < 3. and
+        isinstance(data['id'], str) and isinstance(data['reason'], str)):
+      os.kill(data['pid'], 0)
+      return {key: data[key] for key in ('state', 'id', 'reason')}
+  except (KeyError, TypeError, OverflowError, OSError):
+    pass
+  return {}
+
+
+class DriveStatus:
+  def __init__(self):
+    self.boot = library.boot_id()
+    self.last = None
+    self.next_write = 0.
+
+  def report(self, state, key='', reason=''):
+    now = time.monotonic()
+    if self.last == (state, key, reason) and now < self.next_write:
+      return
+    self.last = (state, key, reason)
+    self.next_write = now + .5
+    try:
+      library.atomic_json(STATUS, dict(state=state, id=key, reason=reason, at=now, pid=os.getpid(), boot=self.boot))
+    except OSError:
+      pass  # Telemetry is optional.
 
 
 def available(field, value):
   if not isinstance(value, str):
     return False
+  if field == 'mode':
+    return value in ('stock', 'drive')
   if field == 'primary':
     return value in ('auto', 'internal')
   return field in ('small', 'large') and any(key == value and big == (field == 'large') for big, key, _ in model_items())
@@ -297,9 +418,15 @@ def choose(field, value, offroad, progress=None, *, expected=None):
   if not available(field, value) or not offroad():
     raise ValueError('Invalid model or device state')
   with choice_lock():
-    if expected is not None and expected != selection()[field]:
-      raise ValueError('Selection changed since confirmation')
-    if field != 'primary':
+    restore = field == 'mode' and value == 'stock'
+    pending = prefs()
+    if not (restore and expected is None):
+      current = {**_selection(pending, False), 'mode': 'drive' if pending.get('mode') == 'drive' else 'stock'}
+      if (current['mode'] == 'drive' or field == 'mode') and not isinstance(expected, dict):
+        raise ValueError('Confirm the complete driving profile')
+      if expected is not None and expected != (current if isinstance(expected, dict) else current[field]):
+        raise ValueError('Selection changed since confirmation')
+    if field in ('small', 'large'):
       if value in catalog():
         prepare_catalog_model(field == 'large', value, offroad, progress)
       elif field == 'small':
@@ -322,11 +449,21 @@ def choose(field, value, offroad, progress=None, *, expected=None):
           if legacy_path(value) is None:
             raise ValueError('External model verification failed')
     with library.library_lock():
-      updated = {**prefs(), 'big' if field == 'large' else field: value}
+      if pending != prefs() or (not restore and _selection(pending, False) != {k: current[k] for k in ('small', 'large', 'primary')}):
+        raise ValueError('Selection changed since confirmation')
+      updated = {**pending, 'big' if field == 'large' else field: value}
+      if field == 'mode' and value == 'drive':
+        updated.update(small=current['small'], big=current['large'], primary=current['primary'])
       if not offroad():
         raise ValueError('Offroad state changed')
       library.atomic_json(directory() / 'selection.json', updated)
 
 
 if __name__ == '__main__':
-  freeze_boot()
+  import argparse
+  parser = argparse.ArgumentParser()
+  parser.add_argument('--prepare-internal', action='store_true')
+  if parser.parse_args().prepare_internal:
+    prepare_internal()
+  else:
+    freeze_boot()

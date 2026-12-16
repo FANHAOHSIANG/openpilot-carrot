@@ -13,7 +13,7 @@ const code = readFileSync(new URL('../src/features/tools/driving_models.js', imp
 const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const html = readFileSync(new URL('../driving-models.html', import.meta.url), 'utf8');
 
-async function start() {
+async function start({missing = false} = {}) {
   const ids = Object.fromEntries([...html.matchAll(/id="(\w+)"/g)].map(match => [match[1], new Element(match[1])]));
   const progress = new Element('progress');
   const rows = [
@@ -22,9 +22,12 @@ async function start() {
     {size:'large', id:'n16', name:'N16', source:'carrot-wip'}
   ];
   const post = [];
-  const state = {observationOnly:true, offroad:true, next:{small:'cd210',large:'n16',primary:'auto'}, boot:null, job:{}};
+  const state = {observationOnly:false, offroad:true, live:{}, boot:null, job:{},
+    next:missing ? {mode:'drive'} : {small:'cd210',large:'n16',primary:'auto',mode:'stock'}};
+  const prompts = [];
+  const window = {confirm: message => { prompts.push(message); return true; }};
   const context = vm.createContext({
-    document: {getElementById: id => ids[id], querySelector: () => progress, createElement: tag => new Element(tag)},
+    window, document: {getElementById: id => ids[id], querySelector: () => progress, createElement: tag => new Element(tag)},
     Option: class { constructor(text, value) { this.text = text; this.value = value; } },
     setTimeout: () => 1, clearTimeout() {}, AbortController,
     fetch: async (url, options) => {
@@ -33,13 +36,13 @@ async function start() {
         state.job = {state:'preparing', progress:{phase:'downloading', received:4, total:8, file:'model'}};
         return {ok:true, json:async () => ({ok:true, job:state.job})};
       }
-      return {ok:true, json:async () => url.endsWith('/catalog') ? {models:rows} : state};
+      return {ok:true, json:async () => url.endsWith('/catalog') ? {models:missing ? [] : rows} : structuredClone(state)};
     },
   });
   await vm.runInContext(code, context);
   const update = () => vm.runInContext('refresh()', context);
   const entries = vm.runInContext('fields', context);
-  return {entries, ids, state, update, progress, post};
+  return {entries, ids, state, update, progress, post, prompts, window};
 }
 
 test('tools opens a selector outside the eGPU-only dialog', async () => {
@@ -62,7 +65,7 @@ test('preserves edits, separates pending and frozen settings, locks writes durin
   await update();
   assert.equal(small.select.value, 'other');
   await small.button.onclick();
-  assert.deepEqual(post, [{field:'small',value:'other'}]);
+  assert.deepEqual(post, [{field:'small',value:'other',expected:state.next}]);
   assert.equal(progress.value, 4);
   assert.equal(entries.get('primary').select.disabled, true);
   state.job = {state:'saved', model:'other'};
@@ -97,7 +100,7 @@ test('can repair a missing default or saved file, without changing model or prio
   await ids.boot.onclick();
   await large.button.onclick();
   await ids.next.onclick();
-  assert.deepEqual(post, [{field:'large', value:'n16'}]);
+  assert.deepEqual(post, [{field:'large', value:'n16', expected:state.next}]);
   assert.ok(large.button.disabled && ids.next.disabled);
   state.job = {state:'failed', reason:'ValueError'};
   state.next.small = 'other';
@@ -105,18 +108,20 @@ test('can repair a missing default or saved file, without changing model or prio
   assert.equal(small.button.textContent, '驗證與修復');
   assert.equal(small.button.disabled, false);
   await small.button.onclick();
-  assert.deepEqual(post[1], {field:'small', value:'other'});
+  assert.deepEqual(post[1], {field:'small', value:'other', expected:state.next});
 });
 
 test('stale or incompatible status cannot leave actions enabled or progress visible', async () => {
   const {entries, state, update, post, ids, progress} = await start();
   const large = entries.get('large');
-  for (const invalid of [{observationOnly:false}, {offroad:'false'}, {job:{state:'unknown'}}, {next:null}]) {
+  for (const invalid of [{observationOnly:true}, {offroad:'false'}, {job:{state:'unknown'}}, {next:null},
+    {next:{...state.next, mode:'invalid'}}, {next:{...state.next, small:'n16'}}, {boot:{}},
+    {live:null}, {live:{state:'unknown'}}, {live:{state:'running',id:'cd210'}}]) {
     const previous = {...state};
     Object.assign(state, invalid);
     await update();
     assert.ok(large.select.disabled && large.button.disabled && ids.next.disabled && ids.boot.disabled);
-    assert.ok(progress.hidden);
+    assert.ok(ids.drive.disabled && ids.stock.disabled && progress.hidden);
     assert.equal(ids.job.textContent, '');
     await large.button.onclick();
     await ids.next.onclick();
@@ -127,7 +132,80 @@ test('stale or incompatible status cannot leave actions enabled or progress visi
   }
   await large.button.onclick();
   assert.equal(progress.hidden, false);
-  state.observationOnly = false;
+  state.observationOnly = true;
   await update();
   assert.ok(progress.hidden && large.button.disabled);
+});
+
+test('activation confirms the saved profile, rejects unsaved or onroad actions and preserves the boot state', async () => {
+  const {ids, entries, state, update, post, prompts, window} = await start();
+  assert.ok(ids.stock.disabled && !ids.drive.disabled);
+  const small = entries.get('small');
+  small.select.value = 'other';
+  small.select.onchange();
+  assert.ok(ids.drive.disabled && ids.next.disabled);
+  await ids.drive.onclick();
+  assert.equal(prompts.length, 0);
+  small.select.value = 'cd210';
+  small.select.onchange();
+  state.offroad = false;
+  await update();
+  await ids.drive.onclick();
+  assert.equal(prompts.length, 0);
+  state.offroad = true;
+  state.boot = {...state.next};
+  await update();
+  const confirm = window.confirm;
+  window.confirm = () => false;
+  await ids.drive.onclick();
+  assert.equal(post.length, 0);
+  window.confirm = confirm;
+  await ids.drive.onclick();
+  assert.match(prompts[0], /開機.*實車.*轉向.*車速/);
+  assert.match(prompts[0], /CD210.*N16.*外接 GPU/);
+  assert.deepEqual(post, [{field:'mode',value:'drive',expected:state.next,confirmDrive:true}]);
+  assert.ok(ids.drive.disabled && ids.stock.disabled);
+  state.next.mode = 'drive';
+  state.job = {state:'saved',model:'drive'};
+  await update();
+  assert.match(ids.current.textContent, /Carrot/);
+  assert.match(ids.planned.textContent, /所選模型/);
+  assert.match(ids.live.textContent, /沒有 modeld 回報/);
+  assert.ok(ids.drive.disabled && !ids.stock.disabled);
+  small.select.value = 'other';
+  small.select.onchange();
+  await small.button.onclick();
+  assert.match(prompts[1], /Sunny/);
+  assert.deepEqual(post[1], {field:'small',value:'other',confirmDrive:true,expected:state.next});
+});
+
+test('live inference and fallbacks stay distinct from synthetic tests and next-boot rollback', async () => {
+  const {ids, state, post, update} = await start();
+  state.next.mode = 'drive';
+  state.boot = {...state.next};
+  state.live = {state:'running',id:'n16',reason:''};
+  await update();
+  assert.match(ids.live.textContent, /使用中.*N16/);
+  state.live = {state:'fallback',id:'cd210',reason:'USB'};
+  state.job = {state:'observed',model:'next',result:{passed:true,id:'other',ms:[1,2,3],failures:[],usb:true}};
+  await update();
+  assert.match(ids.live.textContent, /已回退.*CD210.*USB/);
+  assert.match(ids.result.textContent, /Sunny/);
+  assert.doesNotMatch(ids.live.textContent, /Sunny/);
+  await ids.stock.onclick();
+  assert.deepEqual(post, [{field:'mode',value:'stock',expected:state.next}]);
+});
+
+test('a missing optional catalog only allows restoring Carrot when parked', async () => {
+  const {ids, entries, state, post, update} = await start({missing:true});
+  assert.equal(entries.size, 0);
+  assert.ok(ids.drive.disabled && ids.next.disabled && ids.boot.disabled && !ids.stock.disabled);
+  state.offroad = false;
+  await update();
+  await ids.stock.onclick();
+  assert.equal(post.length, 0);
+  state.offroad = true;
+  await update();
+  await ids.stock.onclick();
+  assert.deepEqual(post, [{field:'mode',value:'stock',expected:{mode:'drive'}}]);
 });

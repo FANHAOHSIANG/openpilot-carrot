@@ -370,8 +370,11 @@ def prune_cache(cache_dir: Path) -> None:
 
 
 if __name__ == "__main__":
+  from openpilot.common.big_model_catalog import legacy_external_enabled
+
   with Spinner() as spinner:
     spinner.update_progress(0, 100)
     build_metadata = get_build_metadata()
     build(spinner, build_metadata.openpilot.is_dirty, minimal = AGNOS)
-    build_usbgpu_model(spinner)
+    if legacy_external_enabled():
+      build_usbgpu_model(spinner)

@@ -29,6 +29,7 @@ def load_engine(key, w, h, validate_device=None, *, shared=None):
   if big:
     from openpilot.selfdrive.modeld.precompiled_worker import claim_gpu_owner
     claim_gpu_owner()
+  library.verify_runtime()
   sys.path.insert(0, str(library.runtime()))
   os.environ.update(DEV='USB+AMD:LLVM' if big else 'QCOM', GMMU='0', JIT_BATCH_SIZE='0')
   from tinygrad import Device
@@ -61,6 +62,9 @@ def main():
   threading.Thread(target=watch_parent, args=(int(parent),), daemon=True).start()
   conn = Connection(int(socket_fd))
   try:
+    # Ignore bytecode caches in shared model storage. Import verified sources only.
+    sys.dont_write_bytecode = True
+    sys.pycache_prefix = '/dev/null'
     import numpy as np
     shared = mmap.mmap(int(file_fd), 0)
     if args:

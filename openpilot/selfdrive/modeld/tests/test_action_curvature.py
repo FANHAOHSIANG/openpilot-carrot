@@ -73,3 +73,17 @@ def test_curvature_is_continuous_at_floor(action_functions):
   before = run_action(action_functions, 2.5 - 1e-8, .1).desiredCurvature
   after = run_action(action_functions, 2.5 + 1e-8, .1).desiredCurvature
   assert abs(after - before) < 1e-9
+
+
+def test_sunny_curvature_and_openpilot10_stop_are_scoped(action_functions):
+  plan = np.zeros((1, ModelConstants.IDX_N, ModelConstants.PLAN_WIDTH))
+  plan[0, :, Plan.VELOCITY][:, 0] = 5.
+  prev = SimpleNamespace(desiredCurvature=.007, desiredAcceleration=0., desiredVelocity=0.)
+  output = {'plan': plan, '_sunny_curvature': -.002}
+  action = action_functions.get_action_from_model
+  assert action(output, prev, .3, .4, 10., 0., .05).desiredCurvature == pytest.approx(-.002)
+  output['action'] = np.array([[.1, -.2]])
+  assert action(output, prev, .3, .4, 10., 0., .05).desiredCurvature == pytest.approx(.001)
+  assert not action(output, prev, .3, .4, .2, 0., .05).shouldStop
+  assert action(output, prev, .3, .4, .2, 0., .05, openpilot10=True).shouldStop
+  assert not action(output, prev, .3, .4, .3, 0., .05, openpilot10=True).shouldStop

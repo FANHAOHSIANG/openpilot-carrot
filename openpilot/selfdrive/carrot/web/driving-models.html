@@ -32,19 +32,32 @@
   <header>
     <a href="/" id="back">‹ 返回 Carrot 工具</a>
     <h1>大小模型選擇器</h1>
-    <strong>觀察模式 · sunnypilot</strong>
-    <p>大小模型分開儲存。重新開機後，裝置會記下這組觀察設定。試跑只用合成影像，不會切換行車模型或控制車輛。</p>
-    <p>首次儲存會下載並驗證檔案，請確認網路與剩餘空間。「驗證與修復」會重新檢查已選模型，缺檔或檔案損壞時才重新下載。</p>
+    <p>分別儲存大小模型與優先順序，再按「啟用所選模型」。啟用後，變更會在下次開機用於實車行駛，可能影響轉向與車速控制。</p>
   </header>
   <aside aria-live="polite">
+    <h2>行車模型</h2>
+    <div class="readout">
+      <div><span>即時推論</span><b id="live">—</b></div>
+      <div><span>本次開機</span><b id="current">—</b></div>
+      <div><span>下次開機</span><b id="planned">—</b></div>
+    </div>
     <div id="notice">正在確認裝置狀態…</div>
     <div id="job"></div>
     <progress hidden></progress>
   </aside>
+  <p>首次儲存會下載並驗證檔案，請確認網路與剩餘空間。「驗證與修復」只會重新下載缺少或損壞的檔案。</p>
   <div id="fields"></div>
   <section>
-    <h2>停駛試跑</h2>
-    <p>可先測已儲存的選擇，或測本次開機的設定。使用裝置 GPU 連續推論 3 次，首次編譯需較長時間。請保持關閉點火。</p>
+    <h2>下次開機的行車設定</h2>
+    <p id="summary"></p>
+    <div class="row">
+      <button id="drive" disabled>啟用所選模型</button>
+      <button id="stock" disabled>恢復 Carrot 原設定</button>
+    </div>
+  </section>
+  <section>
+    <h2>合成影像試跑（選用）</h2>
+    <p>停駛時可用合成影像連續推論 3 次，與實車推論分開。試跑不會啟用或切換行車模型。首次編譯需較長時間，請保持關閉點火。</p>
     <div class="row">
       <button id="next" disabled>試跑已儲存設定</button>
       <button id="boot" disabled>試跑本次開機設定</button>

@@ -1,4 +1,4 @@
-name: Tony model selector offline checks
+name: Tony driving model checks
 on:
   push:
     branches: ['test/tony-model-selector-20261216']
@@ -18,12 +18,20 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - run: python -m pip install pytest numpy onnxruntime pycapnp aiohttp parameterized jinja2 requests pyserial zstandard pycryptodome psutil
+      - run: python -m pip install pytest numpy onnxruntime pycapnp aiohttp parameterized jinja2 requests pyserial zstandard pycryptodome psutil pyzmq
       - name: JetLink with real named Unix sockets
-        run: python -m pytest -c /dev/null --noconftest -q -v openpilot/selfdrive/modeld/tests/test_jetlink.py
-      - name: Selector, observer and HTTP checks
+        run: python -m pytest -c /dev/null --noconftest -q -v openpilot/selfdrive/modeld/tests/test_jetlink.py openpilot/selfdrive/modeld/tests/test_jetlink_phase.py
+      - name: Driving model replay, boot, UI and HTTP checks
         run: |
           python -m pytest -c /dev/null --noconftest -q -rs \
+            openpilot/selfdrive/modeld/tests/test_driving*.py \
+            openpilot/selfdrive/modeld/tests/test_action_curvature.py \
+            openpilot/selfdrive/modeld/tests/test_egpu_failure_containment.py \
+            openpilot/selfdrive/modeld/tests/test_egpu_startup_retry.py \
+            openpilot/selfdrive/modeld/tests/test_internal_model_warmup.py \
+            openpilot/selfdrive/modeld/tests/test_camera_sync.py \
+            openpilot/selfdrive/modeld/tests/test_conflated_extra_camera.py \
+            openpilot/selfdrive/ui/tests/test_egpu_status.py \
             openpilot/selfdrive/modeld/tests/test_observation*.py \
             openpilot/selfdrive/modeld/tests/test_sunny*.py \
             openpilot/selfdrive/modeld/tests/test_tw_runtime.py \
