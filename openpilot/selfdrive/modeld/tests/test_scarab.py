@@ -26,23 +26,22 @@ def test_pinned_scarab_weights_and_state_contract():
 
 
 @pytest.mark.parametrize('jetlink', [False, True])
-def test_scarab_failure_skips_failed_frame_and_keeps_external_join(jetlink):
-  tree = ast.parse((MODELD / 'modeld.py').read_text())
-  handler = next(n for n in ast.walk(tree) if isinstance(n, ast.ExceptHandler)
-                 and isinstance(n.type, ast.Name) and n.type.id == 'ScarabInferenceError')
-  loop = ast.parse('for frame in [40, 41]:\n if frame == 40: pass\n published.append(frame)').body[0]
-  loop.body[0].body = handler.body
-  original, legacy = object(), object()
-  wrapper = SimpleNamespace(small=original, small_runs=8)
-  scope = {'small_model': original, 'model': wrapper if jetlink else original, 'ModelState': lambda *args: legacy,
-           'vipc_client_main': SimpleNamespace(width=1344, height=760), 'cloudlog': SimpleNamespace(exception=lambda msg: None),
-           'meta_main': SimpleNamespace(frame_id=40), 'published': []}
-  exec(compile(ast.fix_missing_locations(ast.Module(body=[loop], type_ignores=[])), '<local fallback>', 'exec'), scope)
-  assert scope['published'] == [41] and scope['last_vipc_frame_id'] == 40
-  assert scope['small_model'] is legacy and not scope['internal_needs_reset'] and scope['run_count'] == 0
-  assert scope['model'] is (wrapper if jetlink else legacy)
-  if jetlink:
-    assert wrapper.small is legacy and wrapper.small_runs == 0
+def test_scarab_failure_skips_failed_frame_and_keeps_external_join(jetlink, monkeypatch):
+  from unittest.mock import Mock
+  from openpilot.selfdrive.modeld.driving_selection import BUNDLED_SCARAB, SelectedModel
+  from openpilot.common import swaglog
+  monkeypatch.setattr(swaglog, 'cloudlog', Mock())
+  original = SimpleNamespace(run=Mock(side_effect=RuntimeError('failed inference')), close=Mock())
+  legacy = SimpleNamespace(run=Mock(return_value={'fixture': True}))
+  adapter = SelectedModel(original, BUNDLED_SCARAB, legacy)
+  wrapper = SimpleNamespace(small=adapter)
+  active = wrapper.small if jetlink else adapter
+  assert active.run({}, {}, {}, False) is None
+  legacy.run.assert_not_called()
+  original.close.assert_called_once()
+  assert active.key == 'cd210'
+  assert active.run({}, {}, {}, False) == {'fixture': True}
+  assert wrapper.small is adapter
 
 
 @pytest.mark.parametrize('resolution', [(1344, 760), (1928, 1208)])

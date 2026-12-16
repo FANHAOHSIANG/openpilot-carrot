@@ -12,6 +12,8 @@ from msgq.visionipc import VisionIpcClient, VisionStreamType, VisionBuf
 from opendbc.car.car_helpers import get_demo_car_params
 from openpilot.common.swaglog import cloudlog
 from openpilot.selfdrive.modeld.egpu_events import log_event
+from openpilot.common import openpilot10_models as op10
+from openpilot.selfdrive.modeld.driving_selection import DrivePlan, set_speed_context
 from openpilot.common.runtime_diagnostics import RuntimeDiagnostics
 from openpilot.common.params import Params
 from openpilot.common.stopping_params import get_stopping_speed
@@ -92,7 +94,8 @@ def get_lat_smooth_seconds_dynamic(model_output: dict[str, np.ndarray],
 
 
 def get_action_from_model(model_output: dict[str, np.ndarray], prev_action: log.ModelDataV2.Action,
-                          lat_action_t: float, long_action_t: float, v_ego: float, lat_smooth_seconds: float, vEgoStopping: float) -> log.ModelDataV2.Action:
+                          lat_action_t: float, long_action_t: float, v_ego: float, lat_smooth_seconds: float, vEgoStopping: float,
+                          *, openpilot10: bool = False) -> log.ModelDataV2.Action:
   plan = model_output['plan'][0]
   desired_accel, should_stop, _, desired_velocity_now = get_accel_from_plan(plan[:,Plan.VELOCITY][:,0],
                                                    plan[:,Plan.ACCELERATION][:,0],
@@ -113,7 +116,10 @@ def get_action_from_model(model_output: dict[str, np.ndarray], prev_action: log.
   else:
     desired_accel = model_output['action'][0,1]
     desired_curvature = model_output['action'][0,0] / (max(2.5, v_ego))**2
-    #should_stop = (v_ego < 0.3 and desired_accel < 0.1)
+    if openpilot10:
+      should_stop = should_stop or bool(v_ego < 0.3 and desired_accel < 0.1)
+  if '_sunny_curvature' in model_output and 'action' not in model_output:
+    desired_curvature = float(model_output['_sunny_curvature'])
   desired_accel = smooth_value(desired_accel, prev_action.desiredAcceleration, LONG_SMOOTH_SECONDS)
   desired_velocity_now = smooth_value(desired_velocity_now, prev_action.desiredVelocity, LONG_SMOOTH_SECONDS)
 
@@ -232,7 +238,7 @@ class ModelState:
     if prepare_only:
       return None
 
-    outs, = self.run_policy(**{k: self.input_queues[k] for k in self.policy_inputs}, warped=warped)
+    outs, = self.run_policy(**{k: self.input_queues[k] for k in self.policy_inputs if self.stateful or k in self.input_queues}, warped=warped)
     model_output = outs.numpy()[0]
     shadow_payload = self.signal_shadow.capture(model_output, self.npy) if self.signal_shadow is not None else None
     if (self.usbgpu or self.stateful) and not np.all(np.isfinite(model_output)):
@@ -252,29 +258,13 @@ class ModelState:
     return outputs_dict
 
 
-def load_internal_model(camera, use_scarab, standby):
-  from openpilot.selfdrive.modeld.internal_model_warmup import warm_internal_model_from_camera
-  if use_scarab:
-    try:
-      model = ModelState(camera.width, camera.height, False, SCARAB_PKL, enable_shadow=False)
-      if standby:
-        warm_internal_model_from_camera(model, camera)
-      cloudlog.info("Internal driving model: Scarab (openpilot 1.0)")
-      return model
-    except Exception:
-      cloudlog.exception("Scarab initialization failed; loading the bundled legacy model")
-  model = ModelState(camera.width, camera.height, False, enable_shadow=not standby)
-  if standby:
-    warm_internal_model_from_camera(model, camera)
-  return model
-
-
 def main(demo=False):
   cloudlog.warning("modeld init")
 
   params = Params()
-  usbgpu_pkl_path = usbgpu_compiled_path()
-  _compiled = usbgpu_pkl_path is not None
+  drive = DrivePlan()
+  usbgpu_pkl_path = drive.external_path(usbgpu_compiled_path)
+  _compiled = drive.external_ready(usbgpu_pkl_path)
   _hardware_seen = params.get_bool("UsbGpuHardwareSeen")
   _present = usbgpu_present()
   if not _present and _compiled and _hardware_seen:
@@ -295,7 +285,7 @@ def main(demo=False):
   params.put_bool("UsbGpuCompiled", _compiled)
   params.put_bool("UsbGpuLoading", USBGPU)
   params.put_bool("UsbGpuActive", False)
-  if _present and (not _compiled or _startup_failed):
+  if not drive.internal_only and _present and (not _compiled or _startup_failed):
     queue_usbgpu_error_tmux(params, "USB present but eGPU model unavailable at startup")
   use_wide_camera = bool(params.get("UseWideCamera", return_default=True))
 
@@ -334,11 +324,14 @@ def main(demo=False):
 
   st = time.monotonic()
   cloudlog.warning("loading model")
+  paired = (not main_wide_camera and use_extra_client and
+            (vipc_client_main.width, vipc_client_main.height) == (vipc_client_extra.width, vipc_client_extra.height))
   model = None
   usbgpu_model_loaded = False
   if USBGPU:
     usbgpu_model = None
-    precompiled = usbgpu_pkl_path.name == 'model.pkl' and (usbgpu_pkl_path.parent / 'installed.json').is_file()
+    precompiled = (not drive.sunny_big and usbgpu_pkl_path.name == 'model.pkl' and
+                   (usbgpu_pkl_path.parent / 'installed.json').is_file())
     # Repeatedly reloading the same large PKL cannot repair a persistently down
     # PCIe link. One retry allows delayed readiness, then start the internal model.
     init_attempts = USBGPU_PRECOMPILED_INIT_ATTEMPTS if precompiled else USBGPU_INIT_ATTEMPTS
@@ -347,7 +340,9 @@ def main(demo=False):
       nonlocal usbgpu_model
       for attempt in range(1, init_attempts + 1):
         try:
-          if precompiled:
+          if drive.sunny_big:
+            usbgpu_model = drive.load_big(vipc_client_main, paired)
+          elif precompiled:
             from openpilot.selfdrive.modeld.precompiled_runner import PrecompiledModelState
             usbgpu_model = PrecompiledModelState(vipc_client_main.width, vipc_client_main.height, usbgpu_pkl_path)
           else:
@@ -384,22 +379,19 @@ def main(demo=False):
   # Keep the internal-GPU model ready so a USB disconnect or runtime error does
   # not take modeld down while driving.
   phase_start = time.monotonic()
-  # A standby model must not spawn a separate experimental ONNX observer that
-  # receives no live samples. Keep standby inference/warmup and fallback intact;
-  # optional comparison remains available when internal inference starts active.
-  use_scarab = use_extra_client and not os.getenv('BIG_INTO_SMALL')
-  small_model = load_internal_model(vipc_client_main, use_scarab, usbgpu_model_loaded)
+  small_model = drive.load_small(vipc_client_main, paired, usbgpu_model_loaded, ModelState)
   cloudlog.warning("model startup internal model: %.3fs, loaded=%s", time.monotonic() - phase_start, small_model is not None)
   if model is None:
     model = small_model
   # Keep the existing eGPU selection unchanged. A separate USB owner handles
   # external computers and late server startup through the selected Jetlink model.
-  if not USBGPU and os.path.isfile('/AGNOS'):
+  if drive.jetlink and not USBGPU and os.path.isfile('/AGNOS'):
     phase_start = time.monotonic()
     adapter_ready = False
     try:
       from openpilot.selfdrive.modeld.jetlink.model import JoiningModel
       model = JoiningModel(model, vipc_client_main.width, vipc_client_main.height)
+      model.required_sha = drive.jetlink_sha
       adapter_ready = True
     except Exception:
       cloudlog.exception('Jetlink camera adapter unavailable; retaining internal model')
@@ -448,6 +440,7 @@ def main(demo=False):
   else:
     CP = messaging.log_from_bytes(params.get("CarParams", block=True), car.CarParams)
   cloudlog.info("modeld got CarParams: %s", CP.brand)
+  set_speed_context((model, small_model), CP, params, SubMaster)
 
   # TODO this needs more thought, use .2s extra for now to estimate other delays
   # TODO Move smooth seconds to action function
@@ -491,7 +484,7 @@ def main(demo=False):
       params.put_bool_nonblocking("UsbGpuPresent", usbgpu_present_now)
       if usbgpu_present_now:
         params.put_bool_nonblocking("UsbGpuHardwareSeen", True)
-      params.put_bool_nonblocking("UsbGpuCompiled", usbgpu_compiled_path() is not None)
+      params.put_bool_nonblocking("UsbGpuCompiled", drive.external_ready(drive.external_path(usbgpu_compiled_path)))
 
     frames = camera_gap.receive(vipc_client_main, vipc_client_extra if use_extra_client else None)
     if frames is None:
@@ -549,7 +542,9 @@ def main(demo=False):
     action_delay = DT_MDL / 2 # middle of the interval between model output (current state) and next frame (expected state)
     lat_action_t = lat_delay_dynamic + frame_delay + action_delay
     long_action_t = long_delay + frame_delay + action_delay
+    policy_lat_delay = lat_delay_dynamic if custom_lat_delay > 0 or (sm.valid['liveDelay'] and sm.alive['liveDelay']) else lat_delay
     inputs: dict[str, np.ndarray] = {
+      'lateral_control_params': np.array([v_ego, policy_lat_delay], dtype=np.float32),
       'desire_pulse': vec_desire,
       'traffic_convention': traffic_convention,
       'action_t': np.array([lat_action_t, long_action_t], dtype=np.float32),
@@ -563,19 +558,6 @@ def main(demo=False):
     inference_cpu_start = time.thread_time()
     try:
       model_output = model.run(bufs, transforms, inputs, prepare_only)
-    except ScarabInferenceError:
-      cloudlog.exception("Scarab inference failed; restarting with the bundled legacy model")
-      legacy = ModelState(vipc_client_main.width, vipc_client_main.height, False)
-      if model is small_model:
-        model = legacy
-      else:
-        # A Jetlink client can be waiting for an external model while executing locally.
-        model.small, model.small_runs = legacy, 0
-      small_model = legacy
-      internal_needs_reset = False
-      run_count = 0
-      last_vipc_frame_id = meta_main.frame_id
-      continue
     except Exception as exc:
       if not params.get_bool("UsbGpuActive") or small_model is None:
         raise
@@ -609,6 +591,12 @@ def main(demo=False):
     model_execution_time = mt2 - mt1
     inference_backend, inference_usbgpu = type(model).__name__, model.usbgpu
 
+    source = drive.source(model, small_model)
+    if source != drive.last_source:
+      # Never carry hard-braking metadata or a live badge across model changes.
+      publish_state = PublishState()
+      drive.last_source = source
+      drive.status.report('loading')
     if model_output is not None:
       shadow_payload = model_output.pop('_signal_shadow', None)
       if shadow_payload is not None:
@@ -627,7 +615,8 @@ def main(demo=False):
       else:
         lat_delay_dynamic = sm["liveDelay"].lateralDelay + lat_smooth_seconds_dynamic
 
-      action = get_action_from_model(model_output, prev_action, lat_action_t, long_action_t, v_ego, lat_smooth_seconds_dynamic, vEgoStopping)
+      action = get_action_from_model(model_output, prev_action, lat_action_t, long_action_t, v_ego, lat_smooth_seconds_dynamic, vEgoStopping,
+                                     openpilot10=source in op10.MODELS)
       prev_action = action
       fill_model_msg(modelv2_send, model_output, action,
                      publish_state, meta_main.frame_id, meta_extra.frame_id, frame_id,
@@ -723,6 +712,7 @@ def main(demo=False):
       pm.send('modelV2', modelv2_send)
       pm.send('drivingModelData', drivingdata_send)
       pm.send('cameraOdometry', posenet_send)
+      drive.published(source, modelv2_send.valid and drivingdata_send.valid and posenet_send.valid)
       if usbgpu_startup_pending:
         # Clear only after all first-frame outputs are on the bus so selfdrived
         # cannot observe "ready" before modelV2 and its dependants can run.

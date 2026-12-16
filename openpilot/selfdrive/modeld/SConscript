@@ -19,6 +19,8 @@ CAMERA_CONFIGS = [
 Import('env', 'arch')
 chunker_file = File("#openpilot/common/file_chunker.py")
 lenv = env.Clone()
+if arch == 'larch64':
+  lenv.SharedLibrary('chestnut_watch', 'chestnut_watch.c', LIBS=['pthread'])
 
 tinygrad_root = env.Dir("#").abspath
 tinygrad_files = ["#"+x for x in glob.glob(env.Dir("#tinygrad_repo").relpath + "/**", recursive=True, root_dir=tinygrad_root)
@@ -95,8 +97,15 @@ model_builds = []
 regular_prefix = 'big_' if os.getenv('BIG_INTO_SMALL') else ''
 regular_onnx = File(f"models/{regular_prefix}driving_supercombo.onnx").abspath
 model_builds.append((False, modeld_pkl_path(False), get_existing_chunks(regular_onnx), regular_onnx, tg_flags))
+
 scarab_onnx = File("models/scarab.onnx").abspath
 model_builds.append((False, SCARAB_PKL, get_existing_chunks(scarab_onnx), scarab_onnx, tg_flags))
+
+internal_choice = os.environ.get('SUNNY_COMPILE_INTERNAL')
+if internal_choice:
+  from openpilot.common.internal_models import artifact
+  onnx = str(artifact(internal_choice, '.onnx'))
+  model_builds.append((False, str(artifact(internal_choice, '.pkl')), [onnx], onnx, tg_flags))
 
 if USBGPU:
   big_manifest = active_manifest()
@@ -125,11 +134,13 @@ for usbgpu, pkl_path, driving_onnx_deps, driving_onnx, cmd_flags in model_builds
     compiler_deps + driving_onnx_deps + [Value(chunk_targets), chunker_file],
     [cmd, Action(do_chunk, "  [CHUNK] $TARGET")],
   )
+  if internal_choice and not usbgpu and driving_onnx == onnx:
+    lenv.Alias('sunny_internal_model', node)
   if usbgpu:
     lenv.SideEffect(usbgpu_lock, node)
     lenv.NoCache(node)
   elif tg_backend == 'QCOM':
-    # The two internal-model compilers would otherwise compete for C4 RAM and GPU resources at startup.
+    # Serialize internal builds to avoid competing for C4 RAM and GPU.
     lenv.SideEffect(File("models/.internal_gpu.lock"), node)
 
 # get model metadata

@@ -100,32 +100,45 @@ def test_modeld_keeps_original_artifact_and_output():
   assert source.index('self.signal_shadow.capture(model_output, self.npy)') < source.index("self.npy['prev_feat'][:] = model_output")
 
 
-@pytest.mark.parametrize('standby', [False, True])
-@pytest.mark.parametrize('use_scarab,fault', [(False, None), (True, None), (True, 'load'), (True, 'warmup')])
-def test_internal_model_selection_and_standby(monkeypatch, standby, use_scarab, fault):
-  from openpilot.selfdrive.modeld import internal_model_warmup
-  tree = ast.parse((Path(__file__).parents[1] / 'modeld.py').read_text())
-  statement = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'load_internal_model')
+@pytest.mark.parametrize('external', [False, True])
+@pytest.mark.parametrize('pair,explicit,fault', [
+  (False, False, None), (True, False, None), (True, False, 'load'),
+  (True, False, 'warmup'), (True, True, None),
+])
+def test_internal_model_selection_and_standby(monkeypatch, external, pair, explicit, fault):
+  from unittest.mock import Mock
+  from openpilot.common import swaglog
+  from openpilot.selfdrive.modeld import helpers, internal_model_warmup
+  from openpilot.selfdrive.modeld.driving_selection import BUNDLED_SCARAB, DrivePlan, SelectedModel
+
+  plan = object.__new__(DrivePlan)
+  plan.profile = {'small': 'cd210'} if explicit else None
+  plan.small = 'cd210'
+  monkeypatch.delenv('BIG_INTO_SMALL', raising=False)
+  monkeypatch.setattr(swaglog, 'cloudlog', Mock())
+  monkeypatch.setattr(helpers, 'SCARAB_PKL', 'scarab')
   loads, warms = [], []
   def model_state(width, height, usbgpu, path='legacy', *, enable_shadow):
     assert (width, height, usbgpu) == (1344, 760, False)
     loads.append((path, enable_shadow))
     if path == 'scarab' and fault == 'load':
       raise ValueError('bad compiled file')
-    return path
+    return SimpleNamespace(path=path)
   def warm(model, camera):
-    warms.append(model)
-    if model == 'scarab' and fault == 'warmup':
+    warms.append(model.path)
+    if model.path == 'scarab' and fault == 'warmup':
       raise RuntimeError('inference failed')
   monkeypatch.setattr(internal_model_warmup, 'warm_internal_model_from_camera', warm)
-  scope = {'ModelState': model_state, 'SCARAB_PKL': 'scarab',
-           'cloudlog': SimpleNamespace(info=lambda *a: None, exception=lambda *a: None)}
-  exec(compile(ast.fix_missing_locations(ast.Module(body=[statement], type_ignores=[])), '<standby>', 'exec'), scope)
-  result = scope['load_internal_model'](SimpleNamespace(width=1344, height=760), use_scarab, standby)
-  want_scarab = use_scarab and fault != 'load' and not (standby and fault == 'warmup')
-  assert result == ('scarab' if want_scarab else 'legacy')
-  assert loads == ([('scarab', False)] if use_scarab else []) + ([] if want_scarab else [('legacy', not standby)])
-  assert warms == ([path for path, _ in loads if path != 'scarab' or fault != 'load'] if standby else [])
+  result = plan.load_small(SimpleNamespace(width=1344, height=760), pair, external, model_state)
+  bundled = pair and not explicit
+  want_scarab = bundled and fault != 'load' and not (external and fault == 'warmup')
+  assert loads == [('legacy', not (external or bundled))] + ([('scarab', False)] if bundled else [])
+  assert warms == (['legacy'] if external or bundled else []) + (['scarab'] if external and bundled and fault != 'load' else [])
+  if want_scarab:
+    assert isinstance(result, SelectedModel)
+    assert result.key == BUNDLED_SCARAB and result.standby.path == 'legacy'
+  else:
+    assert result.path == 'legacy'
 
 
 @pytest.mark.parametrize('enable_shadow,usbgpu,stateful', [(False, False, False), (False, True, False),
