@@ -1,0 +1,36 @@
+name: Carrot lead and curve coexistence
+on:
+  pull_request:
+    branches: [carrot-wip]
+    paths:
+      - 'openpilot/selfdrive/controls/**'
+      - 'openpilot/selfdrive/carrot/**'
+      - '.github/workflows/carrot-wip-op10-longitudinal.yml'
+  push:
+    branches: [carrot-wip]
+    paths:
+      - 'openpilot/selfdrive/controls/**'
+      - 'openpilot/selfdrive/carrot/**'
+      - '.github/workflows/carrot-wip-op10-longitudinal.yml'
+permissions:
+  contents: read
+jobs:
+  coexistence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      PYTHONPATH: .:opendbc_repo:tinygrad_repo
+      PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pytest numpy pycapnp zstandard requests setproctitle
+      - name: Lead preview, OSM and lateral centering regressions
+        run: |
+          python -m pytest -c /dev/null --noconftest -q \
+            openpilot/selfdrive/controls/tests/test_{lead_forecast,scene_curve_speed,longitudinal_gap_recovery,longitudinal_braking_gap,longitudinal_preview,longitudinal_preview_release,curve_centering,lane_model_speed,lane_model_speed_planner}.py \
+            openpilot/selfdrive/carrot/tests/test_{osm_curve,route_curve,route_curve_integration,curve_speed,pre_advisory_guard}.py

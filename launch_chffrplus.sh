@@ -766,19 +766,19 @@ function launch {
     return 1
   fi
 
-  # Freeze the driving profile before Web can accept edits for the next
-  # boot. Neither snapshot needs Params or any generated bindings.
+  # Build Params before any long-running carrot service imports it.
+  if ! run_startup_command bash "$DIR/scripts/ensure_params_build.sh"; then
+    echo "Params registry build failed, not starting openpilot."
+    show_startup_failure "Params registry build failed"
+  fi
+
+  # Preserve the Params-first startup gate, then freeze the driving profile
+  # before Web can accept edits for the next boot.
   python3 -m openpilot.common.sunny_models || echo "Driving model selector unavailable. Retaining stock selection."
   flock /tmp/big_model_selection.lock python3 -m openpilot.common.big_model_catalog || exit 1
   local USE_LEGACY_EXTERNAL=0
   if python3 -c 'from openpilot.common.big_model_catalog import legacy_external_enabled; raise SystemExit(0 if legacy_external_enabled() else 1)'; then
     USE_LEGACY_EXTERNAL=1
-  fi
-
-  # Build Params before any long-running carrot service imports it.
-  if ! run_startup_command bash "$DIR/scripts/ensure_params_build.sh"; then
-    echo "Params registry build failed, not starting openpilot."
-    show_startup_failure "Params registry build failed"
   fi
 
   # Export in the parent so manager also knows the external watchdog owns the

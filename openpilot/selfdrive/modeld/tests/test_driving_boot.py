@@ -97,7 +97,10 @@ def test_launcher_build_and_jetlink_agree(tmp_path, mode, primary, big, legacy, 
   source = (ROOT / 'launch_chffrplus.sh').read_text()
   functions = source[source.index('function prepare_big_model_if_needed'):source.index('function invalidate_native_build_if_needed')]
   launch = source[source.index('function launch {'):]
-  freeze = launch[launch.index('  python3 -m openpilot.common.sunny_models'):launch.index('  # Build Params')]
+  freeze_start = launch.index('  python3 -m openpilot.common.sunny_models')
+  freeze_end = launch.index('  # Export in the parent')
+  freeze = launch[freeze_start:freeze_end]
+  assert launch.index('bash "$DIR/scripts/ensure_params_build.sh"') < freeze_start < freeze_end < launch.index('  start_carrot_web')
   assert launch.index('  start_carrot_web') < launch.index('  prepare_big_model_if_needed') < launch.index('run_startup_command ./build.py')
   assert launch.index('run_startup_command ./build.py') < launch.index('--prepare-internal') < launch.index('run_startup_command start_manager')
   # Stub hardware detection and background updater probes. The real freeze
