@@ -25,6 +25,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
@@ -69,8 +70,11 @@ jobs:
             openpilot/selfdrive/modeld/tests/test_big_model.py \
             openpilot/selfdrive/modeld/tests/test_precompiled_model.py \
             openpilot/selfdrive/modeld/tests/test_precompiled_rejection_retry.py
+      - name: Verify the release promotion does not modify CAN, Panda or planners
+        if: github.head_ref == 'release/carrot-wip-model-selector-20261218' || github.ref_name == 'release/carrot-wip-model-selector-20261218'
+        run: git diff --exit-code bff250a9e92115edb92b42e33ab8c955669594f8 HEAD -- opendbc_repo panda openpilot/selfdrive/controls openpilot/selfdrive/carrot/route_speed.py
       - name: Host CAN parser and packer (no device parameters)
-        if: github.ref_name != 'test/tony-model-selector-20261216'
+        if: github.base_ref == 'test/carrot-wip-upstream-20261104' || github.ref_name == 'test/carrot-wip-upstream-20261104' || github.ref_name == 'test/carrot-1.0-tony-integration-20261216' || github.ref_name == 'test/tony-jetlink-20261216'
         run: |
           python opendbc_repo/opendbc/dbc/generator/generator.py
           python - <<'PY'
