@@ -610,6 +610,7 @@ def test_cluster_camera_preference_is_in_brightness_and_view(settings, params):
   brightness = next(group for group in display["groups"] if group["id"] == "DISP_BRIGHT")
   assert brightness["params"] == [
     "ShowCustomBrightness",
+    "C4SceneStyle",
     "ShowModelView",
     "ShowCameraWithCluster",
   ]
@@ -780,3 +781,12 @@ def test_low_speed_shadow_offroad_gate():
   assert not shadow_setting_writable(FakeParams(True))
   assert not shadow_setting_writable(FakeParams(None))
   assert not shadow_setting_writable(FakeParams(False, True))
+
+
+def test_related_controls_reference_other_settings(params):
+  names = {item["name"] for item in params}
+  for item in params:
+    targets = item.get("related", [])
+    assert isinstance(targets, list) and len(targets) == len(set(targets))
+    assert all(target in names and target != item["name"] for target in targets)
+  assert any(item.get("related") for item in params)
