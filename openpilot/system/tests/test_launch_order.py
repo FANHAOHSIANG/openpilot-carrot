@@ -80,6 +80,7 @@ def test_web_mode_reaches_manager_without_inheriting_boot_lock(tmp_path: Path, e
   env = os.environ.copy()
   env.pop("CARROT_WEB_EXTERNAL", None)
   env["CARROT_BIG_MODEL_DIR"] = str(tmp_path / "models")
+  env["PYTHONPATH"] = os.pathsep.join(filter(None, (str(BASEDIR), env.get("PYTHONPATH"))))
   if external is not None:
     env["CARROT_WEB_EXTERNAL"] = external
 
