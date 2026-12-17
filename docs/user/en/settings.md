@@ -637,11 +637,13 @@ The ATC right lane-change distance uses 0m for off and 50m steps up to 500m. The
 
 This test branch caps automatic road/model increases at the selected cruise speed; manual speed commands remain available.
 
-## Internal baseline model: Cheddar (official 2026-11-19 source)
+## Driving models
 
-The official internal model runtime now uses **Cheddar** for the built-in model on a compatible, newly built installation. This is a change to model execution and model output, **not** a new driving setting and **not** a claim that an existing device has been upgraded. The model-library status labels the internal model `Cheddar`.
+While parked, open Device settings or Carrot Web → Tools → Driving models. Select the small model, large model and GPU priority. Wait for verification, enable the selected models and confirm the complete profile. This affects steering and speed predictions after a full device reboot. Older test preferences stay inactive until enabled. Restarting a service keeps the current boot profile. To undo the change, restore Carrot settings and reboot.
 
-The external USB-GPU and Jetlink model selection, including N16, remains a separate path. If an external model is unavailable or errors, modeld can fall back to the internal runtime. Switching the underlying internal model may affect prediction and steering/longitudinal behavior, so platform build, performance and vehicle-safety verification are required before using it on a car. A successful source merge or offline CPU test is **not** permission to deploy it or evidence of road safety.
+With external priority, modeld tries the selected large model, then the selected small model, then the existing Carrot internal model (Cheddar on this branch). Restoring Carrot settings does not switch the built-in model to Scarab. Internal-only skips the external GPU and JetLink. Scarab, Springbok and special camera views require synchronized road and wide cameras with the wide camera enabled. A rejected frame is discarded before fallback. The live status identifies the model publishing valid output. Boot and pending selections can differ from that status.
+
+The optional Web test uses synthetic frames and requires fresh ignition-off status. It never enables a model. Host tests do not establish device performance or vehicle readiness. [Traditional Chinese guide](../../TONY_MODEL_SELECTOR.zh-TW.md).
 
 ## Force offroad (Park only)
 

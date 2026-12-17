@@ -1,0 +1,87 @@
+name: Tony driving model checks
+on:
+  push:
+    branches: ['test/tony-model-selector-20261216', 'test/carrot-1.0-tony-integration-20261216', 'test/carrot-wip-upstream-20261104', 'test/tony-jetlink-20261216', 'release/carrot-wip-model-selector-20261218', 'carrot-wip']
+  pull_request:
+    branches: ['test/carrot-wip-upstream-20261104', 'carrot-wip']
+    paths:
+      - 'openpilot/selfdrive/modeld/**'
+      - 'openpilot/common/sunny_models.py'
+      - 'openpilot/selfdrive/carrot/server/**/driving_models.py'
+      - 'openpilot/selfdrive/carrot/server/tests/test_driving_models.py'
+      - 'openpilot/selfdrive/carrot/web/**/driving_models.*'
+      - 'openpilot/selfdrive/carrot/web/driving-models.html'
+      - '.github/workflows/tony-model-selector.yml'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      PYTHONPATH: .:opendbc_repo:third_party/jetlink:tinygrad_repo
+      PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pytest numpy onnx onnxruntime pycapnp aiohttp parameterized jinja2 requests pyserial zstandard pycryptodome psutil pyzmq scons
+      - name: JetLink with real named Unix sockets
+        run: python -m pytest -c /dev/null --noconftest -q -v openpilot/selfdrive/modeld/tests/test_jetlink.py openpilot/selfdrive/modeld/tests/test_jetlink_phase.py openpilot/selfdrive/modeld/tests/test_tony_jetlink.py
+      - name: Driving model replay, boot, UI and HTTP checks
+        run: |
+          python -m pytest -c /dev/null --noconftest -q -rs \
+            openpilot/selfdrive/modeld/tests/test_driving*.py \
+            openpilot/selfdrive/modeld/tests/test_action_curvature.py \
+            openpilot/selfdrive/modeld/tests/test_egpu_failure_containment.py \
+            openpilot/selfdrive/modeld/tests/test_egpu_startup_retry.py \
+            openpilot/selfdrive/modeld/tests/test_internal_model_warmup.py \
+            openpilot/selfdrive/modeld/tests/test_camera_sync.py \
+            openpilot/selfdrive/modeld/tests/test_conflated_extra_camera.py \
+            openpilot/selfdrive/ui/tests/test_egpu_status.py \
+            openpilot/selfdrive/modeld/tests/test_observation*.py \
+            openpilot/selfdrive/modeld/tests/test_sunny*.py \
+            openpilot/selfdrive/modeld/tests/test_tw_runtime.py \
+            openpilot/selfdrive/modeld/tests/test_openpilot10.py \
+            openpilot/selfdrive/modeld/tests/test_egpu_power_guard.py \
+            openpilot/selfdrive/carrot/server/tests/test_driving_models.py
+      - name: Carrot Web
+        working-directory: openpilot/selfdrive/carrot/web
+        run: node --test tests/driving_models.test.mjs tests/egpu_model*.test.mjs tests/model_library.test.mjs
+      - name: Openpilot 1.0 and combined model regressions
+        if: github.ref_name != 'test/tony-model-selector-20261216'
+        run: |
+          python -m pytest -c /dev/null --noconftest -q -rs \
+            openpilot/selfdrive/controls/tests/test_longitudinal_gap_recovery.py \
+            openpilot/selfdrive/modeld/tests/test_scarab.py \
+            openpilot/selfdrive/modeld/tests/test_signal_shadow.py
+      - name: Carrot WIP launch and original model regressions
+        if: github.base_ref == 'carrot-wip' || github.ref_name == 'carrot-wip' || github.ref_name == 'release/carrot-wip-model-selector-20261218'
+        run: |
+          bash -n launch_chffrplus.sh
+          python -m pytest -c /dev/null --noconftest -q \
+            openpilot/system/tests/test_launch_order.py \
+            openpilot/system/tests/test_model_build_cache.py \
+            openpilot/selfdrive/modeld/tests/test_big_model_startup.py \
+            openpilot/selfdrive/modeld/tests/test_big_model.py \
+            openpilot/selfdrive/modeld/tests/test_precompiled_model.py \
+            openpilot/selfdrive/modeld/tests/test_precompiled_rejection_retry.py
+      - name: Host CAN parser and packer (no device parameters)
+        if: github.ref_name != 'test/tony-model-selector-20261216'
+        run: |
+          python opendbc_repo/opendbc/dbc/generator/generator.py
+          python - <<'PY'
+          import sys
+          import types
+          import pytest
+          params = types.ModuleType('openpilot.common.params')
+          def reject_params_io(*args, **kwargs):
+            raise AssertionError('CAN parser regression unexpectedly attempted Params I/O')
+          params.Params = reject_params_io
+          sys.modules[params.__name__] = params
+          raise SystemExit(pytest.main(['-c', '/dev/null', '--noconftest', '-q',
+                                        'opendbc_repo/opendbc/can/tests/test_packer_parser.py']))
+          PY

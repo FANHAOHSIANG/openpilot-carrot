@@ -1,6 +1,8 @@
 """Populate the selected Jetlink model's float32 payload for one camera frame."""
 import numpy as np
 
+from openpilot.selfdrive.modeld.jetlink.contracts import BEHAVIOR_COND
+
 
 def fill_inputs(views, inputs, prev_desire):
   desire = inputs['desire_pulse'].copy()
@@ -9,6 +11,10 @@ def fill_inputs(views, inputs, prev_desire):
   prev_desire[:] = desire
   for name in ('traffic_convention', 'action_t'):
     views[name][:] = inputs[name]
+  if 'behavior_cond' in views:
+    # A reviewed spec is the only way this view exists. Use comma/model-index's
+    # published default every frame, never read it from a user or route input.
+    views['behavior_cond'].fill(BEHAVIOR_COND)
   # MapInput omits expired/missing route inputs. Clear every frame, including
   # the first frame after a join, so a previous turn/map never persists.
   for name in ('nav_map', 'navigation'):

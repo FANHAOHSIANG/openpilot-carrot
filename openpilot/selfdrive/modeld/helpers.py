@@ -14,6 +14,7 @@ from openpilot.common.file_chunker import get_manifest_path
 from openpilot.selfdrive.modeld.big_model import selected_manifest
 
 MODELS_DIR = Path(__file__).resolve().parent / 'models'
+SCARAB_PKL = MODELS_DIR / 'scarab_tinygrad.pkl'
 TG_INPUT_DEVICES_PATH = MODELS_DIR / 'tg_input_devices.json'
 USBGPU_USB_IDS = ((0xADD1, 0x0001), (0x3801, 0x0001))
 USBGPU_MIN_SPEED_MBPS = 5000

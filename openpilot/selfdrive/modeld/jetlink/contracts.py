@@ -8,6 +8,9 @@ from jetlink.spec import ModelSpec
 from jetlink import output_projection as projection
 from openpilot.common.jetson_model import read_spec
 
+BEHAVIOR_SHA256 = 'ef60867c007aae2da342f84fb5689e2801a1ff9affacecb32acd9f0a89614332'
+BEHAVIOR_COND = 1.0
+
 DEFAULT_SPEC = ModelSpec.from_dict(json.loads(Path(__file__).with_name('cinque_v2.json').read_text()))
 JETSON_SPEC = ModelSpec.from_dict(read_spec())
 
@@ -44,6 +47,13 @@ def validate_model_spec(spec):
         raise ValueError('Invalid or oversized Jetlink tensor shape')
   if spec.input_shapes.get('traffic_convention') != (1, 2) or spec.input_shapes.get('action_t') != (1, 2):
     raise ValueError('Unsupported Jetlink scalar inputs')
+  conditioned = spec.sha256 == BEHAVIOR_SHA256
+  if conditioned:
+    if (not spec.stateful or spec.extra_inputs != ('behavior_cond',)
+        or spec.input_shapes.get('behavior_cond') != (1, 1)):
+      raise ValueError('Jetlink peer did not negotiate the official behavior input')
+  elif spec.extra_inputs:
+    raise ValueError('Unsupported Jetlink extra inputs')
   if spec.stateful:
     if spec.input_shapes.get('new_img') != (2, 6, 128, 256) or math.prod(spec.input_shapes.get('desire', ())) != 8:
       raise ValueError('Unsupported Jetlink stateful camera/desire contract')
@@ -54,6 +64,8 @@ def validate_model_spec(spec):
           spec.input_shapes['navigation'] != (1, 47)):
         raise ValueError('Unsupported Jetlink navigation contract')
       scalar_names |= nav
+    if conditioned:
+      scalar_names.add('behavior_cond')
     states = set(spec.input_shapes) - scalar_names
     if not states or any(not name.startswith('state_') or
                          spec.output_shapes.get('next_' + name) != spec.input_shapes[name] for name in states):
@@ -97,6 +109,10 @@ def model_name(spec):
       checkpoint = re.findall(r'(?:^|/)([0-9a-f]{8})-[0-9a-f-]{27}(?=/|$)', spec.checkpoint or '')
       suffix = f' ({checkpoint[-1]})' if checkpoint else ''
       return entry['name'] + suffix
+  from openpilot.common.sunny_models import jetlink_models
+  for row in jetlink_models().values():
+    if row['sha256'] == spec.sha256:
+      return row['name']
   return 'Cinque v2' if spec.sha256 == DEFAULT_SPEC.sha256 else f'App model {spec.sha256[:12]}'
 
 
