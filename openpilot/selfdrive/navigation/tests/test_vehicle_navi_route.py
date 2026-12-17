@@ -131,6 +131,28 @@ def test_ambiguous_parallel_roads_do_not_synthesize_a_route():
   assert synth.last_failure == 'match_ego'
 
 
+def test_segmented_single_road_vertices_do_not_self_reject_match_ego():
+  # Mapbox Streets v8 subdivides roads at vertices/intersections/tile edges; a vertex 2.8-4 m away on the
+  # same road continuation must not trigger the parallel-road ambiguity check.
+  roads = [([(-1.5, -150), (-1.5, -3.0), (-1.5, 2.8), (-1.2, 8.0), (-1.0, 350)], 'primary', 'none', False)]
+  synth = VehicleNaviRouteSynthesizer()
+  result = synth.synthesize(_gps(), _inst('continue', 'straight', 300),
+                            MapRenderer(_FakeMapboxArchive(roads)), now=10.)
+  assert result is not None
+  assert synth.last_failure is None
+
+
+@pytest.mark.parametrize('direction', [1, -1])
+def test_nearby_fork_or_merge_is_not_a_single_road(direction):
+  roads = [([(-1.5, -150), (-1.5, 2.8 * direction), (-1.5, 350)], 'primary', 'none', True)]
+  branch = [(-1.5, 2.8 * direction), (5, 350 * direction)]
+  roads.append((branch[::direction], 'primary', 'none', True))
+  synth = VehicleNaviRouteSynthesizer()
+  assert synth.synthesize(_gps(), _inst('continue', 'straight', 300),
+                          MapRenderer(_FakeMapboxArchive(roads)), now=10.) is None
+  assert synth.last_failure == 'match_ego'
+
+
 def test_missing_tiles_distinguished_from_empty_map():
   synth = VehicleNaviRouteSynthesizer()
   for complete, expected in [(False, 'tiles'), (True, 'no_roads')]:

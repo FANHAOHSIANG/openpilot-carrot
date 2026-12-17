@@ -19,9 +19,10 @@ def storage(tmp_path, monkeypatch):
 
 
 def test_independent_boot_profiles_and_source_manifest(monkeypatch):
-  assert len(models.model_items()) == 144
+  assert len(models.model_items()) == 145
+  assert (True, 'springbock', 'Springbock') in models.model_items()
   assert len({row['sha256'] for row in models.catalog().values()}) == 105
-  assert len({key for _, key, _ in models.model_items()}) == 144
+  assert len({key for _, key, _ in models.model_items()}) == 145
   assert all(row['url'].startswith('https://') and len(bytes.fromhex(row['sha256'])) == 32 for row in models.catalog().values())
   assert models.model_file(models.ETCW_FOVEATED) == models.model_file(models.ETCW)
   assert models.legacy_model('n16').sha256 == legacy.catalog()['n16']['egpu']['sha256']
@@ -58,7 +59,7 @@ def test_wrong_role_or_retired(field, value):
 def test_native_and_server_fail_closed(block):
   params = SimpleNamespace(get_bool=lambda k: k in ('IsOffroad', block))
   selector = ModelChoices(params)
-  assert len(selector.options('small')) == 85 and len(selector.options('large')) == 59
+  assert len(selector.options('small')) == 85 and len(selector.options('large')) == 60
   assert not selector.enabled() and not models.parked(None)
   selector.choose('primary', 'internal')
   assert not models.prefs()

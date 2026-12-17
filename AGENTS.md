@@ -1,5 +1,17 @@
 # Repository memory
 
+- 2026-12-13: Owner wants route slowing 1–2 s earlier, ATC lane change and
+  indicator cancellation on countersteer, and external-only bump control when
+  connected. Extend route response by up to 2 s, using at most half of the
+  approach distance before the existing plateau. Same-input replay of two
+  fast approaches crosses ego speed 1.25/1.41 s earlier. Match executing ATC
+  direction to driver torque or explicit fork cancellation even after the
+  live cue drops. With one frame of input skew, recorded-input replay retains
+  97 right requests after cancellation before the fix and zero after it.
+  All 321 bump selections carry external SDI 22, no stock fallback. Preserve
+  existing source policy. Desktop checks 1160 and Wiki tests 25 pass. No
+  post-change driving or physical lamp validation. Private evidence in work/dec13.
+
 - 2026-12-12 evening: Owner reports late route braking in three uploaded segments
   and authorizes fix/commit/push. All use afc25184a. First turn has route58.7->48.8
   while a released-pedal gas floor holds65; route overrides now last only while
@@ -4395,6 +4407,25 @@
   inspect at least one expected service value. When calculating segment-relative time, use the
   first message of the analyzed service (for example `can` or `carState`) rather than `initData`,
   whose boot-time timestamp can make later segments appear cumulatively longer.
+
+# Carrot Web setting descriptions
+
+- Apply these rules to every new or edited setting, including detail rows, device
+  settings and Web settings. Update Korean, English and Simplified Chinese together.
+  Keep the meaning, option numbers, units, limitations and warnings consistent.
+- Start with what changes. Use short lines and one value per line for modes
+  (for example, `0: 사용 안 함`, `0: Off`, `0: 关闭`). Use compact Korean endings
+  such as 함, 됨, 끔 and 필요. Use short, natural English and Chinese equivalents.
+- Keep essential safety limits, prerequisites and restart requirements visible.
+  Omit implementation history, protocol details, repeated ranges and explanations
+  of other controls. Keep additional technical detail in the expandable guide.
+- Link directly related controls instead of repeating their instructions. In
+  `openpilot/selfdrive/carrot_settings.json`, list their exact parameter names in
+  `related` on the source item. Use the filtered catalog and localized titles,
+  skip unavailable controls, and open a child through its parent detail screen.
+  A link must only navigate, never change a value.
+- Check all three descriptions and link targets in the settings schema tests.
+  Verify navigation for changed links in Carrot Web, including narrow screens.
 
 # User documentation policy
 

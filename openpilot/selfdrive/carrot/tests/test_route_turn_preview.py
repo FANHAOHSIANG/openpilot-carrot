@@ -7,6 +7,18 @@ import pytest
 from openpilot.selfdrive.carrot.route_speed import backward_route_speed, route_turn_speed_preview
 
 
+@pytest.mark.parametrize('kph', [60., 80., 100.])
+def test_large_speed_gap_moves_braking_onset_up_to_two_seconds_earlier(kph):
+  v, t, a = kph / 3.6, 20. / 3.6, 1.5
+  previous = (v ** 2 - t ** 2) / (2 * a) + v * 2.
+  assert route_turn_speed_preview([300., 20.], previous + v * 1.5, v) < kph
+  assert route_turn_speed_preview([300., 20.], previous + v * 2.01, v) > kph
+  # With only 5 km/h to lose the old response already covers the gap.
+  slow = 25. / 3.6
+  onset = (slow ** 2 - t ** 2) / (2 * a) + slow * (slow - t) / a
+  assert route_turn_speed_preview([300., 20.], onset, slow) == pytest.approx(25.)
+
+
 @pytest.mark.parametrize('distance', [10., 50., 100., 200.])
 def test_fast_approach_reserves_more_response_without_a_long_low_speed_plateau(distance):
   targets = [300.] * int(distance / 10) + [20.]
@@ -16,6 +28,13 @@ def test_fast_approach_reserves_more_response_without_a_long_low_speed_plateau(d
   if distance > 20 / 3.6 * 2.:
     assert fast > 20.
   assert slow == pytest.approx(math.sqrt((20 / 3.6) ** 2 + 2 * 1.5 * distance) * 3.6)
+
+
+@pytest.mark.parametrize('target', [18., 25., 40., 60.])
+def test_earlier_onset_does_not_extend_the_low_speed_plateau(target):
+  boundary = target / 3.6 * 2.
+  assert route_turn_speed_preview([300., target], boundary + 1., 30.) > target
+  assert route_turn_speed_preview([300., target], boundary - 1., 30.) == pytest.approx(target)
 
 
 @pytest.mark.parametrize('curve_length', [1, 10, 30])
@@ -75,7 +94,7 @@ def test_feedback_approach_with_bounded_acceleration_and_response_lag(initial, t
 
 
 @pytest.mark.parametrize('factor,floor', [(1., 18.), (1.17, 18.), (.8, 30.)])
-def test_production_uses_physical_targets_once_and_reuses_geometry_cache(monkeypatch, factor, floor):
+def test_route_preview_uses_physical_targets_once_and_reuses_geometry_cache(monkeypatch, factor, floor):
   from openpilot.selfdrive.carrot import carrot_man as module
   from openpilot.selfdrive.carrot.carrot_man import CarrotMan
   from openpilot.selfdrive.carrot.tests.test_route_geometry import lonlat
@@ -96,9 +115,9 @@ def test_production_uses_physical_targets_once_and_reuses_geometry_cache(monkeyp
     return route_turn_speed_preview(targets, step, speed, deceleration)
 
   monkeypatch.setattr(module, 'route_turn_speed_preview', capture)
-  first = man.carrot_navi_route()
+  first = man._route_turn_preview()
   cache = man._route_geometry
-  assert man.carrot_navi_route() == first
+  assert man._route_turn_preview() == first
   assert man._route_geometry is cache
   raw = cache.speeds(0., 400., 0.)[2]
   assert seen[0] == pytest.approx(np.maximum(raw[:len(seen[0])] * factor, floor))
