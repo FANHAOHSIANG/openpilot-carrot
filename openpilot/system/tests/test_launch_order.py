@@ -92,7 +92,7 @@ mkdir -p scripts
 printf 'exit 0\n' > scripts/ensure_params_build.sh
 exec 9>boot.lock
 export CARROT_BOOT_LOCK_FD=9
-flock() { test "$1" = /tmp/big_model_selection.lock; shift; "$@"; }
+flock() { test "$1" = /tmp/big_model_selection.lock; shift; "$@" >/dev/null; }
 run_startup_command() { "$@"; }
 start_carrot_web() {
   command bash -c 'printf "web=%s\n" "${CARROT_WEB_EXTERNAL-unset}"'
@@ -102,7 +102,10 @@ start_carrot_web() {
   fi
   test "${CARROT_BOOT_LOCK_FD-unset}" = unset
 }
+start_fragment() {
 ''' + web_startup + r'''
+}
+start_fragment
 command bash -c 'printf "manager=%s\n" "${CARROT_WEB_EXTERNAL-unset}"'
 test "$CARROT_BOOT_LOCK_FD" = 9
 true >&9
