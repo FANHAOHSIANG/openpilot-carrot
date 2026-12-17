@@ -27,7 +27,7 @@ def test_refresh_visible_menu_without_catalog_reads_per_frame(choices, monkeypat
   choices.next_refresh = 0.
   assert choices.label('primary') == '只用內建 GPU'
   monkeypatch.setattr(models, 'selection', lambda: pytest.fail('read preferences inside refresh window'))
-  assert choices.label('small') == 'Carrot built-in (Cheddar)'
+  assert choices.label('small') == 'CD210'
   choices.language = lambda: 'en'
   assert choices.label('primary') == 'Internal GPU only'
 
@@ -128,7 +128,7 @@ def test_live_model_is_distinct_from_boot_and_next_selection(choices, monkeypatc
   choices.refresh()
   assert 'Carrot' in choices.label('mode')
   assert '自選' in choices.status() and label in choices.status() and 'rebel' in choices.status()
-  assert 'Carrot built-in (Cheddar)' in choices.profile(choices.current)
+  assert 'CD210' in choices.profile(choices.current)
   assert 'test' in choices.details()
   models.STATUS.unlink()
   choices.next_refresh = 0.

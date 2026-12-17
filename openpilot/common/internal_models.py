@@ -15,7 +15,7 @@ from openpilot.common.model_download import copy_download, notify
 # Original supercombo graphs from the commaai/openpilot revisions in sunnypilot's
 # driving_models_v25.json. Compile locally for this fork's tinygrad and cameras.
 MODELS = {
-  'cd210': ('Carrot built-in (Cheddar)', None),
+  'cd210': ('CD210', None),
   'mrlv2': ('Michael RL V2', '278b8ce2657011c54403459102ba742af407aafe239fff8392131977d128f842'),
   'rebel': ('Rebel Legion', '15e563da34889318e41321a2559682d417416602de9b6f5093c3be0e6766419d'),
 }
