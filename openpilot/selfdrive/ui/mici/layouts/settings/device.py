@@ -338,9 +338,11 @@ class DeviceLayoutMici(NavScroller):
     terms_btn = BigButton("terms &\nconditions", "", gui_app.texture("icons_mici/settings/device/info.png", 64, 64))
     terms_btn.set_click_callback(lambda: gui_app.push_widget(ReviewTermsPage()))
 
+    from openpilot.selfdrive.ui.lib.model_choices import mici_button
     self._scroller.add_widgets([
       DeviceInfoLayoutMici(),
       offroad_big_toggle(),
+      mici_button(ui_state.params),
       UpdateOpenpilotBigButton(),
       PairBigButton(),
       review_training_guide_btn,

@@ -56,6 +56,8 @@ from tinygrad.engine.jit import TinyJit
 NV12Frame = namedtuple("NV12Frame", ['width', 'height', 'stride', 'y_height', 'uv_height', 'size'])
 WARP_INPUTS = ['tfm', 'big_tfm']
 POLICY_INPUTS = ['img_q', 'big_img_q', 'feat_q', 'desire_q', 'packed_npy_inputs']
+SCARAB_STATES = ('state_img_q', 'state_desire_q', 'state_feat_q')
+SCARAB_INPUTS = (*SCARAB_STATES, *(f'next_{name}' for name in SCARAB_STATES), 'packed_npy_inputs')
 
 UV_SCALE_MATRIX = np.array([[0.5, 0, 0], [0, 0.5, 0], [0, 0, 1]], dtype=np.float32)
 UV_SCALE_MATRIX_INV = np.linalg.inv(UV_SCALE_MATRIX)
@@ -136,19 +138,16 @@ def make_frame_prepare(nv12: NV12Frame, model_w, model_h):
 
 
 def make_warp_input_queues(vision_input_shapes, frame_skip, device):
-  img = vision_input_shapes['img']  # (1, 12, 128, 256)
-  n_frames = img[1] // 6
-  img_buf_shape = (frame_skip * (n_frames - 1) + 1, 6, img[2], img[3])
-
   npy = {
     'tfm': np.zeros((3, 3), dtype=np.float32),
     'big_tfm': np.zeros((3, 3), dtype=np.float32),
   }
-  input_queues = {
-    'img_q': Tensor(np.zeros(img_buf_shape, dtype=np.uint8), device=device).contiguous().realize(),
-    'big_img_q': Tensor(np.zeros(img_buf_shape, dtype=np.uint8), device=device).contiguous().realize(),
-    **{k: Tensor(v, device='NPY').realize() for k, v in npy.items()},
-  }
+  input_queues = {k: Tensor(v, device='NPY').realize() for k, v in npy.items()}
+  if 'new_img' not in vision_input_shapes:
+    img = vision_input_shapes['img']
+    img_buf_shape = (frame_skip * (img[1] // 6 - 1) + 1, 6, img[2], img[3])
+    for name in ('img_q', 'big_img_q'):
+      input_queues[name] = Tensor(np.zeros(img_buf_shape, dtype=np.uint8), device=device).contiguous().realize()
   return input_queues, npy
 
 
@@ -165,6 +164,18 @@ def get_policy_npy_shapes(input_shapes):
 
 def make_input_queues(input_shapes, frame_skip, device):
   input_queues, npy = make_warp_input_queues(input_shapes, frame_skip, device)
+
+  if 'new_img' in input_shapes:
+    # The 1.0 ONNX owns the temporal sampling. Each next-state buffer is distinct
+    # from its input, including while the JIT is captured and replayed.
+    for name in SCARAB_STATES:
+      dtype = np.uint8 if name == 'state_img_q' else np.float32
+      for key in (name, f'next_{name}'):
+        input_queues[key] = Tensor(np.zeros(input_shapes[name], dtype), device=device).contiguous().realize()
+    packed = np.zeros(12, np.float32)
+    npy.update(desire=packed[:8], traffic_convention=packed[8:10].reshape(1, 2), action_t=packed[10:].reshape(1, 2))
+    input_queues['packed_npy_inputs'] = Tensor(packed, device='NPY').realize()
+    return input_queues, npy
 
   fb = input_shapes['features_buffer']  # (1, T-1, ...), past features only; the model appends the current frame's feature
   feat_dim = math.prod(fb[2:])
@@ -211,6 +222,16 @@ def make_warp(nv12, model_w, model_h, frame_skip):
 
 
 def make_run_policy(model_runner, model_metadata, frame_skip):
+  if 'new_img' in model_metadata['input_shapes']:
+    def run_scarab(warped, packed_npy_inputs, **states):
+      packed = packed_npy_inputs.to(Device.DEFAULT)
+      outputs = model_runner({'new_img': warped.to(Device.DEFAULT), 'desire': packed[:8],
+                              'traffic_convention': packed[8:10].reshape(1, 2), 'action_t': packed[10:].reshape(1, 2),
+                              **{name: states[name] for name in SCARAB_STATES}})
+      written = [states[f'next_{k}'].assign(outputs[f'next_{k}']) for k in SCARAB_STATES]
+      return outputs['outputs'].cast('float32').realize(*written),
+    return run_scarab
+
   sample_desire_fn = partial(sample_desire, frame_skip=frame_skip)
   sample_skip_fn = partial(sample_skip, frame_skip=frame_skip)
   npy_shapes, npy_sizes = get_policy_npy_shapes(model_metadata['input_shapes'])
@@ -322,8 +343,11 @@ if __name__ == "__main__":
   run_policy_jit = TinyJit(make_run_policy(model_runner, out['metadata'], args.frame_skip), prune=True)
 
   make_policy_queues = partial(make_input_queues, out['metadata']['input_shapes'], args.frame_skip)
-  make_random_model_inputs = partial(make_random_images, keys=['warped'], shape=(2, 6, *out['metadata']['input_shapes']['img'][2:]), device=WARP_DEV)
-  out['run_policy'] = compile_jit(run_policy_jit, make_random_model_inputs, POLICY_INPUTS,
+  shapes = out['metadata']['input_shapes']
+  stateful = 'new_img' in shapes
+  image_shape = shapes['new_img'] if stateful else (2, 6, *shapes['img'][2:])
+  make_random_model_inputs = partial(make_random_images, keys=['warped'], shape=image_shape, device=WARP_DEV)
+  out['run_policy'] = compile_jit(run_policy_jit, make_random_model_inputs, SCARAB_INPUTS if stateful else POLICY_INPUTS,
                                   make_policy_queues)
 
   for cam_w, cam_h in args.camera_resolutions:

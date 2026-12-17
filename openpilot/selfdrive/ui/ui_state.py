@@ -5,6 +5,7 @@ import threading
 from collections.abc import Callable
 from enum import Enum
 from openpilot.cereal import messaging, car, log
+from openpilot.common.big_model_catalog import jetlink_enabled, legacy_external_enabled
 from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.common.params import Params
 from openpilot.common.swaglog import cloudlog
@@ -112,6 +113,7 @@ class UIState:
     self.show_model_view: int = 0
     self.share_data: bool = False
     self.show_camera_with_cluster: bool = False
+    self._legacy_external: bool | None = None
     self.usbgpu_present: bool = False
     self.usbgpu_compiled: bool = False
     self.usbgpu_compile_pending: bool = False
@@ -229,18 +231,33 @@ class UIState:
     self.share_data = self.params.get_bool("ShareData")
     self.show_camera_with_cluster = self.params.get_int("ShowCameraWithCluster") == 1
     self.usbgpu_present = self.params.get_bool("UsbGpuPresent")
-    # Runtime may temporarily fall back to the previous model's PKL. Keep the
-    # UI completion state tied to the active model so that fallback use does
-    # not look like the newly downloaded model was already compiled.
-    self.usbgpu_compiled = active_usbgpu_compiled_path() is not None
-    self.usbgpu_compile_pending = usbgpu_compile_pending()
-    self.usbgpu_delivery_badge = delivery_badge(read_big_model_status(model_cache_dir()))
     self.usbgpu_loading = self.params.get_bool("UsbGpuLoading")
     self.usbgpu_active = self.params.get_bool("UsbGpuActive")
     self.usbgpu_startup_failed = self.params.get_bool("UsbGpuStartupFailed")
-    self.usbgpu_recovery_badge = recovery_badge(read_egpu_recovery())
-    from openpilot.common.jetlink_status import badge
-    self.jetlink_badge = badge()
+    # The launcher freezes the GPU owner for this boot before starting the UI.
+    if self._legacy_external is None:
+      try:
+        self._legacy_external = legacy_external_enabled()
+        self._jetlink_enabled = jetlink_enabled()
+      except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        self._legacy_external = self._jetlink_enabled = False
+    if self._legacy_external:
+      from openpilot.common.jetlink_status import badge
+      # A previous fallback PKL is not evidence the selected model compiled.
+      self.usbgpu_compiled = active_usbgpu_compiled_path() is not None
+      self.usbgpu_compile_pending = usbgpu_compile_pending()
+      self.usbgpu_delivery_badge = delivery_badge(read_big_model_status(model_cache_dir()))
+      self.usbgpu_recovery_badge = recovery_badge(read_egpu_recovery())
+      self.jetlink_badge = badge()
+    else:
+      # A stale legacy manifest must never override modeld's live state with
+      # "eGPU REBOOT" or show a delivery/recovery job for a different model.
+      self.usbgpu_compiled = self.usbgpu_active
+      self.usbgpu_compile_pending = False
+      self.usbgpu_delivery_badge = self.usbgpu_recovery_badge = self.jetlink_badge = None
+      if self._jetlink_enabled:
+        from openpilot.common.jetlink_status import badge
+        self.jetlink_badge = badge()
 
     self._param_update_time = time.monotonic()
 

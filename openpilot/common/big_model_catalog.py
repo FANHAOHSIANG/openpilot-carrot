@@ -20,14 +20,18 @@ _LOCK = threading.RLock()
 
 
 @contextmanager
-def library_lock():
-  with _LOCK:
+def library_lock(*, blocking=True):
+  if not _LOCK.acquire(blocking=blocking):
+    raise BlockingIOError('Another model library operation is in progress')
+  try:
     storage().mkdir(parents=True, exist_ok=True)
     with (storage() / '.library.lock').open('a') as f:
       if os.name != 'nt':
         import fcntl
-        fcntl.flock(f, fcntl.LOCK_EX)
+        fcntl.flock(f, fcntl.LOCK_EX | (0 if blocking else fcntl.LOCK_NB))
       yield
+  finally:
+    _LOCK.release()
 
 
 def synchronized(fn):
@@ -63,7 +67,7 @@ def read_json(path):
     return {}
 
 
-def atomic_json(path, value):
+def atomic_json(path, value, *, durable=False):
   path.parent.mkdir(parents=True, exist_ok=True)
   fd, name = tempfile.mkstemp(prefix='.selection-', dir=path.parent)
   try:
@@ -73,6 +77,12 @@ def atomic_json(path, value):
       f.flush()
       os.fsync(f.fileno())
     os.replace(name, path)
+    if durable:
+      folder = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+      try:
+        os.fsync(folder)
+      finally:
+        os.close(folder)
   finally:
     if os.path.exists(name):
       os.unlink(name)
@@ -98,12 +108,39 @@ def effective_id():
   return value['selected'] if value.get('boot') == boot_id() and isinstance(value.get('selected'), str) and value['selected'] in catalog() else DEFAULT
 
 
+def _selector():
+  try:
+    from openpilot.common import sunny_models
+    return sunny_models
+  except ImportError:
+    return None
+
+
+def legacy_external_enabled():
+  # The launcher, optional build and JetLink daemon must agree on the USB owner.
+  selector = _selector()
+  return selector is None or selector.use_legacy_external()
+
+
+def jetlink_enabled():
+  selector = _selector()
+  return legacy_external_enabled() or (selector is not None and selector.jetlink_spec(selector.drive_selection()) is not None)
+
+
 @synchronized
 def freeze_boot():
   path = storage() / 'boot-selection.json'
   value = read_json(path)
   if value.get('boot') != boot_id() or not isinstance(value.get('selected'), str) or value['selected'] not in catalog():
-    value = {'boot': boot_id(), 'selected': preferences()['selected']}
+    # Use the frozen selector, never its pending choices. Do not overwrite the
+    # user's original external preference when enabling or restoring a profile.
+    selector = _selector()
+    profile = selector.drive_selection() if selector is not None else None
+    if profile and profile['primary'] == 'auto' and profile['large'] in available():
+      key = profile['large']
+    else:
+      key = preferences()['selected']
+    value = {'boot': boot_id(), 'selected': key}
     atomic_json(path, value)
   return value['selected']
 
