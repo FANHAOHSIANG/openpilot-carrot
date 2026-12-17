@@ -50,6 +50,11 @@ async function start({missing = false, storage = new Map(), parkPreview = false}
   return {entries, ids, state, update, progress, post, endpoints, prompts, window};
 }
 
+function chooseMode(ids, value) {
+  ids.mode.value = value;
+  ids.mode.onchange();
+}
+
 test('tools opens a selector outside the eGPU-only dialog', async () => {
   assert.match(index, /id="drivingModelSelector" href="\/driving-models.html"/);
   assert.ok(index.indexOf('drivingModelSelector') < index.indexOf('externalModelLibrary'));
@@ -126,7 +131,7 @@ test('stale or incompatible status cannot leave actions enabled or progress visi
     Object.assign(state, invalid);
     await update();
     assert.ok(large.select.disabled && large.button.disabled && ids.next.disabled && ids.boot.disabled);
-    assert.ok(ids.drive.disabled && ids.stock.disabled && progress.hidden);
+    assert.ok(ids.drive.disabled && ids.mode.disabled && progress.hidden);
     assert.equal(ids.job.textContent, '');
     await large.button.onclick();
     await ids.next.onclick();
@@ -144,7 +149,9 @@ test('stale or incompatible status cannot leave actions enabled or progress visi
 
 test('activation confirms the saved profile, rejects unsaved or onroad actions and preserves the boot state', async () => {
   const {ids, entries, state, update, post, prompts, window} = await start();
-  assert.ok(ids.stock.disabled && !ids.drive.disabled);
+  assert.ok(ids.drive.disabled && !ids.mode.disabled);
+  chooseMode(ids, 'drive');
+  assert.ok(!ids.drive.disabled);
   const small = entries.get('small');
   small.select.value = 'other';
   small.select.onchange();
@@ -169,14 +176,14 @@ test('activation confirms the saved profile, rejects unsaved or onroad actions a
   assert.match(prompts[0], /開機.*實車.*轉向.*車速/);
   assert.match(prompts[0], /CD210.*N16.*外接 GPU/);
   assert.deepEqual(post, [{field:'mode',value:'drive',expected:state.next,confirmDrive:true}]);
-  assert.ok(ids.drive.disabled && ids.stock.disabled);
+  assert.ok(ids.drive.disabled && ids.mode.disabled);
   state.next.mode = 'drive';
   state.job = {state:'saved',model:'drive'};
   await update();
   assert.match(ids.current.textContent, /Carrot/);
   assert.match(ids.planned.textContent, /所選模型/);
   assert.match(ids.live.textContent, /沒有 modeld 回報/);
-  assert.ok(ids.drive.disabled && !ids.stock.disabled);
+  assert.ok(ids.drive.disabled && !ids.mode.disabled);
   small.select.value = 'other';
   small.select.onchange();
   await small.button.onclick();
@@ -197,21 +204,23 @@ test('live inference and fallbacks stay distinct from synthetic tests and next-b
   assert.match(ids.live.textContent, /已回退.*CD210.*USB/);
   assert.match(ids.result.textContent, /Sunny/);
   assert.doesNotMatch(ids.live.textContent, /Sunny/);
-  await ids.stock.onclick();
+  chooseMode(ids, 'stock');
+  await ids.drive.onclick();
   assert.deepEqual(post, [{field:'mode',value:'stock',expected:state.next}]);
 });
 
 test('a missing optional catalog only allows restoring Carrot when parked', async () => {
   const {ids, entries, state, post, update} = await start({missing:true});
   assert.equal(entries.size, 0);
-  assert.ok(ids.drive.disabled && ids.next.disabled && ids.boot.disabled && !ids.stock.disabled);
+  assert.ok(ids.drive.disabled && ids.next.disabled && ids.boot.disabled && !ids.mode.disabled);
+  chooseMode(ids, 'stock');
   state.offroad = false;
   await update();
-  await ids.stock.onclick();
+  await ids.drive.onclick();
   assert.equal(post.length, 0);
   state.offroad = true;
   await update();
-  await ids.stock.onclick();
+  await ids.drive.onclick();
   assert.deepEqual(post, [{field:'mode',value:'stock',expected:{mode:'drive'}}]);
 });
 
@@ -250,7 +259,8 @@ test('stationary Park saves the complete profile in one tap without downloading 
   state.boot = {...state.next};
   state.parkSave = true;
   await update();
-  assert.equal(ids.drive.textContent, '儲存供下次開機套用');
+  chooseMode(ids, 'drive');
+  assert.match(html, /id="drive" disabled>儲存供下次開機套用/);
   assert.ok(!ids.drive.disabled && ids.next.disabled && entries.get('small').button.disabled);
   entries.get('small').select.value = 'other';
   entries.get('small').select.onchange();
@@ -280,6 +290,7 @@ test('Park save rejects invalid pairings and accepts a JetLink-only ONNX after s
   state.boot = {...state.next};
   state.parkSave = true;
   await update();
+  chooseMode(ids, 'drive');
   const large = entries.get('large').select;
   const primary = entries.get('primary').select;
   large.value = 'impala';
@@ -294,4 +305,26 @@ test('Park save rejects invalid pairings and accepts a JetLink-only ONNX after s
   assert.equal(ids.transportHint.textContent, '');
   await ids.drive.onclick();
   assert.deepEqual(post[0].selection, {small:'cd210',large:'impala',primary:'jetlink'});
+});
+
+test('the same Park button stages Carrot original mode and ignores unsaved model edits', async () => {
+  const {ids, entries, state, update, post, endpoints} = await start({parkPreview:true});
+  state.next.mode = 'drive';
+  state.boot = {...state.next};
+  state.parkSave = true;
+  await update();
+  assert.ok(ids.drive.disabled);
+  const large = entries.get('large').select;
+  large.value = 'impala';
+  large.onchange();
+  chooseMode(ids, 'stock');
+  await ids.drive.onclick();
+  assert.deepEqual(endpoints, ['/api/driving-models/park-selection']);
+  assert.deepEqual(post, [{mode:'stock', expected:state.next, confirmDrive:true}]);
+  state.next.mode = 'stock';
+  state.job = {state:'saved',model:'stock',parkSave:true};
+  await update();
+  assert.match(ids.planned.textContent, /Carrot 原設定/);
+  assert.match(ids.current.textContent, /所選模型/);
+  assert.ok(ids.drive.disabled);
 });

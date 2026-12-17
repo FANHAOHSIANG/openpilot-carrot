@@ -312,3 +312,63 @@ def test_park_next_boot_http(tmp_path, monkeypatch, scenario):
         assert models.prefs() == ({'primary':'internal'} if scenario == 'conflicting_save' else {})
 
   asyncio.run(exercise())
+
+
+def test_park_can_stage_original_mode_without_preparation(tmp_path, monkeypatch):
+  models = api.models
+  monkeypatch.setenv('CARROT_BIG_MODEL_DIR', str(tmp_path))
+  boot_id = ['boot-a']
+  monkeypatch.setattr(models.library, 'boot_id', lambda: boot_id[0])
+  saved = dict(mode='drive', small='cd210', big=models.JETLINK_CINQUE_V3, primary='jetlink')
+  models.library.atomic_json(models.directory() / 'selection.json', saved)
+  models.freeze_boot()
+  frozen = models.prefs(True)
+  drive = models.drive_selection()
+  assert drive is not None
+  flags = {'IsOnroad'}
+  monkeypatch.setattr(api, 'device_params', lambda: SimpleNamespace(get_bool=flags.__contains__))
+  app = web.Application()
+  api.register(app)
+  service = app[api.PREPARATION]
+  park_read = lambda _: False
+  monkeypatch.setattr(service.park_preview, 'read', lambda params: park_read(params))
+
+  def prohibited(*args, **kwargs):
+    pytest.fail('Restoring Carrot in Park must not validate, download, or switch models')
+
+  monkeypatch.setattr(models, 'verify_park_profile', prohibited)
+  monkeypatch.setattr(models, 'choose', prohibited)
+
+  async def exercise():
+    nonlocal park_read
+    async with TestClient(TestServer(app, host='127.0.0.1')) as client:
+      base = '/api/driving-models/'
+      endpoint = base + 'park-selection'
+      current = await (await client.get(base + 'status')).json()
+      body = {'mode': 'stock', 'expected': current['next'], 'confirmDrive': True}
+      assert (await client.post(endpoint, json=body)).status == 409
+      park_read = lambda _: True
+      assert (await client.post(endpoint, json=dict(body, mode='invalid'))).status == 400
+      assert (await client.post(endpoint, json=dict(body, selection=drive))).status == 400
+      assert (await client.post(endpoint, json=dict(body, expected={}))).status == 409
+      gate = iter([True, False, False])
+      park_read = lambda _: next(gate, False)
+      assert (await client.post(endpoint, json=body)).status == 202
+      await service.task
+      assert service.job['reason'] == 'park_changed'
+      assert models.prefs() == saved
+      park_read = lambda _: True
+      assert (await client.post(endpoint, json=body)).status == 202
+      await service.task
+      actual = await (await client.get(base + 'status')).json()
+      assert actual['job'] == {'state': 'saved', 'model': 'stock', 'parkSave': True}
+      assert models.prefs() == dict(saved, mode='stock')
+      assert models.prefs(True) == frozen
+      assert models.drive_selection() == drive
+      models.freeze_boot()
+      assert models.drive_selection() == drive
+      boot_id[0] = 'boot-b'
+      models.freeze_boot()
+      assert models.drive_selection() is None
+
+  asyncio.run(exercise())

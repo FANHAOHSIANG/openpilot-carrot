@@ -52,8 +52,12 @@
     <p id="summary"></p>
     <p id="transportHint" aria-live="polite"></p>
     <div class="row">
-      <button id="drive" disabled>啟用所選模型</button>
-      <button id="stock" disabled>恢復 Carrot 原設定</button>
+      <label for="mode">下次使用</label>
+      <select id="mode" disabled>
+        <option value="stock">Carrot 原設定</option>
+        <option value="drive">所選模型</option>
+      </select>
+      <button id="drive" disabled>儲存供下次開機套用</button>
     </div>
   </section>
   <section>

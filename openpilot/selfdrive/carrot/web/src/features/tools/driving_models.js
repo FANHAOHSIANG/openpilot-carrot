@@ -10,6 +10,7 @@ const progress = document.querySelector('progress');
 let pending = false;
 let timer;
 let state;
+let modeChoice;
 let seq = 0;
 const draftKey = 'carrot.driving-models.park-preview.v1';
 const draft = {};
@@ -94,7 +95,9 @@ function compatibleLarge() {
 }
 
 function parkSaveReady() {
-  return previewOnly() && state.parkSave === true && state.boot !== null && fields.size === 3 && compatibleLarge() &&
+  if (!previewOnly() || state.parkSave !== true || state.boot === null || fields.size !== 3) return false;
+  if (modeChoice === 'stock') return state.next.mode === 'drive';
+  return modeChoice === 'drive' && compatibleLarge() && (state.next.mode !== 'drive' || dirty()) &&
     [...fields].every(([, entry]) => entry.options.has(entry.select.value));
 }
 
@@ -119,11 +122,10 @@ function locks() {
   }
   $('next').disabled = disabled || dirty();
   $('boot').disabled = disabled || !state?.boot;
-  $('drive').textContent = state?.parkPreview ? '儲存供下次開機套用' : '啟用所選模型';
-  $('drive').disabled = state?.parkPreview ?
-    (!parkSaveReady() || (state.next.mode === 'drive' && !dirty())) :
-    (disabled || state.next.mode !== 'stock' || dirty() || !compatibleLarge());
-  $('stock').disabled = locked() || state.next.mode !== 'drive';
+  $('mode').disabled = locked() && !previewOnly();
+  $('drive').disabled = state?.parkPreview ? !parkSaveReady() :
+    (locked() || !modes.has(modeChoice) || modeChoice === state.next.mode ||
+      (modeChoice === 'drive' && (!fields.size || dirty() || !compatibleLarge())));
   $('transportHint').textContent = !state || compatibleLarge() ? '' :
     (transport === 'jetlink' ? '請選擇支援 JetLink 的大模型。' : '這款大模型只支援 JetLink，不能用於 USB GPU。');
 }
@@ -150,7 +152,13 @@ function liveLabel(live) {
 }
 
 function render(data) {
+  const previousMode = state?.next.mode;
   state = data;
+  if (modeChoice === undefined || (previousMode !== undefined && previousMode !== data.next.mode)) modeChoice = undefined;
+  // While parked, the initial save target is the current pending choice. An
+  // explicit mode edit stays local until the one confirmation button is used.
+  modeChoice ??= data.next.mode;
+  $('mode').value = modeChoice;
   const job = data.job;
   $('live').textContent = liveLabel(data.live);
   $('current').textContent = modes.get(data.boot?.mode) || '尚無開機紀錄';
@@ -176,7 +184,7 @@ function render(data) {
     data.parkPreview === true ? '可先預選。車機尚未確認本次開機設定，暫時不能儲存。' :
     '目前僅供瀏覽。請關閉點火，等裝置進入停駛狀態。';
   if (data.parkPreview) {
-    $('summary').textContent = '按下儲存後，下次完整開機會使用所選模型，可能影響轉向與車速。本次推論不變。';
+    $('summary').textContent = '可選 Carrot 原設定或所選模型。只在下次完整開機套用，本次推論不變。';
   }
   progress.hidden = true;
   const p = job.progress;
@@ -287,7 +295,7 @@ async function refresh() {
 }
 
 async function submit(field, value) {
-  if (locked() || (field === 'probe' || field === 'mode' ? $(value).disabled : fields.get(field).button.disabled)) return;
+  if (locked() || (field === 'mode' ? $('drive').disabled : field === 'probe' ? $(value).disabled : fields.get(field).button.disabled)) return;
   const body = {field, value};
   if (field !== 'probe') {
     body.expected = {...state.next};
@@ -305,8 +313,9 @@ async function submit(field, value) {
 
 async function saveForNextBoot() {
   if (!parkSaveReady() || $('drive').disabled) return;
-  const selection = Object.fromEntries([...fields].map(([name, entry]) => [name, entry.select.value]));
-  await sendSelection('park-selection', {selection, expected: {...state.next}, confirmDrive: true});
+  const selection = modeChoice === 'stock' ? {mode:'stock'} :
+    {selection:Object.fromEntries([...fields].map(([name, entry]) => [name, entry.select.value]))};
+  await sendSelection('park-selection', {...selection, expected:{...state.next}, confirmDrive:true});
 }
 
 async function sendSelection(path, body) {
@@ -327,7 +336,11 @@ async function sendSelection(path, body) {
     locks();
   }
 }
-$('drive').onclick = () => state?.parkPreview ? saveForNextBoot() : submit('mode', 'drive');
-$('stock').onclick = () => submit('mode', 'stock');
+$('mode').onchange = () => {
+  if ($('mode').disabled) return;
+  modeChoice = $('mode').value;
+  locks();
+};
+$('drive').onclick = () => state?.parkPreview ? saveForNextBoot() : submit('mode', modeChoice);
 for (const which of ['boot','next']) $(which).onclick = () => submit('probe', which);
 refresh();
