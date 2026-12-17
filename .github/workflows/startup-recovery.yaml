@@ -1,5 +1,10 @@
 name: Startup recovery checks
 on:
+  pull_request:
+    branches: [carrot-wip]
+    paths:
+      - 'launch_chffrplus.sh'
+      - '.github/workflows/startup-recovery.yaml'
   push:
     branches: [carrot-wip, carrot-nav]
     paths:
