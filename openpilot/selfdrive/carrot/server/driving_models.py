@@ -38,15 +38,16 @@ class Preparation:
     except Exception as exc:
       self.job = {'state': 'failed', 'model': key, 'reason': type(exc).__name__ if parked() else 'offroad'}
 
-  async def save_park(self, params, chosen, expected):
+  async def save_park(self, params, chosen, expected, mode):
     def allowed():
       return not self.closing.is_set() and self.park_preview.read(params)
     try:
-      await asyncio.to_thread(models.verify_park_profile, chosen)
-      models.save_park_profile(chosen, expected, allowed)
-      self.job = {'state': 'saved', 'model': 'drive', 'parkSave': True}
+      if mode == 'drive':
+        await asyncio.to_thread(models.verify_park_profile, chosen)
+      models.save_park_profile(chosen, expected, allowed, mode=mode)
+      self.job = {'state': 'saved', 'model': mode, 'parkSave': True}
     except Exception as exc:
-      self.job = {'state': 'failed', 'model': 'drive', 'parkSave': True,
+      self.job = {'state': 'failed', 'model': mode, 'parkSave': True,
                   'reason': type(exc).__name__ if allowed() else 'park_changed'}
 
 
@@ -138,11 +139,15 @@ async def park_selection(request):
     raise web.HTTPForbidden()
   try:
     body = await request.json()
-    if (not isinstance(body, dict) or body.keys() != {'selection', 'expected', 'confirmDrive'}
-        or body['confirmDrive'] is not True or not models.valid_park_profile(body['selection'])):
+    if not isinstance(body, dict) or body.get('confirmDrive') is not True:
+      raise web.HTTPBadRequest()
+    if body.keys() == {'mode', 'expected', 'confirmDrive'} and body['mode'] == 'stock':
+      mode, chosen = 'stock', None
+    elif body.keys() == {'selection', 'expected', 'confirmDrive'} and models.valid_park_profile(body['selection']):
+      mode, chosen = 'drive', body['selection']
+    else:
       raise web.HTTPBadRequest()
     current = profile()
-    chosen = body['selection']
     if current.keys() != {'small', 'large', 'primary', 'mode'} or body['expected'] != current:
       raise web.HTTPConflict()
   except (ValueError, UnicodeError):
@@ -153,8 +158,8 @@ async def park_selection(request):
   if (job.closing.is_set() or (job.task is not None and not job.task.done()) or not models.prefs(True)
       or not job.park_preview.read(params)):
     raise web.HTTPConflict()
-  job.job = {'state': 'preparing', 'model': 'drive', 'parkSave': True}
-  job.task = asyncio.create_task(job.save_park(params, chosen, current))
+  job.job = {'state': 'preparing', 'model': mode, 'parkSave': True}
+  job.task = asyncio.create_task(job.save_park(params, chosen, current, mode))
   return web.json_response({'ok': True, 'job': job.job}, status=202)
 
 

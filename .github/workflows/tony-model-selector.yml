@@ -6,6 +6,11 @@ on:
     branches: ['test/carrot-wip-upstream-20261104']
     paths:
       - 'openpilot/selfdrive/modeld/**'
+      - 'openpilot/common/sunny_models.py'
+      - 'openpilot/selfdrive/carrot/server/**/driving_models.py'
+      - 'openpilot/selfdrive/carrot/server/tests/test_driving_models.py'
+      - 'openpilot/selfdrive/carrot/web/**/driving_models.*'
+      - 'openpilot/selfdrive/carrot/web/driving-models.html'
       - '.github/workflows/tony-model-selector.yml'
 permissions:
   contents: read

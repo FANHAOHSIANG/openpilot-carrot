@@ -507,9 +507,10 @@ def verify_park_profile(chosen):
     raise ModelNotPrepared('Prepare or repair model files first') from exc
 
 
-def save_park_profile(chosen, expected, park_allowed):
-  """Atomically save a validated whole profile without touching this boot's snapshot."""
-  if not valid_park_profile(chosen):
+def save_park_profile(chosen, expected, park_allowed, *, mode='drive'):
+  """Save the next boot's mode without touching this boot's snapshot."""
+  if ((mode == 'drive' and not valid_park_profile(chosen))
+      or (mode == 'stock' and chosen is not None) or mode not in ('stock', 'drive')):
     raise ValueError('Invalid next-boot profile')
   with choice_lock(), library.library_lock(blocking=False):
     pending = prefs()
@@ -518,7 +519,9 @@ def save_park_profile(chosen, expected, park_allowed):
       raise ValueError('Selection changed or current boot not frozen')
     if not park_allowed():
       raise ValueError('Park state changed')
-    updated = {**pending, 'small': chosen['small'], 'big': chosen['large'], 'primary': chosen['primary'], 'mode': 'drive'}
+    updated = {**pending, 'mode': mode}
+    if mode == 'drive':
+      updated.update(small=chosen['small'], big=chosen['large'], primary=chosen['primary'])
     library.atomic_json(directory() / 'selection.json', updated, durable=True)
 
 
