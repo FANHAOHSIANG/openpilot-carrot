@@ -920,7 +920,11 @@
       "min": 0,
       "max": 1,
       "default": 1,
-      "unit": 1
+      "unit": 1,
+      "related": [
+        "LateralTorqueAccelFactor",
+        "LateralTorqueFriction"
+      ]
     },
     {
       "group": "조향토크",
@@ -1176,7 +1180,10 @@
       "min": 0,
       "max": 50,
       "default": 0,
-      "unit": 1
+      "unit": 1,
+      "related": [
+        "CustomSteerDeltaUp"
+      ]
     },
     {
       "group": "조향토크",
@@ -1192,7 +1199,10 @@
       "min": 0,
       "max": 50,
       "default": 0,
-      "unit": 1
+      "unit": 1,
+      "related": [
+        "CustomSteerDeltaDown"
+      ]
     },
     {
       "group": "조향튜닝",
@@ -1208,7 +1218,10 @@
       "min": 0,
       "max": 300,
       "default": 30,
-      "unit": 1
+      "unit": 1,
+      "related": [
+        "CenterToFrontRatio"
+      ]
     },
     {
       "group": "조향튜닝",
@@ -1232,7 +1245,10 @@
         "ko": "0 · 차량 기본",
         "en": "0 · Vehicle default",
         "zh": "0 · 車型預設"
-      }
+      },
+      "related": [
+        "SteerActuatorDelay"
+      ]
     },
     {
       "group": "조향튜닝",
@@ -1347,7 +1363,10 @@
       "min": -1,
       "max": 200,
       "default": -1,
-      "unit": 10
+      "unit": 10,
+      "related": [
+        "CarrotCruiseDecel"
+      ]
     },
     {
       "group": "조향튜닝",
@@ -1363,7 +1382,10 @@
       "min": 0,
       "max": 300,
       "default": 0,
-      "unit": 1
+      "unit": 1,
+      "related": [
+        "SteerRatioRate"
+      ]
     },
     {
       "group": "조향튜닝",
@@ -1380,7 +1402,10 @@
       "max": 200,
       "default": 100,
       "unit": 1,
-      "display_unit": "percent"
+      "display_unit": "percent",
+      "related": [
+        "CustomSR"
+      ]
     },
     {
       "group": "가속설정",
@@ -1651,7 +1676,10 @@
       "max": 300,
       "default": 100,
       "unit": 5,
-      "display_unit": "percent"
+      "display_unit": "percent",
+      "related": [
+        "AutoCurveSpeedLowerLimit"
+      ]
     },
     {
       "group": "조향일반",
@@ -1667,7 +1695,10 @@
       "min": 0,
       "max": 3,
       "default": 0,
-      "unit": 1
+      "unit": 1,
+      "related": [
+        "AutoTurnControlRightLaneChange"
+      ]
     },
     {
       "group": "조향일반",
@@ -1685,7 +1716,10 @@
       "default": 0,
       "unit": 1,
       "control": "toggle",
-      "risk": "high"
+      "risk": "high",
+      "related": [
+        "AutoBlinkerControl"
+      ]
     },
     {
       "group": "조향일반",
@@ -1703,7 +1737,10 @@
       "default": 0,
       "unit": 1,
       "control": "toggle",
-      "risk": "high"
+      "risk": "high",
+      "related": [
+        "AutoBlinkerControl"
+      ]
     },
     {
       "group": "조향일반",
@@ -1721,7 +1758,10 @@
       "default": 0,
       "unit": 1,
       "control": "toggle",
-      "risk": "high"
+      "risk": "high",
+      "related": [
+        "AutoBlinkerControl"
+      ]
     },
     {
       "group": "조향일반",
@@ -1739,7 +1779,10 @@
       "default": 0,
       "unit": 1,
       "control": "toggle",
-      "risk": "high"
+      "risk": "high",
+      "related": [
+        "AutoBlinkerControl"
+      ]
     },
     {
       "group": "조향일반",
@@ -1759,7 +1802,11 @@
       "control": "slider",
       "risk": "high",
       "detail_parent": "AutoTurnControl",
-      "display_unit": "distanceM"
+      "display_unit": "distanceM",
+      "related": [
+        "AutoBlinkerControl",
+        "LaneChangeNeedTorque"
+      ]
     },
     {
       "group": "조향일반",
@@ -1844,7 +1891,10 @@
       "max": 1,
       "default": 0,
       "unit": 1,
-      "control": "toggle"
+      "control": "toggle",
+      "related": [
+        "VehicleNaviAtcSeparateSettings"
+      ]
     },
     {
       "group": "순정 내비 (vNAVI)",
@@ -1861,7 +1911,11 @@
       "max": 1,
       "default": 0,
       "unit": 1,
-      "control": "toggle"
+      "control": "toggle",
+      "related": [
+        "VehicleNaviRouteDrive",
+        "VehicleNaviAtcMode"
+      ]
     },
     {
       "group": "순정 내비 (vNAVI)",
@@ -1877,7 +1931,10 @@
       "min": 0,
       "max": 3,
       "default": 0,
-      "unit": 1
+      "unit": 1,
+      "related": [
+        "VehicleNaviAtcRightLaneChange"
+      ]
     },
     {
       "group": "순정 내비 (vNAVI)",
@@ -1911,7 +1968,10 @@
       "max": 120,
       "default": 0,
       "unit": 5,
-      "display_unit": "speedKph"
+      "display_unit": "speedKph",
+      "related": [
+        "VehicleNaviAtcTurnSpeed"
+      ]
     },
     {
       "group": "순정 내비 (vNAVI)",
@@ -1963,7 +2023,11 @@
       "unit": 50,
       "control": "slider",
       "risk": "high",
-      "display_unit": "distanceM"
+      "display_unit": "distanceM",
+      "related": [
+        "AutoBlinkerControl",
+        "LaneChangeNeedTorque"
+      ]
     },
     {
       "group": "조향일반",
@@ -1995,7 +2059,10 @@
       "min": 0,
       "max": 3,
       "default": 0,
-      "unit": 1
+      "unit": 1,
+      "related": [
+        "CruiseSpeed1"
+      ]
     },
     {
       "group": "버튼설정",
@@ -2092,7 +2159,10 @@
       "max": 100,
       "default": 10,
       "unit": 1,
-      "display_unit": "speedSelected"
+      "display_unit": "speedSelected",
+      "related": [
+        "CruiseSpeedUnitBasic"
+      ]
     },
     {
       "group": "버튼설정",
@@ -2125,7 +2195,10 @@
       "max": 100,
       "default": 10,
       "unit": 1,
-      "display_unit": "speedSelected"
+      "display_unit": "speedSelected",
+      "related": [
+        "CruiseSpeedUnit"
+      ]
     },
     {
       "group": "버튼설정",
@@ -2142,7 +2215,10 @@
       "max": 160,
       "default": 10,
       "unit": 10,
-      "display_unit": "speedSelected"
+      "display_unit": "speedSelected",
+      "related": [
+        "CruiseButtonMode"
+      ]
     },
     {
       "group": "버튼설정",
@@ -2242,7 +2318,10 @@
       "min": 0,
       "max": 3,
       "default": 0,
-      "unit": 1
+      "unit": 1,
+      "related": [
+        "SoftHoldOnCancel"
+      ]
     },
     {
       "group": "오토크루즈",
@@ -2392,7 +2471,11 @@
       "max": 1,
       "default": 0,
       "unit": 1,
-      "risk": "high"
+      "risk": "high",
+      "related": [
+        "TeslaAutoTurnSignals",
+        "ShareData"
+      ]
     },
     {
       "group": "시작",
@@ -2409,7 +2492,11 @@
       "max": 1,
       "default": 0,
       "unit": 1,
-      "risk": "high"
+      "risk": "high",
+      "related": [
+        "TeslaAutoTurnSignals",
+        "ShareData"
+      ]
     },
     {
       "group": "시작",
@@ -2426,7 +2513,11 @@
       "max": 1,
       "default": 0,
       "unit": 1,
-      "risk": "high"
+      "risk": "high",
+      "related": [
+        "TeslaAutoTurnSignals",
+        "ShareData"
+      ]
     },
     {
       "group": "시작",
@@ -2444,7 +2535,11 @@
       "default": 0,
       "unit": 1,
       "control": "toggle",
-      "risk": "high"
+      "risk": "high",
+      "related": [
+        "AutoBlinkerControl",
+        "CanfdBlinkerKickMode"
+      ]
     },
     {
       "group": "시작",
@@ -2475,7 +2570,10 @@
           "必須有ECU應答",
           "允許搭載發送"
         ]
-      }
+      },
+      "related": [
+        "CanfdBlinkerKick"
+      ]
     },
     {
       "group": "시작",
@@ -2524,7 +2622,10 @@
       "max": 1,
       "default": 0,
       "unit": 1,
-      "control": "toggle"
+      "control": "toggle",
+      "related": [
+        "CcncTrafficBackground"
+      ]
     },
     {
       "group": "시작",
@@ -2541,7 +2642,10 @@
       "max": 1,
       "default": 0,
       "unit": 1,
-      "control": "toggle"
+      "control": "toggle",
+      "related": [
+        "CcncClusterDisplay"
+      ]
     },
     {
       "group": "시작",
@@ -2643,7 +2747,10 @@
       "unit": 1,
       "control": "toggle",
       "risk": "high",
-      "search_only": true
+      "search_only": true,
+      "related": [
+        "DriverMonitoringMode"
+      ]
     },
     {
       "group": "시작",
@@ -2675,7 +2782,10 @@
           "實驗（僅供測試）"
         ]
       },
-      "risk": "high"
+      "risk": "high",
+      "related": [
+        "DriverMonitoringEnabled"
+      ]
     },
     {
       "group": "시작",
@@ -3069,7 +3179,10 @@
       "max": 200,
       "default": 0,
       "unit": 1,
-      "display_unit": "speedSelected"
+      "display_unit": "speedSelected",
+      "related": [
+        "UseLaneLineCurveSpeed"
+      ]
     },
     {
       "group": "레인모드",
@@ -3086,7 +3199,10 @@
       "max": 200,
       "default": 0,
       "unit": 10,
-      "display_unit": "speedKph"
+      "display_unit": "speedKph",
+      "related": [
+        "UseLaneLineSpeed"
+      ]
     },
     {
       "group": "레인모드",
@@ -3255,7 +3371,10 @@
       "max": 2,
       "default": 0,
       "unit": 1,
-      "risk": "high"
+      "risk": "high",
+      "related": [
+        "CanfdBlinkerKick"
+      ]
     },
     {
       "group": "조향일반",
@@ -3340,7 +3459,10 @@
       "default": 0,
       "unit": 1,
       "control": "toggle",
-      "risk": "high"
+      "risk": "high",
+      "related": [
+        "OnnxBsdEnabled"
+      ]
     },
     {
       "group": "조향일반",
@@ -3524,7 +3646,10 @@
       "min": 0,
       "max": 3,
       "default": 0,
-      "unit": 1
+      "unit": 1,
+      "related": [
+        "CanfdHDA2"
+      ]
     },
     {
       "group": "시작",
@@ -3592,7 +3717,10 @@
       "min": 0,
       "max": 1,
       "default": 0,
-      "unit": 1
+      "unit": 1,
+      "related": [
+        "HyundaiCameraSCC"
+      ]
     },
     {
       "group": "시작",
@@ -3840,7 +3968,10 @@
       "min": 40,
       "max": 300,
       "default": 110,
-      "unit": 5
+      "unit": 5,
+      "related": [
+        "SpeedTFFactor"
+      ]
     },
     {
       "group": "차량간격",
@@ -3856,7 +3987,10 @@
       "min": 40,
       "max": 300,
       "default": 120,
-      "unit": 5
+      "unit": 5,
+      "related": [
+        "SpeedTFFactor"
+      ]
     },
     {
       "group": "차량간격",
@@ -3872,7 +4006,10 @@
       "min": 40,
       "max": 300,
       "default": 140,
-      "unit": 5
+      "unit": 5,
+      "related": [
+        "SpeedTFFactor"
+      ]
     },
     {
       "group": "차량간격",
@@ -3888,7 +4025,10 @@
       "min": 40,
       "max": 300,
       "default": 160,
-      "unit": 5
+      "unit": 5,
+      "related": [
+        "SpeedTFFactor"
+      ]
     },
     {
       "group": "차량간격",
@@ -3931,7 +4071,10 @@
           "4 快速跟隨",
           "5 最大跟隨（測試）"
         ]
-      }
+      },
+      "related": [
+        "MyDrivingMode"
+      ]
     },
     {
       "group": "차량간격",
@@ -3977,7 +4120,10 @@
           "4 快速跟隨",
           "5 最大跟隨（測試）"
         ]
-      }
+      },
+      "related": [
+        "LeadAccelResponse"
+      ]
     },
     {
       "group": "차량간격",
@@ -4023,7 +4169,10 @@
           "4 快速跟隨",
           "5 最大跟隨（測試）"
         ]
-      }
+      },
+      "related": [
+        "LeadAccelResponse"
+      ]
     },
     {
       "group": "차량간격",
@@ -4069,7 +4218,10 @@
           "4 快速跟隨",
           "5 最大跟隨（測試）"
         ]
-      }
+      },
+      "related": [
+        "LeadAccelResponse"
+      ]
     },
     {
       "group": "차량간격",
@@ -4115,7 +4267,10 @@
           "4 快速跟隨",
           "5 最大跟隨（測試）"
         ]
-      }
+      },
+      "related": [
+        "LeadAccelResponse"
+      ]
     },
     {
       "group": "차량간격",
@@ -4253,7 +4408,10 @@
       "max": 200,
       "default": 30,
       "unit": 10,
-      "display_unit": "speedKph"
+      "display_unit": "speedKph",
+      "related": [
+        "AutoCurveSpeedFactor"
+      ]
     },
     {
       "group": "감속제어",
@@ -4271,7 +4429,11 @@
       "default": 0,
       "unit": 1,
       "control": "toggle",
-      "risk": "high"
+      "risk": "high",
+      "related": [
+        "VehicleNaviCurveMppControl",
+        "VehicleNaviRampCurveControl"
+      ]
     },
     {
       "group": "감속제어",
@@ -4288,7 +4450,10 @@
       "max": 1,
       "default": 1,
       "unit": 1,
-      "control": "toggle"
+      "control": "toggle",
+      "related": [
+        "VehicleNaviCurveControl"
+      ]
     },
     {
       "group": "감속제어",
@@ -4305,7 +4470,10 @@
       "max": 1,
       "default": 1,
       "unit": 1,
-      "control": "toggle"
+      "control": "toggle",
+      "related": [
+        "VehicleNaviCurveControl"
+      ]
     },
     {
       "group": "감속제어",
@@ -4322,7 +4490,10 @@
       "max": 300,
       "default": 100,
       "unit": 5,
-      "display_unit": "percent"
+      "display_unit": "percent",
+      "related": [
+        "AutoCurveSpeedLowerLimit"
+      ]
     },
     {
       "group": "감속제어",
@@ -4387,7 +4558,10 @@
       "min": 1,
       "max": 4,
       "default": 3,
-      "unit": 1
+      "unit": 1,
+      "related": [
+        "MyDrivingModeAuto"
+      ]
     },
     {
       "group": "가속설정",
@@ -4403,7 +4577,10 @@
       "min": 0,
       "max": 2,
       "default": 0,
-      "unit": 1
+      "unit": 1,
+      "related": [
+        "MyDrivingMode"
+      ]
     },
     {
       "group": "감속제어",
@@ -4419,7 +4596,10 @@
       "min": 0,
       "max": 1,
       "default": 0,
-      "unit": 1
+      "unit": 1,
+      "related": [
+        "SignalAssistMode"
+      ]
     },
     {
       "group": "감속제어",
@@ -4503,7 +4683,10 @@
       "min": 0,
       "max": 3,
       "default": 2,
-      "unit": 1
+      "unit": 1,
+      "related": [
+        "VehicleNaviCanControl"
+      ]
     },
     {
       "group": "감속제어",
@@ -4541,7 +4724,11 @@
           "攝影機和減速帶按路徑"
         ]
       },
-      "risk": "high"
+      "risk": "high",
+      "related": [
+        "VehicleSpeedCameraControlMode",
+        "AutoNaviSpeedCtrlMode"
+      ]
     },
     {
       "group": "감속제어",
@@ -4617,7 +4804,10 @@
       "control": "toggle",
       "risk": "high",
       "detail_parent": "VehicleNaviDecelCancel",
-      "detail_section": "camera"
+      "detail_section": "camera",
+      "related": [
+        "AutoNaviSpeedCtrlMode"
+      ]
     },
     {
       "group": "감속제어",
@@ -4677,7 +4867,10 @@
       "control": "toggle",
       "risk": "high",
       "detail_parent": "VehicleNaviDecelCancel",
-      "detail_section": "camera"
+      "detail_section": "camera",
+      "related": [
+        "VehicleNaviDecelCancelMobileZone"
+      ]
     },
     {
       "group": "감속제어",
@@ -4695,7 +4888,10 @@
       "default": 0,
       "unit": 1,
       "control": "toggle",
-      "risk": "high"
+      "risk": "high",
+      "related": [
+        "AutoNaviSpeedSafetyFactor"
+      ]
     },
     {
       "group": "감속제어",
@@ -4732,7 +4928,10 @@
           "加速踏板忽略減速",
           "加速時暫停"
         ]
-      }
+      },
+      "related": [
+        "VehicleSpeedCameraDistanceTime"
+      ]
     },
     {
       "group": "감속제어",
@@ -4748,7 +4947,10 @@
       "min": 10,
       "max": 200,
       "default": 60,
-      "unit": 1
+      "unit": 1,
+      "related": [
+        "VehicleSpeedCameraControlMode"
+      ]
     },
     {
       "group": "감속제어",
@@ -4785,7 +4987,10 @@
       "max": 50,
       "default": 1,
       "unit": 1,
-      "display_unit": "timeSec"
+      "display_unit": "timeSec",
+      "related": [
+        "AutoNaviSpeedBumpSpeed"
+      ]
     },
     {
       "group": "감속제어",
@@ -4802,7 +5007,10 @@
       "max": 100,
       "default": 35,
       "unit": 5,
-      "display_unit": "speedKph"
+      "display_unit": "speedKph",
+      "related": [
+        "AutoNaviSpeedBumpTime"
+      ]
     },
     {
       "group": "감속제어",
@@ -4868,7 +5076,10 @@
       "min": 0,
       "max": 3,
       "default": 1,
-      "unit": 1
+      "unit": 1,
+      "related": [
+        "MapTurnSpeedFactor"
+      ]
     },
     {
       "group": "감속제어",
@@ -4902,7 +5113,10 @@
       "max": 300,
       "default": 100,
       "unit": 10,
-      "display_unit": "percent"
+      "display_unit": "percent",
+      "related": [
+        "TurnSpeedControlMode"
+      ]
     },
     {
       "group": "감속제어",
@@ -4973,7 +5187,10 @@
           "2 僅車道線/路徑",
           "3 隱藏兩者"
         ]
-      }
+      },
+      "related": [
+        "ShowCameraWithCluster"
+      ]
     },
     {
       "group": "화면",
@@ -5020,7 +5237,10 @@
           "關閉",
           "啟用（TURZX）"
         ]
-      }
+      },
+      "related": [
+        "ClusterHudDebug"
+      ]
     },
     {
       "group": "외부 HUD",
