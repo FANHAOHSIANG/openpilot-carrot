@@ -446,3 +446,9 @@ Automatic CAN diagnostic logs are generated only when currently received vehicle
 [Back to Understanding Settings](settings.md)
 
 See [lane preparation](lane-change.md#stock-navigation-routes-and-automatic-lane-preparation) for stock-route settings, common CAN-FD support and unverified vehicle conditions.
+
+## Model-based lead and curve prediction
+
+When openpilot is actively controlling speed and the driver is not operating the pedals, a fresh model forecast can refine the radar-matched lead trajectory. Missing, stale, or mismatched evidence keeps the existing radar trajectory. This is not a stand-alone brake-light detector.
+
+The visual curve preview can propose a lower acceleration when the model predicts a sustained turn. It compares its own target with the existing plan and does not add its offset to an existing navigation or OSM braking request. It does not replace the existing map speed caps, route-source selection, or steering curve centering. There is no new setting.
