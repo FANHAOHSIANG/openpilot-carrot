@@ -819,7 +819,7 @@ window.CarrotTranslations.register("zh", {
     model_library_failed: "Scarab 啟動失敗，已改用 CD210。",
     model_library_internal_saved: "已儲存，重新啟動裝置後套用。",
     model_library_external: "外接模型",
-    model_library_internal_help: "未連接外接 GPU 或連線中斷時使用。重開機後套用，首次使用 Scarab 需要編譯。"
+    model_library_internal_help: "未連接外接 GPU 或連線中斷時使用。重開機後套用，首次使用 Scarab 需要編譯。",
     setting_favorite_added: "已新增到收藏",
     setting_favorite_removed: "已從收藏中移除",
     setting_favorites_save_failed: "儲存收藏失敗",
