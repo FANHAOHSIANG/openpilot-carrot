@@ -79,6 +79,7 @@ def test_web_mode_reaches_manager_without_inheriting_boot_lock(tmp_path: Path, e
   web_startup = launch[launch.index("  # Build Params"):launch.index("  FORCE_REBUILD=0")]
   env = os.environ.copy()
   env.pop("CARROT_WEB_EXTERNAL", None)
+  env["CARROT_BIG_MODEL_DIR"] = str(tmp_path / "models")
   if external is not None:
     env["CARROT_WEB_EXTERNAL"] = external
 
@@ -91,6 +92,7 @@ mkdir -p scripts
 printf 'exit 0\n' > scripts/ensure_params_build.sh
 exec 9>boot.lock
 export CARROT_BOOT_LOCK_FD=9
+flock() { test "$1" = /tmp/big_model_selection.lock; shift; "$@"; }
 run_startup_command() { "$@"; }
 start_carrot_web() {
   command bash -c 'printf "web=%s\n" "${CARROT_WEB_EXTERNAL-unset}"'
