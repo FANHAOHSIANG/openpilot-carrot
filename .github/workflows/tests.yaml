@@ -4,7 +4,11 @@ on:
   push:
     branches:
       - carrot-wip
-  #pull_request:
+  pull_request:
+    branches: [carrot-wip]
+    paths:
+      - '.github/workflows/tests.yaml'
+      - 'tools/setup_dependencies.sh'
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -117,6 +121,9 @@ jobs:
         with:
           submodules: true
       - run: ./tools/op.sh setup
+        env:
+          # uv 0.14 rejects the pinned Cap'n Proto wheel's capnpc-c++ entry point.
+          CARROT_CI_UV_VERSION: "0.13.17"
       - name: Build openpilot
         run: scons
       - name: Execute the SCons-built internal model and camera warps
