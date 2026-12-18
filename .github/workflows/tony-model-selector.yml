@@ -7,6 +7,7 @@ on:
     paths:
       - 'openpilot/selfdrive/modeld/**'
       - 'openpilot/common/sunny_models.py'
+      - 'openpilot/common/tests/test_egpu_diagnostics.py'
       - 'openpilot/selfdrive/carrot/server/**/driving_models.py'
       - 'openpilot/selfdrive/carrot/server/tests/test_driving_models.py'
       - 'openpilot/selfdrive/carrot/web/**/driving_models.*'
@@ -49,6 +50,8 @@ jobs:
             openpilot/selfdrive/modeld/tests/test_openpilot10.py \
             openpilot/selfdrive/modeld/tests/test_egpu_power_guard.py \
             openpilot/selfdrive/carrot/server/tests/test_driving_models.py
+      - name: eGPU startup diagnostics
+        run: python -m pytest -c /dev/null --noconftest -q openpilot/common/tests/test_egpu_diagnostics.py
       - name: Carrot Web
         working-directory: openpilot/selfdrive/carrot/web
         run: node --test tests/driving_models.test.mjs tests/egpu_model*.test.mjs tests/model_library.test.mjs

@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from openpilot.common import egpu_diagnostics as diag
+from openpilot.selfdrive.modeld.driving_selection import DrivePlan, choices, library
 
 
 @pytest.fixture
@@ -144,14 +145,27 @@ def test_recovery_capture_uses_standalone_reporter_and_survives_timeout(tmp_path
   assert len(calls) == 2 and path.read_text() == 'recovery pane'
 
 
-@pytest.mark.parametrize('present,compiled,failed,pending,expected', [
-  (True, False, False, '', 'egpu_error'),
-  (True, True, True, '', 'egpu_error'),
-  (True, False, False, 'spi_error', 'spi_error'),
-  (True, True, False, '', ''),
-  (False, False, False, '', ''),
+@pytest.mark.parametrize('present,compiled,failed,pending,expected,internal_only', [
+  (True, False, False, '', 'egpu_error', False),
+  (True, True, True, '', 'egpu_error', False),
+  (True, False, False, 'spi_error', 'spi_error', False),
+  (True, True, False, '', '', False),
+  (False, False, False, '', '', False),
+  (True, False, False, '', '', True),
+  (True, True, True, 'spi_error', 'spi_error', True),
 ])
-def test_startup_report_request_without_gpu_work(present, compiled, failed, pending, expected):
+def test_startup_report_request_without_gpu_work(monkeypatch, present, compiled, failed, pending, expected, internal_only):
+  # Execute the real selector in the isolated startup fragment, without using
+  # persistent model preferences, the live model heartbeat, or GPU hardware.
+  profile = {'small': 'cd210', 'large': 'n16', 'primary': 'internal'} if internal_only else None
+  monkeypatch.setattr(choices, 'drive_selection', lambda: profile)
+  monkeypatch.setattr(choices, 'DriveStatus', lambda: SimpleNamespace(report=lambda *_: None))
+  monkeypatch.setattr(library, 'effective_id', lambda: 'n16')
+
+  def compiled_path():
+    assert not internal_only
+    return 'model.pkl' if compiled else None
+
   source = Path('openpilot/selfdrive/modeld/modeld.py')
   tree = ast.parse(source.read_text(encoding='utf-8'))
   queue = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'queue_usbgpu_error_tmux')
@@ -170,10 +184,12 @@ def test_startup_report_request_without_gpu_work(present, compiled, failed, pend
     def put(self, key, value):
       values[key] = value
     put_bool = put
-  namespace = {'Params': Params, 'cloudlog': SimpleNamespace(warning=lambda *a: None, exception=lambda *a: None),
+  namespace = {'Params': Params, 'DrivePlan': DrivePlan,
+               'cloudlog': SimpleNamespace(warning=lambda *a: None, exception=lambda *a: None),
                'USBGPU_TMUX_ERROR_REASON': 'egpu_error', 'usbgpu_present': lambda: present,
-               'usbgpu_compiled_path': lambda: 'model.pkl' if compiled else None}
+               'usbgpu_compiled_path': compiled_path}
   exec(compile(ast.Module(body=[queue, main], type_ignores=[]), str(source), 'exec'), namespace)
   namespace['main']()
   assert values['CarrotException'] == expected
+  assert values['UsbGpuCompiled'] is (compiled and not internal_only)
   assert values['UsbGpuActive'] is False
