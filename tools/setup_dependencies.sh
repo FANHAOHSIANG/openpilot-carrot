@@ -134,17 +134,35 @@ function install_python_deps() {
 
   cd "$ROOT"
 
-  if ! command -v "uv" > /dev/null 2>&1; then
-    echo "installing uv..."
-    # TODO: outer retry can be removed once https://github.com/axodotdev/cargo-dist/pull/2311 is merged
-    retry 3 sh -c 'curl --retry 5 --retry-delay 5 --retry-all-errors -LsSf https://astral.sh/uv/install.sh | UV_GITHUB_TOKEN="${GITHUB_TOKEN:-}" sh'
-    UV_BIN="$HOME/.local/bin"
-    PATH="$UV_BIN:$PATH"
-  fi
+  local ci_uv_version="${CARROT_CI_UV_VERSION:-}"
+  if [[ -n "$ci_uv_version" ]]; then
+    # Use the tested installer for the frozen lock's Cap'n Proto wheel.
+    if [[ ! "$ci_uv_version" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]; then
+      echo "Invalid CARROT_CI_UV_VERSION: $ci_uv_version" >&2
+      return 1
+    fi
+    echo "installing pinned uv ${ci_uv_version}..."
+    retry 3 bash -o pipefail -c 'curl --retry 5 --retry-delay 5 --retry-all-errors -LsSf "https://astral.sh/uv/$1/install.sh" | UV_GITHUB_TOKEN="${GITHUB_TOKEN:-}" UV_INSTALL_DIR="$HOME/.local/bin" UV_NO_MODIFY_PATH=1 sh' _ "$ci_uv_version"
+    PATH="$HOME/.local/bin:$PATH"
+    local installed_uv
+    installed_uv="$(uv --version)"
+    if [[ "$installed_uv" != "uv $ci_uv_version" && "$installed_uv" != "uv $ci_uv_version "* ]]; then
+      echo "Expected uv $ci_uv_version, got $installed_uv" >&2
+      return 1
+    fi
+  else
+    if ! command -v "uv" > /dev/null 2>&1; then
+      echo "installing uv..."
+      # TODO: outer retry can be removed once https://github.com/axodotdev/cargo-dist/pull/2311 is merged
+      retry 3 sh -c 'curl --retry 5 --retry-delay 5 --retry-all-errors -LsSf https://astral.sh/uv/install.sh | UV_GITHUB_TOKEN="${GITHUB_TOKEN:-}" sh'
+      UV_BIN="$HOME/.local/bin"
+      PATH="$UV_BIN:$PATH"
+    fi
 
-  echo "updating uv..."
-  # ok to fail, can also fail due to installing with brew
-  uv self update || true
+    echo "updating uv..."
+    # ok to fail, can also fail due to installing with brew
+    uv self update || true
+  fi
 
   echo "installing python packages..."
   uv sync --frozen --all-extras
