@@ -52,7 +52,7 @@ def read_appearance(params):
         return DEFAULT
     try:
         style = params.get("ClusterC4HudStyle")
-        if type(style) is not int or not 0 < style < len(STYLES):
+        if type(style) is not int or not 0 <= style < len(STYLES):
             return DEFAULT
         # New speed-driven layer is independent of the sustained-acceleration
         # gate. A missing key on an older Params build preserves the old look.
@@ -61,6 +61,9 @@ def read_appearance(params):
         except Exception:
             cruise = 0
         cruise = cruise if type(cruise) is int and cruise in (1, 2) else 0
+        # Original retains native materials and has no sustained-acceleration effect.
+        if style == 0:
+            return Appearance(cruise=cruise)
         flow = params.get("ClusterC4HudWarpStyle")
         if type(flow) is not int or flow not in (1, 2):
             return Appearance(style, cruise=cruise)
