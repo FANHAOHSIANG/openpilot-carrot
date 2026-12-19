@@ -6,7 +6,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT), str(ROOT / "openpilot/selfdrive/carrot/cluster")]
-from c4_hud_style import Appearance, DEFAULT, FlowGate, read_appearance
+from c4_hud_style import Appearance, DEFAULT, FlowGate, STYLES, read_appearance
 from cluster_live import OpenpilotLiveSource, standby_state
 from openpilot.selfdrive.carrot.server.services.hud_effect_settings import validate_hud_effect_update
 
@@ -208,14 +208,15 @@ def test_independent_cruise_gate_preserves_strong_acceleration_threshold():
     assert normal.amount == 0
 
 
-def test_original_theme_honors_explicit_cruise_without_enabling_warp(monkeypatch):
+@pytest.mark.parametrize("style_id", range(len(STYLES)), ids=STYLES)
+def test_each_theme_honors_explicit_cruise_without_enabling_warp(monkeypatch, style_id):
     from unittest.mock import Mock
     import cluster_renderer as native
     import hud_ar_finish
 
-    a = read_appearance({"ClusterC4HudStyle": 0, "ClusterC4HudCruiseFlow": 2,
-                         "ClusterC4HudWarpStyle": 2})
-    assert a == Appearance(style=0, cruise=2)
+    a = read_appearance({"ClusterC4HudStyle": style_id, "ClusterC4HudCruiseFlow": 2,
+                         "ClusterC4HudWarpStyle": 2 if style_id == 0 else 0})
+    assert a == Appearance(style=style_id, cruise=2)
 
     renderer = native.ClusterUiRenderer(width=1920, height=462, screen_mode=0)
     renderer.show_indicator_info = False
@@ -231,7 +232,7 @@ def test_original_theme_honors_explicit_cruise_without_enabling_warp(monkeypatch
     steady = sample(12., c4_appearance=a, accel_mps2=0.)
 
     renderer.render(steady, (False, False))
-    assert renderer._c4_style == 0
+    assert renderer._c4_style == style_id
     assert renderer._c4_gate.amount == 0
     assert renderer._c4_cruise.amount > 0
     assert stroke.call_count > 0

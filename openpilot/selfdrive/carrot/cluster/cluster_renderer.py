@@ -1898,7 +1898,7 @@ class ClusterUiRenderer:
                 self._c4_gate.step(state, now, context)
                 self._c4_cruise.step(
                     state.speed_kph, now, state.c4_received,
-                    enabled=bool(appearance.cruise and appearance.style in (0, 1, 4, 5, 6, 7, 8, 10)
+                    enabled=bool(appearance.cruise and 0 <= appearance.style < len(STYLES)
                                  and cruise_eligible(state, now, state.c4_received,
                                                      state.c4_fresh_until, "ego_brake_lights")),
                     context=(appearance.style, appearance.cruise, context))
