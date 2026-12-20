@@ -27,7 +27,7 @@ from openpilot.selfdrive.modeld.jetlink.scheduling import UsbCompletionPriority
 from openpilot.selfdrive.modeld.jetlink.contracts import BEHAVIOR_COND, JETSON_SPEC, model_name
 from openpilot.selfdrive.modeld.jetlink.selection import ModelChanged, check_loaded
 from openpilot.selfdrive.modeld.jetlink.startup import (CAPABILITY as BOOT_UPDATE_CAPABILITY, wait_for_boot_update,
-                                                       RuntimeHandoff, ConnectionStartup)
+                                                       RuntimeHandoff, ConnectionStartup, same_signed_release)
 from jetlink.client import JetlinkClient
 from jetlink.transport.base import LinkError, LinkTimeout
 from jetlink.transport.ffs import FfsTransport
@@ -316,7 +316,7 @@ def _serve_local(listener, client, peer, publisher, phase, wifi=None, blinker=No
     with connection:
       connection.settimeout(.1 if blinker is not None else .5)
       from jetlink import deferred_map
-      reader = PacketReader(REQUEST.size + spec.warped_nbytes + spec.packed_nbytes + deferred_map.META.size)
+      reader = PacketReader(REQUEST.size + spec.warped_nbytes + spec.wire_packed_nbytes + deferred_map.META.size)
       from openpilot.selfdrive.modeld.jetlink import shared_input
       shared = None
       first_request = True
@@ -331,6 +331,9 @@ def _serve_local(listener, client, peer, publisher, phase, wifi=None, blinker=No
         compact_reply = client.output_projection_available
         deferred_available = bool(getattr(client, 'deferred_map_available', False))
         hello = {'spec': spec.to_dict(), 'peer': peer, shared_input.CAPABILITY: shared_input.supported()}
+        from jetlink import parallax_wire as px
+        if spec.sha256 == px.MODEL_SHA:
+          hello[px.CAPABILITY] = px.SPEC_SHA
         if compact_reply:
           hello[projection.IPC_CAPABILITY] = projection.descriptor()
         if deferred_available:
@@ -372,7 +375,7 @@ def _serve_local(listener, client, peer, publisher, phase, wifi=None, blinker=No
           first_request = False
           wire_request_bytes = 4 + len(request)
           nav_meta = None
-          base_sizes = [REQUEST.size + spec.warped_nbytes + spec.packed_nbytes]
+          base_sizes = [REQUEST.size + spec.warped_nbytes + spec.wire_packed_nbytes]
           if shared is not None:
             base_sizes.append(shared_input.TOKEN.size)
           for base_size in base_sizes:
@@ -384,11 +387,11 @@ def _serve_local(listener, client, peer, publisher, phase, wifi=None, blinker=No
           if shared_request:
             frame, reset, source_sof, images, packed = shared.read(request)
           else:
-            if len(request) != REQUEST.size + spec.warped_nbytes + spec.packed_nbytes:
+            if len(request) != REQUEST.size + spec.warped_nbytes + spec.wire_packed_nbytes:
               raise ValueError('invalid local inference request')
             frame, reset, source_sof = REQUEST.unpack_from(request)
             images = np.frombuffer(request, np.uint8, spec.warped_nbytes, REQUEST.size).reshape(spec.warped_shape)
-            packed = np.frombuffer(request, np.float32, spec.packed_nelem, REQUEST.size + spec.warped_nbytes)
+            packed = np.frombuffer(request, np.float32, spec.wire_packed_nelem, REQUEST.size + spec.warped_nbytes)
           if (reset not in range(8) or (reset & projection.IPC_FLAG and not compact_reply) or
               bool(reset & deferred_map.IPC_FLAG) != (nav_meta is not None) or
               (nav_meta is not None and not deferred_available)):
@@ -494,6 +497,16 @@ def _serve_local(listener, client, peer, publisher, phase, wifi=None, blinker=No
     last_ping = time.monotonic()
 
 
+def initial_protocol(mode):
+  # The pinned Parallax server and its boot updater both speak v2. Avoid a
+  # failed v3 HELLO and USB re-enumeration, retaining normal retry negotiation.
+  from jetlink.parallax_wire import MODEL_SHA
+  choice = ProtocolChoice()
+  if mode == 'usb' and choice.automatic and JETSON_SPEC.sha256 == MODEL_SHA:
+    choice.version = 2
+  return choice
+
+
 def main():
   global TRANSPORT_MODE, SESSION_MODE, ACTIVE_UDC, SESSION_DETACHED
   logging.basicConfig(level=logging.INFO)
@@ -501,7 +514,7 @@ def main():
   TRANSPORT_MODE = transport_mode(wifi_enabled=Params().get(JETLINK_WIFI_PARAM))
   SESSION_MODE = TRANSPORT_MODE
   ACTIVE_UDC, SESSION_DETACHED = None, False
-  protocol = ProtocolChoice()
+  protocol = initial_protocol(TRANSPORT_MODE)
   if TRANSPORT_MODE in ('ios', 'android', 'wifi'):
     if protocol.version != 3:
       raise ValueError('Phone Jetlink mode requires protocol 3')
@@ -554,7 +567,7 @@ def main():
         mobile_unavailable = False
         ACTIVE_UDC, SESSION_DETACHED = None, False
         # Forget a previous host's wire choice after a physical detach.
-        protocol = ProtocolChoice()
+        protocol = initial_protocol(TRANSPORT_MODE)
         if TRANSPORT_MODE in ('ios', 'android'):
           protocol.automatic = False
         if cleanup_error:
@@ -570,6 +583,7 @@ def main():
       transport = None
       usb_priority = UsbCompletionPriority()
       preparing = False
+      handed_off = False
       startup.begin(time.monotonic())
       try:
         publish('connecting', peer=peer, protocol=protocol.version)
@@ -656,9 +670,15 @@ def main():
           ACTIVE_UDC = udc
         if TRANSPORT_MODE != 'wifi' and peer.get(WIFI_CAPABILITY) is True:
           wifi = WifiPublisher()
-          # Provision before ensure_engine: a new host may need Internet to
-          # fetch its first model. This is outside every model frame deadline.
-          wifi.send(client, initial=True)
+          # No network is needed to confirm a matching signed pin. Keep
+          # provisioning in the worker and pump it during normal operation.
+          # Unknown, changed, USB-only and development pins retain the wait.
+          started = time.monotonic()
+          wait_wifi = not same_signed_release(peer)
+          wifi = WifiPublisher()
+          wifi.send(client, initial=wait_wifi)
+          log.info('jetlink_boot wifi_wait=%s seconds=%.3f gate=%s', wait_wifi, time.monotonic()-started,
+                   peer.get(BOOT_UPDATE_CAPABILITY) is True)
         tony_spec = sunny_models.jetlink_spec(sunny_models.drive_selection())
         if tony_spec is None:
           wait_for_boot_update(client, peer, wifi, host_attached, publish)
@@ -688,16 +708,22 @@ def main():
           owner.enable_read_pipeline()
         # Warm independently of camera/modeld; every real session resets state.
         usb_priority.start(peer, bulk_usb=transport is owner)
-        packed = np.zeros(spec.packed_nelem, np.float32)
-        if spec.extra_inputs == ('behavior_cond',):
-          packed[-1] = BEHAVIOR_COND  # reviewed float is last in the protocol-3 payload
-        blank = np.zeros(spec.warped_shape, np.uint8)
-        for frame in range(10):
-          client.infer(blank, packed, frame, reset=True)
+        from jetlink import parallax_wire as px
+        if px.V8 and spec.sha256 == px.MODEL_SHA and params.get_int('CarrotCruiseMode') in (1, 2, 3):
+          from openpilot.selfdrive.modeld.jetlink.noo_v8 import warm_parallax
+          log.warning('Jetlink v8 synthetic Parallax warmup before IPC: %s', warm_parallax(client))
+        else:
+          packed = np.zeros(spec.wire_packed_nelem, np.float32)
+          if spec.extra_inputs == ('behavior_cond',):
+            packed[-1] = BEHAVIOR_COND  # reviewed float is last in the protocol-3 payload
+          blank = np.zeros(spec.warped_shape, np.uint8)
+          for frame in range(10):
+            client.infer(blank, packed, frame, reset=True)
         log.info('Jetlink ready: %s', peer)
         startup.ready_once = True
         serve_local(listener, client, peer, wifi)
       except RuntimeHandoff as exc:
+        handed_off = True
         log.info('%s', exc)
         publish('connecting', peer=peer, preparation={'stage': 'runtime-handoff'})
       except PreparationDeferred as exc:
@@ -743,7 +769,7 @@ def main():
           cable = owner = None
         peer = None
         SESSION_MODE = TRANSPORT_MODE
-      time.sleep(2)
+      time.sleep(.25 if handed_off and TRANSPORT_MODE == 'usb' else 2)
   finally:
     close_resources(cable, owner, listener)
     Path(SOCKET).unlink(missing_ok=True)

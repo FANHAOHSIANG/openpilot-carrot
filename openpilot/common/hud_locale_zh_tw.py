@@ -9,6 +9,10 @@ from string import Formatter
 
 
 ALERT_TRANSLATIONS = {
+  'SCC Controller Fault': '智慧定速控制器故障',
+  'SCC Lead Data Frozen': '智慧定速前車資料停止更新',
+  'SCC Lead Data Unavailable': '智慧定速前車資料無法取得',
+  'Forward Collision-Avoidance Fault': '前方防碰撞輔助故障',
   'System Unresponsive': '系統無回應',
   'Reboot Device': '重新啟動裝置',
   'Waiting to start': '等待開始',
