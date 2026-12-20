@@ -67,6 +67,20 @@ class SharedHudFlowTests(unittest.TestCase):
                             self.assertFalse(any(l-pad+1e-6<px<r+pad-1e-6 and top-pad+1e-6<py<bottom+pad-1e-6
                                                 for l,top,r,bottom in boxes))
 
+    def test_c4_cruise_visibility_keeps_the_same_geometry(self):
+        def luma(rgb):
+            return sum(c*w for c,w in zip(rgb,(.2126,.7152,.0722)))
+        for level in ("low","medium"):
+            for night,bg in ((False,180),(True,25)):
+                args=(.38,.39,(30/130)**.55,(154,188,211),night,1124/1920,level)
+                old=cruise_streaks(*args)
+                new=cruise_streaks(*args,c4_contrast=True)
+                self.assertTrue(old)
+                self.assertEqual({line[:5] for line in old},{line[:5] for line in new})
+                # Compare the strongest visible core on simulated panel tones.
+                contrast=lambda lines:max(abs(luma(line[5])-bg)*line[6]/255 for line in lines)
+                self.assertGreater(contrast(new),contrast(old)*1.30)
+
     def test_ar_only_art_is_bounded(self):
         self.assertEqual(len(grid_segments()),18)
         for x,y,xx,yy,a in grid_segments():

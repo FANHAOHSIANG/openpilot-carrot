@@ -2999,7 +2999,8 @@ class ClusterUiRenderer:
             lines = monitor_safe_segments(
                 cruise_streaks(cx, self._c4_cruise.phase, self._c4_cruise.amount,
                                cruise_accent, night, right,
-                               "low" if state.c4_appearance.cruise == 1 else "medium"),
+                               "low" if state.c4_appearance.cruise == 1 else "medium",
+                               c4_contrast=True),
                 boxes, width, height)
         from hud_ar_finish import draw_flow_stroke
         for x,y,xx,yy,thickness,rgb,alpha in lines:
