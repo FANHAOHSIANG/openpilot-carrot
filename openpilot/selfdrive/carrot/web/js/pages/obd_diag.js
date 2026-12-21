@@ -3,6 +3,24 @@
 // next reworked.
 (() => {
   const t = (key, ko) => (typeof getUIText === "function" ? getUIText(`obd_${key}`, ko) : ko);
+  const detail = (value) => {
+    if (typeof value !== "string" || !value) return value;
+    const translated = t(`detail_${value}`, value);
+    if (translated !== value) return translated;
+    const negative = value.match(/^(거부) ([0-9A-F]{2}): (.+)$/);
+    if (negative) return `${t("detail_거부", negative[1])} ${negative[2]}: ${detail(negative[3])}`;
+    const prefix = value.match(/^(알 수 없는 응답|동글 연결 안 됨|허용되지 않는 요청)(.+)$/);
+    return prefix ? `${t(`detail_${prefix[1]}`, prefix[1])}${prefix[2]}` : value;
+  };
+  const statusText = (s) => {
+    if (!s.running) {
+      const key = !s.enabled ? "pick" : !s.onroad ? "ignition" : "starting";
+      return t(`status_${key}`, s.message);
+    }
+    const state = s.live.state || "";
+    if (state.startsWith("error:")) return `${t("status_error", "error")}: ${detail(state.slice(6))}`;
+    return t(`status_${state}`, state);
+  };
   const TABS = [["live", "실시간"], ["cells", "셀"], ["ecu", "ECU 데이터"], ["obd", "OBD 표준"], ["dtc", "고장코드"], ["info", "모듈 정보"], ["link", "연결"]];
   const LIVE = [
     ["socBms", "SOC (BMS)", "%", 1], ["socDisplay", "SOC (표시)", "%", 1], ["soh", "SOH", "%", 1],
@@ -41,7 +59,7 @@
 
   async function post(path, payload) {
     const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
-    if (!r.ok) throw new Error(await r.text());
+    if (!r.ok) throw new Error(detail(await r.text()));
     return r.json();
   }
 
@@ -58,8 +76,8 @@
   function decodedText(d) {
     if (d == null) return "";
     if (typeof d !== "object") return String(d);
-    if ("value" in d) return `${d.name ?? ""} ${d.value}${d.unit ? ` ${d.unit}` : ""}`.trim();
-    return Object.entries(d).map(([k, v]) => `${k}=${Array.isArray(v) ? `[${v.map((x) => (Array.isArray(x) ? x.join("/") : x)).join(", ")}]` : v}`).join("  ");
+    if ("value" in d) return `${detail(d.name) ?? ""} ${d.value}${d.unit ? ` ${d.unit}` : ""}`.trim();
+    return Object.entries(d).map(([k, v]) => `${t(k, k)}=${Array.isArray(v) ? `[${v.map((x) => (Array.isArray(x) ? x.join("/") : x)).join(", ")}]` : v}`).join("  ");
   }
 
   function hexDiff(key, hx) {
@@ -78,7 +96,7 @@
 
   function renderLive(live) {
     const rows = (live.profile === "ice" ? LIVE_ICE : LIVE).map(([k, label, unit, d, noKey]) => [t(k, label), `${num(live[k], d)} ${unit}${noKey && live[noKey] ? ` (#${live[noKey]})` : ""}`]);
-    (live.tires || []).forEach((tire, i) => rows.push([`${t("tire", "타이어")} ${WHEELS[i]}`, `${num(tire[0], 1)} psi · ${num(tire[1], 0)} °C`]));
+    (live.tires || []).forEach((tire, i) => rows.push([i < WHEELS.length ? t(`wheel_${WHEELS[i]}`, `${t("tire", "타이어")} ${WHEELS[i]}`) : t("tire", "타이어"), `${num(tire[0], 1)} psi · ${num(tire[1], 0)} °C`]));
     body().replaceChildren(table(rows));
   }
 
@@ -89,18 +107,18 @@
     const avg = v.length ? v.reduce((a, b) => a + b, 0) / v.length : NaN;
     if (v.length) {
       const max = Math.max(...v), min = Math.min(...v);
-      out.push(el("p", `${t("cellSummary", "셀")} ${v.length}${t("count", "개")} · 평균 ${avg.toFixed(3)} V · 최고 ${max.toFixed(2)} · 최저 ${min.toFixed(2)} · 편차 ${((max - min) * 1000).toFixed(0)} mV`));
+      out.push(el("p", `${t("cellSummary", "셀")} ${v.length}${t("count", "개")} · ${t("avg", "평균")} ${avg.toFixed(3)} V · ${t("max", "최고")} ${max.toFixed(2)} · ${t("min", "최저")} ${min.toFixed(2)} · ${t("delta", "편차")} ${((max - min) * 1000).toFixed(0)} mV`));
     }
     if (fin(live.deteriorationMin)) {
-      const at = (n) => (n ? ` (셀 #${n} · M${String(Math.ceil(n / PER_MODULE)).padStart(2, "0")})` : "");
-      out.push(el("p", `${t("detSummary", "열화도")} 최저 ${live.deteriorationMin.toFixed(1)} %${at(live.deteriorationMinCellNo)} · 최고 ${num(live.deteriorationMax, 1)} %${at(live.deteriorationMaxCellNo)} · SOH ${num(live.soh, 1)} %`));
+      const at = (n) => (n ? ` (${t("cell", "셀")} #${n} · M${String(Math.ceil(n / PER_MODULE)).padStart(2, "0")})` : "");
+      out.push(el("p", `${t("detSummary", "열화도")} ${t("min", "최저")} ${live.deteriorationMin.toFixed(1)} %${at(live.deteriorationMinCellNo)} · ${t("max", "최고")} ${num(live.deteriorationMax, 1)} %${at(live.deteriorationMaxCellNo)} · SOH ${num(live.soh, 1)} %`));
     }
     if (det.some(fin)) {  // same tile look as the 192-cell grid (owner 12-08): one tile per module, % with color
       const grid = el("div", null, "obd-cells obd-det-grid");
       det.slice(0, MODULES).forEach((x, m) => {
         const c = el("div", null, fin(x) ? detClass(x) : "");
         c.append(el("small", `M${String(m + 1).padStart(2, "0")}`), el("b", fin(x) ? x.toFixed(1) : "-"));
-        c.title = `M${String(m + 1).padStart(2, "0")} · 셀 #${m * PER_MODULE + 1}~${(m + 1) * PER_MODULE}`;
+        c.title = `M${String(m + 1).padStart(2, "0")} · ${t("cell", "셀")} #${m * PER_MODULE + 1}~${(m + 1) * PER_MODULE}`;
         grid.append(c);
       });
       out.push(el("h3", t("detGrid", "열화도 (모듈 32, %)")), grid);
@@ -149,10 +167,10 @@
   function renderLink(s) {
     const live = s.live || {};
     body().replaceChildren(table([
-      [t("picked", "OBD2 동글 선택"), s.enabled ? "ON" : "OFF"], [t("onroad", "시동"), s.onroad ? "ON" : "OFF"],
-      [t("state", "obdd 상태"), live.state || s.message], [t("connected", "연결"), live.connected ? "예" : "아니오"],
+      [t("picked", "OBD2 동글 선택"), s.enabled ? t("on", "ON") : t("off", "OFF")], [t("onroad", "시동"), s.onroad ? t("on", "ON") : t("off", "OFF")],
+      [t("state", "obdd 상태"), statusText(s)], [t("connected", "연결"), live.connected ? t("yes", "예") : t("no", "아니오")],
       [t("dongle", "동글"), live.dongle || "-"], ["MAC", live.mac || "-"], [t("qps", "조회/초"), live.qps ?? "-"],
-      [t("lastError", "마지막 오류"), live.lastError || "-"],
+      [t("lastError", "마지막 오류"), detail(live.lastError) || "-"],
     ]), howTo());
   }
 
@@ -184,7 +202,7 @@
         const supported = new Set();
         for (let base = 0; base < 0x100; base += 0x20) {
           const r = await post("/api/obd/request", { ecu, req: `01${base.toString(16).padStart(2, "0").toUpperCase()}` });
-          if (!r.ok) { results.obd.push([`01${base.toString(16)}`, r.error, ""]); break; }
+          if (!r.ok) { results.obd.push([`01${base.toString(16)}`, detail(r.error), ""]); break; }
           (r.decoded?.supported || []).forEach((p) => supported.add(p));
           if (!supported.has(base + 0x20)) break;
         }
@@ -192,7 +210,7 @@
           if (cancel || pid % 0x20 === 0) continue;
           const req = `01${pid.toString(16).padStart(2, "0").toUpperCase()}`;
           const r = await post("/api/obd/request", { ecu, req });
-          results.obd.push([req.slice(2), r.ok ? decodedText(r.decoded) || t("noFormula", "(해석표 없음)") : r.error, r.hex || ""]);
+          results.obd.push([req.slice(2), r.ok ? decodedText(r.decoded) || t("noFormula", "(해석표 없음)") : detail(r.error), r.hex || ""]);
           render();
         }
       }]);
@@ -206,11 +224,11 @@
     const r = results.dtc[e.ecu];
     const box = el("div", null, "obd-ecu");
     const head = el("div", null, "obd-row");
-    head.append(el("strong", `${e.ecu} ${e.name}`), el("span", e.desc, "obd-note"));
+    head.append(el("strong", `${e.ecu} ${e.name}`), el("span", detail(e.desc), "obd-note"));
     const read = btn(t("read", "읽기"), () => runSeq([() => readDtc(e)])); read.disabled = busy; head.append(read);
     box.append(head);
-    if (r?.error) box.append(el("div", r.error, "obd-note"));
-    else if (r?.dtcs) box.append(r.dtcs.length ? table(r.dtcs.map((d) => [`${d.code}-${d.ftb}`, d.status, d.flags.join(", ")])) : el("div", t("noDtc", "고장코드 없음")));
+    if (r?.error) box.append(el("div", detail(r.error), "obd-note"));
+    else if (r?.dtcs) box.append(r.dtcs.length ? table(r.dtcs.map((d) => [`${d.code}-${d.ftb}`, d.status, d.flags.map(detail).join(", ")])) : el("div", t("noDtc", "고장코드 없음")));
     return box;
   }
 
@@ -236,7 +254,7 @@
     });
     all.disabled = busy;
     const blocks = data.meta.ecus.filter((e) => results.info[e.ecu]).map((e) => {
-      const box = el("div", null, "obd-ecu"); box.append(el("strong", `${e.ecu} ${e.name}`), table(Object.entries(results.info[e.ecu]))); return box;
+      const box = el("div", null, "obd-ecu"); box.append(el("strong", `${e.ecu} ${e.name}`), table(Object.entries(results.info[e.ecu]).map(([name, value]) => [detail(name), detail(value)]))); return box;
     });
     body().replaceChildren(all, label, ...blocks);
   }
@@ -245,20 +263,20 @@
     if (!dialog?.open || !data) return;
     dialog.querySelectorAll("[data-tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
     const status = dialog.querySelector("[data-obd=status]");
-    status.textContent = data.running ? `${data.live.state || ""}${busy ? ` · ${t("busy", "조회 중…")}` : ""}` : data.message;
+    status.textContent = data.running && busy ? `${statusText(data)} · ${t("busy", "조회 중…")}` : statusText(data);
     const stop = dialog.querySelector("[data-obd=stop]"); stop.hidden = !busy;
     if (tab === "link") return renderLink(data);
-    if (!data.running) return body().replaceChildren(el("p", data.message, "obd-message"));
+    if (!data.running) return body().replaceChildren(el("p", statusText(data), "obd-message"));
     ({ live: () => renderLive(data.live), cells: () => renderCells(data.live), ecu: renderEcu, obd: renderObd, dtc: renderDtc, info: renderInfo })[tab]();
   }
 
   async function refresh() {
     const r = await fetch(`/api/obd/live${tab === "ecu" ? `?watch=${ecuSel}` : ""}`, { cache: "no-store" });
-    if (!r.ok) throw new Error(await r.text());
+    if (!r.ok) throw new Error(detail(await r.text()));
     data = await r.json();
     // action tabs re-render only on their own progress, so a 1 s refresh does not reset a checkbox or scroll
     if (!["obd", "dtc", "info"].includes(tab) || !dialog.querySelector("[data-obd=body]").childElementCount) render();
-    else dialog.querySelector("[data-obd=status]").textContent = data.running ? `${data.live.state || ""}${busy ? ` · ${t("busy", "조회 중…")}` : ""}` : data.message;
+    else dialog.querySelector("[data-obd=status]").textContent = data.running && busy ? `${statusText(data)} · ${t("busy", "조회 중…")}` : statusText(data);
   }
 
   function open() {

@@ -2,20 +2,20 @@ import { mappingButtons, gestureToken, splitGesture, learnEvents, REMOTE_ACTIONS
 
 const WORDS = {
   zh: {
-    obdHowTitle: "OBD2 轉接器連線", obdSteps: "停穩退出巡航後，掃描並選取 OBD2 轉接器。需要 PIN 時，請走 PIN 配對。", remoteHow: "配對後開啟藍牙遙控器設定。",
+    obdHowTitle: "OBD2 轉接器連線", obdSteps: "將相容的藍牙 ELM327 轉接器插入 OBD2 接頭；若已連到手機診斷 App，請先中斷連線。\n停穩並解除巡航後，按「搜尋裝置（30 秒）」。\n找到轉接器後，按「用作 OBD2 轉接器」。BLE 版通常不必輸入配對碼。\n若轉接器要求 PIN，請選「用作 OBD2 轉接器（PIN 配對）」。\n到「工具 → OBD 診斷器」查看連線狀態。要停止收集資料，選「不使用」。", remoteHow: "要設定遙控器，請選「用作藍牙遙控器」，配對後即可設定按鍵。",
     obdUse: "用作 OBD2 轉接器", obdPinUse: "用作 OBD2 轉接器（PIN 配對）", obdTag: "OBD2 轉接器", obdNone: "未選擇 OBD2 轉接器",
     obdOff: "不使用", remoteUse: "用作藍牙遙控器", remoteSettings: "遙控器設定",
-    forgetConfirm: "要刪除此裝置的配對、搖控對應和 OBD2 設定嗎？", obdHint: "可能是 ELM327（FFF0）",
+    forgetConfirm: "要刪除此裝置的配對、按鍵對應和 OBD2 設定嗎？", obdHint: "可能是 ELM327（FFF0）",
     fwCurrent: "韌體已是最新版本", fwUpdating: "正在更新韌體", fwVerify: "等待驗證韌體更新",
     b1Register: "註冊 B1 自動連線", b1Forget: "解除 B1 自動連線",
     blinkerLeft: "開啟左方向燈", blinkerRight: "開啟右方向燈", blinkRequested: "已轉送方向燈請求",
     doubleEnabled: "啟用雙擊", longEnabled: "啟用長按",
     fastHelp: "兩項皆關閉時，按鍵按下即執行一次。觸控方向在辨識後立即執行，輕觸則在放開時執行。停用的手勢對應設定會保留。",
     blinkHelp: "在支援 Jetson USB-CAN／B1 的車輛上控制實體方向燈。快速輸入相反方向時，待目前閃爍結束後執行最新請求（最多等待 3.2 秒）。方向燈自動控制模式 1／2 會維持在 5 km/h 以下或等於 5 km/h 時啟動的方向燈，直到轉彎完成；再次按同一按鍵可取消。原廠撥桿優先。既有變換車道設定可能會對實際方向燈訊號作出反應。",
-    title: "藍牙遙控器", close: "關閉", scan: "搜尋裝置（30 秒）", on: "啟用藍牙", off: "停用藍牙",
+    title: "藍牙連線", close: "關閉", scan: "搜尋裝置（30 秒）", on: "啟用藍牙", off: "停用藍牙",
     help: "請在車輛靜止且巡航輔助已解除時設定。啟用按鍵對應會攔截該裝置原有的觸控、鍵盤及音量輸入。變換車道仍遵循既有車速、盲區及轉向條件。手機可配對，但不提供通話、音訊或網路功能。",
     empty: "請將裝置切換至配對模式後搜尋。必要時先解除與原手機的連線。",
-    pair: "配對", connect: "連線", disconnect: "中斷連線", forget: "解除配對", paired: "已配對", connected: "已連線",
+    pair: "配對", connect: "連線", disconnect: "中斷連線", forget: "刪除裝置", paired: "已配對", connected: "已連線",
     profile: "輸入類型", generic: "一般鍵盤／HID", enabled: "使用 Carrot 按鍵對應（攔截原始 HID 輸入）",
     save: "儲存按鍵對應", saved: "已儲存", test: "學習／測試按鍵（120 秒）", stop: "結束測試", waiting: "正在準備測試…",
     testing: "測試模式：不會傳送車輛指令。按下並放開按鍵後，輸入會顯示在下方；新按鍵會自動加入清單。",
@@ -130,6 +130,19 @@ const DEFAULTS = { up: "accelCruise", down: "decelCruise", left: "laneLeft", rig
 const ACTIONS = REMOTE_ACTIONS;
 let dialog, state, selected, draft, timer, devicesSignature, busy = false, promptId, dirty = false, openAfterPair = null, obdAfterPair = null;
 const t = (key) => WORDS[typeof LANG !== "undefined" && Object.hasOwn(WORDS, LANG) ? LANG : "zh"][key] || key;
+const ZH_CONNECTION_ERRORS = {
+  "setup requires fresh stationary and disengaged state": "請先停穩車輛並解除巡航輔助。",
+  "Scan for the OBD dongle first": "請先搜尋 OBD2 轉接器。",
+  "Scan for a Carrot-B1 service first": "請先搜尋 Carrot-B1。",
+  "pair devices before configuring input": "請先完成裝置配對，再設定按鍵。",
+  "save the input profile first": "請先儲存輸入類型。",
+  "radio operation timed out": "藍牙操作逾時，請稍後再試。",
+  "same-origin requests only": "請從這台裝置的 Carrot Web 操作。",
+};
+const connectionError = (message) => (
+  typeof message === "string" && (typeof LANG === "undefined" || LANG === "zh") && Object.hasOwn(ZH_CONNECTION_ERRORS, message)
+    ? ZH_CONNECTION_ERRORS[message] : message
+);
 const actionLabel = (action) => t(action === "cancel" ? "cancelCruise" : action);
 const buttonLabel = (base) => {
   if (base.startsWith("key:")) return `${t("keyPrefix")} ${base.slice(4)}`;
@@ -178,7 +191,7 @@ async function api(operation, data) {
 async function run(action) {
   if (busy) return;
   busy = true; lock(); part("error").textContent = "";
-  try { await action(); await refresh(); } catch (error) { part("error").textContent = error.message; }
+  try { await action(); await refresh(); } catch (error) { part("error").textContent = connectionError(error.message); }
   finally { busy = false; lock(); }
 }
 function lock() {
@@ -305,7 +318,7 @@ async function refresh() {
   state = await api();
   part("status").textContent = !state.runtime.stationary ? t("blocked") : state.available ? (state.adapters.some(a => a.discovering) ? t("scanning") : t("ready")) : t("unavailable");
   part("radio").textContent = t(state.radioEnabled ? "off" : "on");
-  part("service").textContent = [state.error, !state.runtime.alive && t("noService"), ...Object.values(state.runtime.errors || {}), state.pair?.error].filter(Boolean).join(" · ");
+  part("service").textContent = [state.error, !state.runtime.alive && t("noService"), ...Object.values(state.runtime.errors || {}), state.pair?.error].filter(Boolean).map(connectionError).join(" · ");
   const firmwareLabel = { current: "fwCurrent", updating: "fwUpdating", "waiting for reboot": "fwVerify", "waiting for build identity": "fwVerify" }[state.b1?.firmware];
   part("b1Status").textContent = state.b1?.address ? ["Carrot-B1", state.b1.address, b1StateLabel(state.b1.state), firmwareLabel && t(firmwareLabel)].filter(Boolean).join(" · ") : "";
   part("b1Forget").hidden = !state.b1?.address;
@@ -351,7 +364,7 @@ function open() {
   let pollFailed = false;
   const poll = async () => {
     try { await refresh(); if (pollFailed) part("error").textContent = ""; pollFailed = false; }
-    catch (error) { pollFailed = true; part("error").textContent = error.message; }
+    catch (error) { pollFailed = true; part("error").textContent = connectionError(error.message); }
     finally { if (dialog.open) timer = setTimeout(poll, 250); }
   }; poll();
 }
