@@ -6,7 +6,7 @@ def finite(v):
     return type(v) in (int, float) and math.isfinite(v)
 
 
-def eligible(state, now, received, deadline, brake_attr):
+def eligible(state, now, received, deadline, brake_attr, *, camera_view_modes=(0,)):
     """Caller supplies source-derived receipt/deadline, never frame creation time."""
     speed = getattr(state, 'speed_kph', None)
     accel = getattr(state, 'accel_mps2', None)
@@ -15,7 +15,8 @@ def eligible(state, now, received, deadline, brake_attr):
     if not (0 <= received <= now < deadline and now-received < .25 and 1 <= speed <= 350 and abs(accel) <= 8):
         return False
     if (not getattr(state, 'onroad', False) or getattr(state, 'gear_text', None) not in ('D', '1', '2', '3', '4', '5', '6', '7', '8')
-            or not getattr(state, 'road_edge_filter_active', False) or getattr(state, 'camera_view_mode', None) != 0
+            or not getattr(state, 'road_edge_filter_active', False)
+            or getattr(state, 'camera_view_mode', None) not in camera_view_modes
             or getattr(state, 'surround_view_active', True) or getattr(state, 'alert', None) is not None
             or getattr(state, brake_attr, None) is not False):
         return False

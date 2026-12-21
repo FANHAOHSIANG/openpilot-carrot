@@ -57,6 +57,8 @@ from cluster_config import (
     AMBER,
     BLUE,
     BLUE_SOFT,
+    CLUSTER_CAMERA_VIEW_MODE_DEFAULT,
+    CLUSTER_CAMERA_VIEW_MODE_EGO_BOTTOM,
     CLUSTER_PANEL_LAYOUT_DRIVING_LEFT,
     CLUSTER_PANEL_LAYOUT_DRIVING_RIGHT,
     CLUSTER_RADAR_INFO_ALL_SPEED,
@@ -1902,7 +1904,9 @@ class ClusterUiRenderer:
                     state.speed_kph, now, state.c4_received,
                     enabled=bool(appearance.cruise and 0 <= appearance.style < len(STYLES)
                                  and cruise_eligible(state, now, state.c4_received,
-                                                     state.c4_fresh_until, "ego_brake_lights")),
+                                                     state.c4_fresh_until, "ego_brake_lights",
+                                                     camera_view_modes=(CLUSTER_CAMERA_VIEW_MODE_DEFAULT,
+                                                                        CLUSTER_CAMERA_VIEW_MODE_EGO_BOTTOM))),
                     context=(appearance.style, appearance.cruise, context))
             else:
                 self._c4_gate.reset()
