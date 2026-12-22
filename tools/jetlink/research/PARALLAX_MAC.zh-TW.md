@@ -46,3 +46,32 @@ python tools/jetlink/research/parallax_mac_preflight.py --jetlink-source /path/t
 已取得官方 Parallax ONNX 766,236,295 bytes，SHA-256 與 pin 一致，
 也由 ONNX 1.23.2 讀出完整模型輸入、輸出、slice、checkpoint 並比對一致；
 實際圖尚未在 CoreML 編譯或推論。沒有修改任何現行 runtime。
+
+## Apple Silicon 離線推論入口（第二階段）
+
+`parallax_mac_coreml.py` 使用同一份固定 Parallax ONNX，走既有 Python
+JetLink 的 macOS CoreML backend，而非修改官方 Swift App，也不啟動 JetLink
+伺服器。先比對來源圖 hash 及完整張量契約，再於獨立暫存目錄編譯、載入，
+以少量合成影像與狀態做 graph-only 檢查。驗證每個輸入與輸出張量名稱、
+形狀、有限值及遞迴狀態回饋；僅回報統計，不輸出任何行車動作。不讀取
+車輛影像、log、CAN、導航或麥克風，不連接 C4，不更改正式模型快取。
+僅在真實 arm64 Mac 上允許 CoreML 路徑，Linux 不會偽報成功。
+
+Linux 測試：
+
+```sh
+python tools/jetlink/research/test_parallax_mac_coreml.py -v
+python tools/jetlink/research/test_parallax_mac_ort_smoke.py -v
+```
+
+後者需要 ONNX、ONNX Runtime；測試真正的 ORT 子程序與小型算術圖，不是
+Parallax 或 Mac 實機。8 個邏輯及拒絕錯誤案例均通過，真正 ORT worker
+算術圖 1 個整合測試通過；連同第一階段 7 個，共 16 個測試。
+Apple Silicon/CoreML 實際編譯、分割放置、完整模型推論時間、官方 App
+專用通訊協定與車輛回退均仍未驗證。本入口不是可部署的替代 JetLink App。
+
+另在 Linux 使用下載後重新核驗的完整 766,236,295 bytes Parallax ONNX，
+執行現有 CoreML backend 實際使用的圖重寫流程（`for_coreml=True`；
+不含 Apple runtime），確認每個輸入/輸出名稱與形狀均未變動，再執行
+ONNX checker，結果通過。這是完整圖的靜態準備驗證，不是 CoreML 編譯
+或推論。可使用 `--prepare-check --model /path/to/pinned.onnx` 重複此檢查。
