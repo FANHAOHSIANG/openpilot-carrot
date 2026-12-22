@@ -113,4 +113,18 @@ def cruise_streaks(cx, phase, amount, accent, night, right, level='medium', *, c
                 for thickness,rgb,gain in ((width+9.,halo,.20),(width+3.,halo,.45),(width,core,1.)):
                     opacity=round(alpha*gain)
                     if opacity: result.append((*seg,thickness,rgb,opacity))
+    if c4_contrast and .28 < cx < .33:
+        # Lower gauges and the center mask meet in narrow split panels.
+        # Add display-only trails in the upper gap; all masks still apply.
+        for i in range(4):
+            u = (phase + i / 4.) % 1.
+            x = .218 - .010 * u
+            y = .270 + .225 * u
+            tail = min(.095, .028 + .060 * amount, y - .260)
+            alpha = cap * amount * min(1., u * 8., (1. - u) * 12.)
+            width = 2.6 + 3. * amount
+            for thickness, rgb, gain in ((width + 9., halo, .20), (width + 3., halo, .45), (width, core, 1.)):
+                opacity = round(alpha * gain)
+                if opacity:
+                    result.append((x + .007, y - tail, x, y, thickness, rgb, opacity))
     return tuple(result[:160])
