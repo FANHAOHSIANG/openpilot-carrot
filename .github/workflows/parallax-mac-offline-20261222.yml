@@ -39,6 +39,8 @@ jobs:
           python tools/jetlink/research/test_parallax_mac_preflight.py -v
           python tools/jetlink/research/test_parallax_mac_coreml.py -v
           python tools/jetlink/research/test_parallax_mac_ort_smoke.py -v
+          python tools/jetlink/research/test_parallax_mac_acceptance.py -v
+          bash -n tools/jetlink/research/Run-Parallax-Mac-Offline.command
       - name: Download public pinned model, verify exact identity
         run: |
           set -euo pipefail
@@ -49,4 +51,4 @@ jobs:
       - name: Offline CoreML synthetic graph check, no vehicle or USB
         run: |
           set -euo pipefail
-          python tools/jetlink/research/parallax_mac_coreml.py --model "$RUNNER_TEMP/parallax.onnx" --frames 3
+          python tools/jetlink/research/parallax_mac_acceptance.py --model "$RUNNER_TEMP/parallax.onnx" --frames 20 --warmup 3 --reference-frames 3

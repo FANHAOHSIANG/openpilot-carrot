@@ -75,3 +75,28 @@ Apple Silicon/CoreML 實際編譯、分割放置、完整模型推論時間、�
 不含 Apple runtime），確認每個輸入/輸出名稱與形狀均未變動，再執行
 ONNX checker，結果通過。這是完整圖的靜態準備驗證，不是 CoreML 編譯
 或推論。可使用 `--prepare-check --model /path/to/pinned.onnx` 重複此檢查。
+
+## 第三階段：同圖 CPU／CoreML 離線比較（2026-12-22）
+
+新增 `parallax_mac_acceptance.py`，以同一份已驗證的 ONNX 和固定合成影像模式，
+先取得獨立 CPU 參考，再比較 CoreML 開始三個量測幀內的每個輸出張量。
+只輸出最大絕對差、RMSE、相對 L2 等統計，不保存原始張量。獨立遞迴狀態
+持續更新；另記錄三次暖機後 20 幀的中位值、P95、最大值、超過 50ms 次數。
+CPU 與 CoreML 均採獨立短期快取，完全不讀取／更動原 JetLink App 或快取。
+CoreML provider 存在不等同完整 GPU 分配；數值比較不等同功能相同，
+50ms 圖推論即使通過仍不是端到端通訊或安全認證。報告固定不宣稱行車就緒。
+
+Mac 實機離線研究入口：在完整 Carrot 原始碼中執行
+`tools/jetlink/research/Run-Parallax-Mac-Offline.command`（僅 Apple Silicon，
+原生 Python 3.12）。需與車輛/C4 斷開。腳本使用獨立暫存 venv、
+公開固定模型 766 MB（可選絕對路徑的既有相同 ONNX），驗證 SHA-256
+後執行測試並把僅含統計的報告留在使用者家目錄。退出後清理本次暫存，
+不修改 App 或正常模型，不開啟伺服器，不測 CAN/USB。若缺 Python、平台
+不符或模型身份不符則停止。這不是新的 JetLink 安裝包。
+
+雲端 Linux 已實際運行同一完整模型 CPU 路徑（3 個量測幀、1 暖機）：
+全張量有限，median 683.656ms，max 872.548ms；新增 8 項單元測試通過。
+此前 macos-15 arm64 GitHub 虛擬機完整模型 CoreML 路徑 3 幀中位
+1311.955ms（不是實體 Mac 效能）。下一輪 CI 比較 CPU/CoreML 統計；
+不能替代實體 Apple Silicon GPU 驗證。官方 Swift/native App 未移植與
+未安裝，本階段不對外發布可行車版本。
