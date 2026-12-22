@@ -113,18 +113,42 @@ def cruise_streaks(cx, phase, amount, accent, night, right, level='medium', *, c
                 for thickness,rgb,gain in ((width+9.,halo,.20),(width+3.,halo,.45),(width,core,1.)):
                     opacity=round(alpha*gain)
                     if opacity: result.append((*seg,thickness,rgb,opacity))
-    if c4_contrast and .28 < cx < .33:
-        # Lower gauges and the center mask meet in narrow split panels.
-        # Add display-only trails in the upper gap; all masks still apply.
-        for i in range(4):
-            u = (phase + i / 4.) % 1.
-            x = .218 - .010 * u
-            y = .270 + .225 * u
-            tail = min(.095, .028 + .060 * amount, y - .260)
-            alpha = cap * amount * min(1., u * 8., (1. - u) * 12.)
-            width = 2.6 + 3. * amount
-            for thickness, rgb, gain in ((width + 9., halo, .20), (width + 3., halo, .45), (width, core, 1.)):
-                opacity = round(alpha * gain)
-                if opacity:
-                    result.append((x + .007, y - tail, x, y, thickness, rgb, opacity))
+    if c4_contrast:
+        result.extend(split_left_streaks(cx, phase, amount, accent, night, level))
     return tuple(result[:160])
+
+def split_left_streaks(cx, phase, amount, accent, night, level='medium'):
+    """Extra outward dashes in the open portion of a narrow split layout.
+
+    These are decorative screen-space marks, not lane or path geometry.
+    The renderer always applies the full existing widget/halo masks.
+    """
+    if (not all(finite(v) for v in (cx, phase, amount)) or not .28 < cx < .33
+            or amount <= 0 or level not in ('low', 'medium')):
+        return ()
+    amount = min(1., amount)
+    # Use the width of the upper-left pocket instead of near-vertical rays.
+    left = .196
+    right = min(.258, cx - .061)
+    span = right - left
+    if span < .012:
+        return ()
+    target = (215, 239, 255) if night else (26, 69, 150)
+    core = tuple(round(a*.20+b*.80) for a,b in zip(accent,target))
+    halo = tuple(round(a*.60+b*.40) for a,b in zip(accent,target))
+    cap = 188 if level == 'low' else 226
+    result = []
+    for row in range(6):
+        # Slight outward fan, phase staggered vertically. No full-height lines.
+        u = (phase + row*.381966) % 1.
+        head = left + span*(.16+.27*(1.-u))
+        tail = min(right, head + span*(.68+.10*amount))
+        y = .29 + row*.038
+        dy = (row-2.5)*.004
+        alpha = cap*amount*min(1.,u*10.,(1.-u)*14.)
+        width = 4.2 + 2.8*amount
+        for thickness, rgb, gain in ((width+7.,halo,.22),(width+2.,halo,.52),(width,core,1.)):
+            opacity = round(alpha*gain)
+            if opacity:
+                result.append((tail,y-dy,head,y+dy,thickness,rgb,opacity))
+    return tuple(result)
