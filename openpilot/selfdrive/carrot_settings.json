@@ -3,29 +3,87 @@
   "menu": [
     {
       "id": "ATC",
-      "ko": "ATC · 자동회전",
-      "en": "ATC · Auto Turn",
-      "zh": "ATC · 自動轉向",
+      "ko": "내비 연동 · NAVI/vNAVI",
+      "en": "Navigation · NAVI/vNAVI",
+      "zh": "導航連動 · NAVI／vNAVI",
       "groups": [
         {
           "id": "ATC_GENERAL",
-          "ko": "공통 ATC",
-          "en": "General ATC",
-          "zh": "通用 ATC",
-          "params": [
-            "AutoTurnControl",
-            "AutoTurnControlRightLaneChange",
-            "AutoTurnControlSpeedTurn",
-            "AutoTurnControlAdaptiveSpeed",
-            "AutoTurnControlTurnEnd",
-            "AutoTurnMapChange"
+          "ko": "외부 NAVI · 공통 설정",
+          "en": "External NAVI & shared settings",
+          "zh": "外部 NAVI（高德）與共用設定",
+          "groups": [
+            {
+              "id": "NAVI_TBT",
+              "ko": "외부 내비 ATC · 공통",
+              "en": "External navigation ATC (shared)",
+              "zh": "導航轉彎 ATC（共用）",
+              "params": [
+                "AutoTurnControl",
+                "AutoTurnControlRightLaneChange",
+                "AutoTurnControlSpeedTurn",
+                "AutoTurnControlAdaptiveSpeed",
+                "AutoTurnControlTurnEnd",
+                "AutoTurnMapChange"
+              ]
+            },
+            {
+              "id": "SPEED_CAMERA",
+              "ko": "과속카메라",
+              "en": "Speed Camera",
+              "zh": "測速攝影機",
+              "params": [
+                "AutoNaviSpeedCtrlMode",
+                "AutoNaviSpeedCtrlEnd",
+                "AutoNaviRearCameraHoldDistance",
+                "AutoNaviSpeedDecelRate",
+                "AutoNaviSpeedSafetyFactor",
+                "AutoNaviCountDownMode"
+              ]
+            },
+            {
+              "id": "SPEED_LIMIT",
+              "ko": "제한속도",
+              "en": "Speed Limit",
+              "zh": "速限",
+              "params": [
+                "AutoRoadSpeedLimitOffset",
+                "AutoRoadSpeedAdjust",
+                "AutoSpeedUptoRoadSpeedLimit"
+              ]
+            },
+            {
+              "id": "SPEED_BUMP",
+              "ko": "방지턱",
+              "en": "Speed Bump",
+              "zh": "減速帶",
+              "params": [
+                "AutoNaviSpeedBumpTime",
+                "AutoNaviSpeedBumpSpeed",
+                "AutoNaviSpeedBumpEndDistance"
+              ]
+            },
+            {
+              "id": "SPEED_CURVE",
+              "ko": "커브·턴",
+              "en": "Curve & Turn",
+              "zh": "彎道與轉彎",
+              "params": [
+                "AutoCurveSpeedFactor",
+                "AutoCurveSpeedLowerLimit",
+                "TurnSpeedControlMode",
+                "OsmCurveSpeedEnabled",
+                "MapTurnSpeedFactor",
+                "ApplyModelSpeed"
+              ]
+            }
           ]
         },
         {
           "id": "ATC_VNAVI",
           "ko": "순정 내비 ATC",
           "en": "Stock Navi ATC",
-          "zh": "原車導航 ATC",
+          "zh": "原廠 vNAVI ATC",
           "groups": [
             {
               "id": "VNAVI_SETTINGS",
@@ -293,60 +351,10 @@
         },
         {
           "id": "SPEED",
-          "ko": "속도·감속",
-          "en": "Speed & Decel",
-          "zh": "速度與減速",
+          "ko": "신호·제동등",
+          "en": "Traffic & brake lights",
+          "zh": "號誌與煞車燈",
           "groups": [
-            {
-              "id": "SPEED_CAMERA",
-              "ko": "과속카메라",
-              "en": "Speed Camera",
-              "zh": "測速攝影機",
-              "params": [
-                "AutoNaviSpeedCtrlMode",
-                "AutoNaviSpeedCtrlEnd",
-                "AutoNaviRearCameraHoldDistance",
-                "AutoNaviSpeedDecelRate",
-                "AutoNaviSpeedSafetyFactor",
-                "AutoNaviCountDownMode"
-              ]
-            },
-            {
-              "id": "SPEED_LIMIT",
-              "ko": "제한속도",
-              "en": "Speed Limit",
-              "zh": "速限",
-              "params": [
-                "AutoRoadSpeedLimitOffset",
-                "AutoRoadSpeedAdjust",
-                "AutoSpeedUptoRoadSpeedLimit"
-              ]
-            },
-            {
-              "id": "SPEED_BUMP",
-              "ko": "방지턱",
-              "en": "Speed Bump",
-              "zh": "減速帶",
-              "params": [
-                "AutoNaviSpeedBumpTime",
-                "AutoNaviSpeedBumpSpeed",
-                "AutoNaviSpeedBumpEndDistance"
-              ]
-            },
-            {
-              "id": "SPEED_CURVE",
-              "ko": "커브·턴",
-              "en": "Curve & Turn",
-              "zh": "彎道與轉彎",
-              "params": [
-                "AutoCurveSpeedFactor",
-                "AutoCurveSpeedLowerLimit",
-                "TurnSpeedControlMode",
-                "OsmCurveSpeedEnabled",
-                "MapTurnSpeedFactor",
-                "ApplyModelSpeed"
-              ]
-            },
             {
               "id": "SPEED_TRAFFIC",
               "ko": "신호감지",
