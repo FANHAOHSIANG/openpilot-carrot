@@ -54,6 +54,8 @@ def export_members(source, target, model_spec=None, *, local_experiment=False):
     entry.size = len(data)
     target.addfile(entry, io.BytesIO(data))
   for member in source:
+    if member.name == 'tools/jetlink/study' or member.name.startswith('tools/jetlink/study/'):
+      continue
     if ((model_spec is not None and member.name in (legacy, selected)) or
         (member.name == legacy and selected in source.getnames())):
       data = source.extractfile(model_spec or selected).read()
