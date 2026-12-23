@@ -1,4 +1,4 @@
-"""Offline V1 curve-centering audit. Reads local logs; never sends control commands.
+"""Offline V1 and V1.5 curve-centering audit. Reads local logs only.
 
 Run from repository root:
   python3 openpilot/tools/curve_centering_v2_audit.py --self-test
@@ -53,15 +53,15 @@ def audit_target(model, speed):
   return result
 
 
-def synthetic(direction=1, probability=.95, offset=.35):
+def synthetic(direction=1, probability=.95, offset=.35, curvature=.004):
   xs = list(range(61))
-  c = [direction * .002 * x*x for x in xs]
+  c = [direction * .5 * curvature * x*x for x in xs]
 
   def line(values):
     return SimpleNamespace(x=xs, y=values)
 
   return SimpleNamespace(
-    action=SimpleNamespace(desiredCurvature=direction * .004),
+    action=SimpleNamespace(desiredCurvature=direction * curvature),
     laneLines=[line(c), line([y-1.8 for y in c]), line([y+1.8 for y in c]), line(c)],
     laneLineProbs=[.95, probability, probability, .95],
     laneLineStds=[.1]*4,
@@ -127,7 +127,8 @@ def bend_episodes(rows):
                            median_inward_bias_cm=100*statistics.median(vals) if vals else None,
                            peak_inward_bias_cm=100*max(vals) if vals else None,
                            geometry_eligible_frames=sum(r["target_accel"]!=0 for r in selected),
-                           nonzero_geometry_trim_frames=sum(r["geometry_only_delta"]!=0 for r in selected))
+                           nonzero_geometry_trim_frames=sum(r["geometry_only_delta"]!=0 for r in selected),
+                           nonzero_v15_trim_frames=sum(r.get("v15_geometry_only_delta", 0.) != 0 for r in selected))
     episodes.append(dict(start_ns=start,end_ns=end,duration_s=span/1e9,
                          direction=run[0]["geometry"]["direction"],
                          frames=len(run), large_radius_fraction=sum(r["geometry"]["large_radius_candidate"] for r in run)/len(run),
@@ -135,6 +136,8 @@ def bend_episodes(rows):
     run.clear()
 
   for row in rows:
+    if row.get("input_discontinuity"):
+      flush()
     g = row.get("geometry")
     if not g or g["direction"]=="uncertain" or min(g["lane_probs"])<.8:
       flush()
@@ -159,6 +162,11 @@ def episode_self_test():
     assert len(bend_episodes(rows[:400]+rows[410:]))==2
     assert sustained_inward_events(rows)[0]["duration_s"] == 40
     assert len(sustained_inward_events(rows[:400]+rows[410:])) == 2
+    interrupted = rows[:400] + [dict(rows[400], input_discontinuity=True)] + rows[401:]
+    for segment in (bend_episodes, sustained_inward_events):
+      before, after = segment(interrupted)
+      assert before["end_ns"] == rows[399]["t_ns"]
+      assert after["start_ns"] == rows[400]["t_ns"]
     low=dict(g,lane_probs=[.5,.95])
     assert not bend_episodes([dict(r,geometry=low) for r in rows])
   print("Bend episode checks passed: 40s mirrored curves, phase bins, gaps and low confidence")
@@ -176,6 +184,15 @@ def self_test():
     values = [observer.update(model, 20) for _ in range(v1.CONFIRM_FRAMES)]
     assert all(x == 0 for x in values[:-1]) and values[-1]*d < 0, values
     assert observer.update(synthetic(d, .5), 20) == 0
+    gentle = synthetic(d, curvature=.0006)
+    v15 = v1.CurveCentering()
+    v15_values = [v15.update(gentle, 20, gentle_bend_test=True) for _ in range(v1.CONFIRM_FRAMES)]
+    assert all(x == 0 for x in v15_values[:-1]) and v15_values[-1] * d < 0
+    assert all(observer.update(gentle, 20) == 0 for _ in range(v1.CONFIRM_FRAMES))
+    v15.reset()
+    assert v15.update(gentle, 20, gentle_bend_test=True) == 0
+    v15.reset()
+    assert [v15.update(model, 20, gentle_bend_test=True) for _ in range(v1.CONFIRM_FRAMES)] == values
   print("12 mirrored synthetic checks passed; no real-log or closed-loop evidence")
   episode_self_test()
   states = [(10, 1., True), (20, 2., True)]
@@ -226,6 +243,8 @@ def sustained_inward_events(rows):
         geometry_eligible=sum(r["target_accel"]!=0 for r in run)))
     run.clear()
   for row in rows:
+    if row.get("input_discontinuity"):
+      flush()
     g=row.get("geometry")
     if (not g or g["direction"]=="uncertain" or min(g["lane_probs"])<.8
         or g["inward_bias_m"]<=v1.DEADBAND):
@@ -257,8 +276,10 @@ def replay(path):
   )
   stamps = [s[0] for s in states]
   observer = v1.CurveCentering()
+  v15 = v1.CurveCentering()
   last_model = None
   last_frame = None
+  input_discontinuity = False
   for event in log.Event.read_multiple_bytes(raw):
     kind = event.which()
     if kind == "modelV2":
@@ -271,12 +292,16 @@ def replay(path):
           or not math.isfinite(car_state[1])):
         counts["missing_or_stale_inputs"] += 1
         observer.reset()
+        v15.reset()
         last_model = last_frame = None
+        input_discontinuity = True
         continue
       if last_model is not None and (not 0 < stamp-last_model <= 200_000_000 or frame <= last_frame):
         observer.reset()
+        v15.reset()
         counts["model_gap_or_repeat"] += 1
         last_model = last_frame = None
+        input_discontinuity = True
         continue
       last_model, last_frame = stamp, frame
       speed = car_state[1]
@@ -289,9 +314,14 @@ def replay(path):
         counts["geometry_eligible"] += 1
         eligible_accels.append(abs(target))
       delta = observer.update(event.modelV2, speed)
+      v15_delta = v15.update(event.modelV2, speed, gentle_bend_test=True)
       counts["nonzero_geometry_only_trim"] += bool(delta)
+      counts["nonzero_v15_geometry_only_trim"] += bool(v15_delta)
+      counts["v15_additional_trim_frames"] += delta == 0 and v15_delta != 0
       rows.append(dict(t_ns=stamp, frame=frame, speed_mps=speed,
-                       geometry_only_delta=delta, geometry=geometry_metrics(event.modelV2), **result))
+                       geometry_only_delta=delta, v15_geometry_only_delta=v15_delta,
+                       geometry=geometry_metrics(event.modelV2), input_discontinuity=input_discontinuity, **result))
+      input_discontinuity = False
   return dict(name=Path(path).name, counts=dict(counts), blocked=dict(blocked),
               median_eligible_target_accel=statistics.median(eligible_accels) if eligible_accels else None,
               rows=rows, bend_episodes=bend_episodes(rows), inward_summary=summarize_inward(rows),
