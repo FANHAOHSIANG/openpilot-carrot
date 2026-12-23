@@ -6,6 +6,7 @@ control logic. Device process startup and transport remain separate checks.
 import ast
 import collections
 import math
+import os
 from pathlib import Path
 from types import SimpleNamespace as NS
 from typing import Any, Optional
@@ -70,7 +71,7 @@ def pipeline(tmp_path):
     def get_bool(self, key):
       return bool(self.get_int(key))
 
-  env = {'np': np, 'math': math, 'collections': collections, 'Params': Params, 'CV': CV, 'log': log,
+  env = {'np': np, 'math': math, 'os': os, 'collections': collections, 'Params': Params, 'CV': CV, 'log': log,
              'time': NS(monotonic=lambda: now[0], monotonic_ns=lambda: int(now[0] * 1e9)), 'GPSSources': GPSSources, 'MyMovingAverage': MyMovingAverage,
              'pre_adjust_candidate': pre_adjust_candidate, 'shared_pre_adjust_candidate': shared_pre_adjust_candidate,
              'PreAdvisoryGuard': PreAdvisoryGuard, 'PreTransitionPreview': PreTransitionPreview,

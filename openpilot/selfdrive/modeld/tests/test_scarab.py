@@ -11,7 +11,7 @@ from openpilot.selfdrive.modeld.tests.test_action_curvature import action_functi
 
 
 MODELD = Path(__file__).resolve().parents[1]
-ONNX = MODELD / 'models/scarab.onnx'
+ONNX = MODELD / 'models/scarab_carrot_v1.onnx'
 
 
 def test_pinned_scarab_weights_and_state_contract():

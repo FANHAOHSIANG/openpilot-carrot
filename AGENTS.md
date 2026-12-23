@@ -1,5 +1,36 @@
 # Repository memory
 
+## Public update log
+
+- Before publishing to `carrot-wip`, review the release against the last public version. For substantial user-facing changes, update the root `CHANGELOG.md` in the same release. Keep the README link working.
+- Write in Korean, newest first, using the public release date in Korea. Group related commits into one short heading with a brief explanation of what users will notice. Mention affected devices, prerequisites, changed defaults or buttons, required restarts and experimental status when relevant. Link to an existing guide for details.
+- Include major features, important behavior changes, significant compatibility changes and fixes that materially affect users. Skip routine tuning, minor UI edits, refactors, tests, packaging bumps, repeated version pins and internal work. If nothing qualifies, leave the log unchanged.
+- Check each entry against the public diff. Exclude private vehicle experiments and unpublished features. Distinguish offline models from versions users can run. Never auto-post to Discord as part of this rule.
+
+## Project notes
+
+- 2026-12-18: Restore only the manual right lane indication's 2.5 m clearance
+  from right boundary to road edge at samples 0/4/8. Check at request time,
+  preserving intent and active holds. Full approach gating lost 12 requests
+  versus 5 with this check. Fixed-input replay of 527 segments/68 routes:
+  native 471->466, delayed 470->465, external 472->467. Suppresses owner
+  12a1/4+0.86 curb case. Video confirms a lost right-turn-lane entry at
+  11f5/8+24.29 (2.32 m), and four manual starts delayed 0.30..0.65 s.
+  Not all video available, no closed-loop or physical lamp proof. No vehicle
+  writes. Private .analysis/scratch/2026-12-18-indicator-edge.
+
+- 2026-12-13: Owner wants route slowing 1–2 s earlier, ATC lane change and
+  indicator cancellation on countersteer, and external-only bump control when
+  connected. Extend route response by up to 2 s, using at most half of the
+  approach distance before the existing plateau. Same-input replay of two
+  fast approaches crosses ego speed 1.25/1.41 s earlier. Match executing ATC
+  direction to driver torque or explicit fork cancellation even after the
+  live cue drops. With one frame of input skew, recorded-input replay retains
+  97 right requests after cancellation before the fix and zero after it.
+  All 321 bump selections carry external SDI 22, no stock fallback. Preserve
+  existing source policy. Desktop checks 1160 and Wiki tests 25 pass. No
+  post-change driving or physical lamp validation. Private evidence in work/dec13.
+
 - 2026-12-12 evening: Owner reports late route braking in three uploaded segments
   and authorizes fix/commit/push. All use afc25184a. First turn has route58.7->48.8
   while a released-pedal gas floor holds65; route overrides now last only while
@@ -4395,6 +4426,25 @@
   inspect at least one expected service value. When calculating segment-relative time, use the
   first message of the analyzed service (for example `can` or `carState`) rather than `initData`,
   whose boot-time timestamp can make later segments appear cumulatively longer.
+
+# Carrot Web setting descriptions
+
+- Apply these rules to every new or edited setting, including detail rows, device
+  settings and Web settings. Update Korean, English and Simplified Chinese together.
+  Keep the meaning, option numbers, units, limitations and warnings consistent.
+- Start with what changes. Use short lines and one value per line for modes
+  (for example, `0: 사용 안 함`, `0: Off`, `0: 关闭`). Use compact Korean endings
+  such as 함, 됨, 끔 and 필요. Use short, natural English and Chinese equivalents.
+- Keep essential safety limits, prerequisites and restart requirements visible.
+  Omit implementation history, protocol details, repeated ranges and explanations
+  of other controls. Keep additional technical detail in the expandable guide.
+- Link directly related controls instead of repeating their instructions. In
+  `openpilot/selfdrive/carrot_settings.json`, list their exact parameter names in
+  `related` on the source item. Use the filtered catalog and localized titles,
+  skip unavailable controls, and open a child through its parent detail screen.
+  A link must only navigate, never change a value.
+- Check all three descriptions and link targets in the settings schema tests.
+  Verify navigation for changed links in Carrot Web, including narrow screens.
 
 # User documentation policy
 

@@ -46,7 +46,7 @@ def test_deferred_and_restart_sensitive_services_select_spawn():
            if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == 'PythonProcess']
   selected = [n.args[0].value for n in calls if any(k.arg == 'spawn' and ast.literal_eval(k.value) for k in n.keywords)]
   assert selected == ['signalcolord', 'low_speed_oscillation_shadow', 'curve_centering_v2_observe', 'qcomgpsd',
-                      'carrot_man', 'osmd', 'iphone_led_bridge', 'xiaoge_data']
+                      'carrot_man', 'osmd', 'iphone_led_bridge', 'xiaoge_data', 'obdd']
 
 
 @pytest.mark.parametrize('tici', [False, True])

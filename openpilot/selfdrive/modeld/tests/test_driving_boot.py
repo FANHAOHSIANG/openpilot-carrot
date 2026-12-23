@@ -138,6 +138,7 @@ DIR=/mock
 finish_build_marker() {{ :; }}
 python3() {{
   if [[ "$*" == *--prepare-internal* ]]; then echo internal; return {prep_rc}; fi
+  if [[ "$*" == *openpilot.selfdrive.modeld.internal_model ]]; then echo select; return 0; fi
   [[ "$*" == *params_check.py ]] || exit 2
   echo params
   return {params_rc}
@@ -149,5 +150,5 @@ start_manager() {{ echo manager; }}
 ''' + tail
   result = subprocess.run([bash, '-c', script], capture_output=True, text=True, timeout=5)
   assert result.returncode == params_rc
-  events = [s for s in result.stdout.splitlines() if s in ('internal', 'params', 'update', 'manager', 'failure')]
-  assert events == ['internal', 'params'] + (['failure'] if params_rc else ['update', 'manager'])
+  events = [s for s in result.stdout.splitlines() if s in ('internal', 'params', 'select', 'update', 'manager', 'failure')]
+  assert events == ['internal', 'params'] + (['failure'] if params_rc else ['select', 'update', 'manager'])

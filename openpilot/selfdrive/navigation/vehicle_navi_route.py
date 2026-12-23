@@ -308,6 +308,28 @@ class _LocalRoadGraph:
           if fwd_idx >= 0:
             self.edges[fwd_idx].reverse_idx = rev_idx
 
+  def _same_road_edges(self, start: _Edge, max_dist: float = MAX_MATCH_DIST_M) -> set[int]:
+    """Directed edges on the same road continuation through start (not distinct parallel roads)."""
+    same = {start.idx}
+    for forward in (True, False):
+      cur, dist = start, 0.0
+      while dist < max_dist:
+        node = cur.v if forward else cur.u
+        # Only collapse unbranched vertices. A straight-looking exit or merge
+        # is still a competing match, even when it shares the nearest node.
+        neighbors = {self.edges[i].v for i in self.outgoing[node]}
+        neighbors.update(self.edges[i].u for i in self.incoming[node])
+        if len(neighbors) != 2:
+          break
+        step = self._straightest_next if forward else self._straightest_prev
+        nxt = step(cur, visited=same)
+        if nxt is None or nxt.rank != start.rank or nxt.is_link != start.is_link or nxt.is_minor != start.is_minor:
+          break
+        same.add(nxt.idx)
+        dist += nxt.length
+        cur = nxt
+    return same
+
   def match_ego(self, bearing_deg: float) -> tuple[_Edge, float, np.ndarray] | None:
     """Match ego at (0, 0) with bearing_deg to the closest heading-aligned directed edge."""
     best = None
@@ -325,13 +347,15 @@ class _LocalRoadGraph:
       if hdg_err > MAX_MATCH_HEADING_DEG:
         continue
       cost = dist + 0.35 * hdg_err - 0.6 * e.rank + (6.0 if e.is_minor else 0.0)
-      candidates.append((cost, proj))
+      candidates.append((e.idx, cost, proj))
       if cost < best_cost:
         best_cost = cost
         best = (e, t, proj)
-    if best is not None and any(cost <= best_cost + MATCH_SCORE_MARGIN and
-                               np.linalg.norm(proj - best[2]) > SNAP_RADIUS_M for cost, proj in candidates):
-      return None
+    if best is not None:
+      same_road = self._same_road_edges(best[0])
+      if any(eid not in same_road and cost <= best_cost + MATCH_SCORE_MARGIN and
+             np.linalg.norm(proj - best[2]) > SNAP_RADIUS_M for eid, cost, proj in candidates):
+        return None
     return best
 
   def branch_heading(self, start_edge: _Edge, max_dist: float = BRANCH_HEADING_LOOKAHEAD_M) -> float:

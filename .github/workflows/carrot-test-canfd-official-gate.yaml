@@ -57,20 +57,26 @@ jobs:
           assert kw("iphone_led_bridge", "spawn") == "True"
           assert kw("iphone_led_bridge", "restart_if_crash") == "True"
           assert kw("manage_athenad", "enabled") == "comma_connect_enabled()"
-          assert kw("modem", "enabled") == "TICI and HARDWARE.get_device_type() != 'tici'"
-          assert "osmd" in proc and "carrot_navi" in proc and "xiaoge_data" in proc
+          assert kw("modem", "enabled") == "TICI and HARDWARE.get_device_type() != 'tici' and (not os.path.isfile('/usr/lib/systemd/system/modem.service'))"
+          assert "osmd" in proc and "carrot_navi" in proc and "xiaoge_data" in proc and "obdd" in proc
           assert kw("osmd", "enabled") == "TICI" and kw("osmd", "spawn") == "True"
           assert kw("xiaoge_data", "spawn") == "True"
-          print("Validated official C3/comma Connect + Test LED/OSM/process admission boundaries")
+          assert kw("obdd", "enabled") == "TICI" and kw("obdd", "spawn") == "True"
+          print("Validated official C3/comma Connect + Test LED/OSM/OBD/process admission boundaries")
           PY
           # Preserve pinned legacy cereal bytes while admitting only known Test PRE/Amap
-          # metadata plus seven reviewed navigation fields appended at free
-          # Test ordinals @42-48. Do not weaken the historical schema hash invariant.
+          # metadata, seven reviewed navigation fields appended at free Test ordinals @42-48,
+          # and the display-only ObdData struct reusing CustomReserved19 @0xa4f1eb3323f5f582.
           # The pinned legacy hash is still required; every other byte remains checked.
           python - <<'PY'
           from pathlib import Path
           import subprocess
           schema = Path("openpilot/cereal/custom.capnp").read_bytes()
+          obd_start = schema.index(b'# BLE ELM327 OBD dongle')
+          obd_end = schema.index(b'  ambientAirTemp @51 :Float32;        # degC\n}\n', obd_start) + len(b'  ambientAirTemp @51 :Float32;        # degC\n}\n')
+          obd_block = schema[obd_start:obd_end]
+          assert b'struct ObdData @0xa4f1eb3323f5f582 {' in obd_block
+          schema = schema[:obd_start] + b'struct CustomReserved19 @0xa4f1eb3323f5f582 {\n}\n' + schema[obd_end:]
           additions = (b'\t\tpreAdjustValid @30 :Bool;\n',
                        b'\t\tpreAdjustKph @31 :Int16;\n',
                        b'\t\tpreAdjustDeadlineMonoTimeNanos @32 :UInt64;\n',
@@ -89,11 +95,11 @@ jobs:
             assert schema.count(field) == 1, f"Missing or duplicate field: {field!r}"
             if b'vehicleNavi' in field or b'externalRouteActive' in field:
               schema = schema.replace(field, b'', 1)
-          # Removing only the seven new official fields must reproduce the exact
+          # Removing only the seven new official fields and restoring CustomReserved19 must reproduce the exact
           # pinned pre-merge Test schema bytes, including PRE and Amap metadata.
           pinned = subprocess.check_output(['git', 'hash-object', '--stdin'], input=schema).decode().strip()
           assert pinned == '32e6c20212fc9a62ab095126422ad22e097feeee', f"Unexpected Test schema change: {pinned}"
-          print("Pinned complete pre-merge Test schema plus seven reviewed navigation additions intact")
+          print("Pinned complete pre-merge Test schema plus seven reviewed navigation additions and ObdData intact")
           PY
           # Preserve Test's deployed wire ordinals and give new official fields
           # free IDs. Python/C safety tests separately verify producers/consumers.
