@@ -50,13 +50,15 @@ from cluster_display import (
 import c4_hud_signature as signature
 import c4_hud_art as art
 import c4_hud_scene as artwork
-from c4_hud_flow import monitor_safe_segments, streaks, streaks_classic
+from c4_hud_flow import MAX_DRAW_CALLS, monitor_safe_segments, streaks, streaks_classic
 from c4_hud_style import DEFAULT, STYLES, FlowGate, material
-from hud_cruise_flow import CruiseGate, eligible as cruise_eligible, cruise_streaks
+from hud_cruise_flow import CruiseGate, eligible as cruise_eligible, cruise_streaks, split_left_streaks
 from cluster_config import (
     AMBER,
     BLUE,
     BLUE_SOFT,
+    CLUSTER_CAMERA_VIEW_MODE_DEFAULT,
+    CLUSTER_CAMERA_VIEW_MODE_EGO_BOTTOM,
     CLUSTER_PANEL_LAYOUT_DRIVING_LEFT,
     CLUSTER_PANEL_LAYOUT_DRIVING_RIGHT,
     CLUSTER_RADAR_INFO_ALL_SPEED,
@@ -1900,7 +1902,9 @@ class ClusterUiRenderer:
                     state.speed_kph, now, state.c4_received,
                     enabled=bool(appearance.cruise and 0 <= appearance.style < len(STYLES)
                                  and cruise_eligible(state, now, state.c4_received,
-                                                     state.c4_fresh_until, "ego_brake_lights")),
+                                                     state.c4_fresh_until, "ego_brake_lights",
+                                                     camera_view_modes=(CLUSTER_CAMERA_VIEW_MODE_DEFAULT,
+                                                                        CLUSTER_CAMERA_VIEW_MODE_EGO_BOTTOM))),
                     context=(appearance.style, appearance.cruise, context))
             else:
                 self._c4_gate.reset()
@@ -2993,6 +2997,13 @@ class ClusterUiRenderer:
                    (NAVI_LIVE_PANEL_X, 0, DESIGN_WIDTH, DESIGN_HEIGHT))
         boxes = tuple((l*sx, t*sy, r*sx, b*sy) for l,t,r,b in regions)
         lines = monitor_safe_segments(lines, boxes, width, height)
+        if lines and self._c4_gate.amount:
+            # The decorative path previously bypassed the cruise split correction.
+            # Supplement only an already-eligible effect; never alter its gate.
+            accent = (154, 188, 211) if choice == "original" else art.FRAMES[choice][2]
+            supplement = split_left_streaks(cx, self._c4_gate.phase, self._c4_gate.amount,
+                                           accent, night)
+            lines = (*lines, *monitor_safe_segments(supplement, boxes, width, height))[:MAX_DRAW_CALLS]
         if not lines and self._c4_cruise.amount:
             # Original has no decorative material; use a neutral speed-flow tint only.
             cruise_accent = (154, 188, 211) if choice == "original" else art.FRAMES[choice][2]

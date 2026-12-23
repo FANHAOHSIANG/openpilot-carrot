@@ -104,9 +104,9 @@ def test_rear_camera_hold_uses_meter_values_and_persistent_default(settings, par
   hold = next(p for p in params if p["name"] == "AutoNaviRearCameraHoldDistance")
   assert (hold["min"], hold["max"], hold["default"], hold["unit"]) == (0, 300, 100, 10)
   assert '"AutoNaviRearCameraHoldDistance", {PERSISTENT, INT, "100"}' in PARAMS_KEYS_PATH.read_text(encoding="utf-8")
-  driving = next(category for category in settings["menu"] if category["id"] == "DRIVING")
-  speed = next(group for group in driving["groups"] if group["id"] == "SPEED")
-  cameras = next(group for group in speed["groups"] if group["id"] == "SPEED_CAMERA")
+  atc = next(category for category in settings["menu"] if category["id"] == "ATC")
+  external = next(group for group in atc["groups"] if group["id"] == "ATC_GENERAL")
+  cameras = next(group for group in external["groups"] if group["id"] == "SPEED_CAMERA")
   assert hold["name"] in cameras["params"]
 
 
@@ -458,7 +458,7 @@ def test_atc_is_directly_accessible_and_stock_settings_source_is_first(settings)
 
   names = [name for group in (card, stock) for section in group["sections"] for name in section["items"]]
   assert len(names) == len(set(names))
-  assert set(names) == {name for name in by_name if name == "UseHiPass" or name.startswith(("VehicleNavi", "VehicleSpeedCamera"))}
+  assert set(names) == {name for name in by_name if name.startswith(("VehicleNavi", "VehicleSpeedCamera"))}
   elsewhere = {name for category in categories for group in category["groups"] if group is not card and group is not stock
                for section in group["sections"] for name in section["items"]}
   assert not elsewhere.intersection(names)
@@ -467,11 +467,25 @@ def test_atc_is_directly_accessible_and_stock_settings_source_is_first(settings)
   assert lane_change["items"] == ["LaneChangeNeedTorque", "LaneChangeDelay", "LaneChangeBsd", "LaneLineCheck"]
   assert set(general["sections"][0]["items"]) == {
     "AutoTurnControl", "AutoTurnControlRightLaneChange", "AutoTurnControlSpeedTurn", "AutoTurnControlTurnEnd",
-    "AutoTurnMapChange", "AutoTurnControlAdaptiveSpeed",
+    "AutoTurnMapChange", "AutoTurnControlAdaptiveSpeed", "UseHiPass",
   }
   assert by_name["AutoTurnControlRightLaneChange"]["detail_parent"] == "AutoTurnControl"
-  assert (general["count"], stock["count"]) == (4, 9)
-  assert "UseHiPass" in tbt["items"]
+  assert (general["count"], stock["count"]) == (23, 8)
+  assert [section["id"] for section in general["sections"]] == [
+    "NAVI_TBT", "SPEED_CAMERA", "SPEED_LIMIT", "SPEED_BUMP", "SPEED_CURVE",
+  ]
+  assert "外部 NAVI" in general["zh"]
+  external_names = [name for section in general["sections"] for name in section["items"]]
+  assert len(external_names) == len(set(external_names)) == 25
+  assert {"AutoTurnControl", "AutoNaviSpeedCtrlMode", "AutoRoadSpeedLimitOffset",
+          "AutoNaviSpeedBumpSpeed", "TurnSpeedControlMode", "OsmCurveSpeedEnabled"} <= set(external_names)
+  assert not set(external_names).intersection(
+    name for category in categories for group in category["groups"] if group is not general
+    for section in group["sections"] for name in section["items"])
+  speed = next(group for group in driving["groups"] if group["id"] == "SPEED")
+  assert [section["id"] for section in speed["sections"]] == ["SPEED_TRAFFIC"]
+  assert "UseHiPass" not in tbt["items"]
+  assert "UseHiPass" in general["sections"][0]["items"]
   assert "UseHiPass" not in lane_change["items"]
   assert by_name["UseHiPass"]["default"] == 0
   assert by_name["UseHiPass"]["control"] == "toggle"
@@ -505,9 +519,9 @@ def test_speed_bump_early_release_distance_is_exposed_in_centimeters(settings, p
   assert distance["display_unit"] == "distanceCm"
   assert distance["risk"] == "high"
 
-  driving = next(category for category in settings["menu"] if category["id"] == "DRIVING")
-  speed = next(group for group in driving["groups"] if group["id"] == "SPEED")
-  bump = next(group for group in speed["groups"] if group["id"] == "SPEED_BUMP")
+  atc = next(category for category in settings["menu"] if category["id"] == "ATC")
+  external = next(group for group in atc["groups"] if group["id"] == "ATC_GENERAL")
+  bump = next(group for group in external["groups"] if group["id"] == "SPEED_BUMP")
   assert "AutoNaviSpeedBumpEndDistance" in bump["params"]
 
   params_keys = PARAMS_KEYS_PATH.read_text(encoding="utf-8")

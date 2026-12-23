@@ -128,23 +128,23 @@ Carrot Web 설정 화면에서는 다음 기능을 사용할 수 있습니다.
 
 ## 전체 설정 지도
 
-현재 `carrot_settings.json`에는 **263개 파라미터**가 있습니다. 운전자 감시 예외 설정과 `NNFF` 2개는 검색으로만 표시되며, 나머지는 아래 메뉴에 표시됩니다.
+현재 `carrot_settings.json`에는 **263개 파라미터**가 있습니다. 아래 표는 차량별 필터 적용 전의 기본 메뉴 항목 수입니다. 세부 설정과 검색 전용 항목은 전체 파라미터 수에만 포함됩니다.
 
 | 대분류 | 항목 수 | 중분류 |
 |---|---:|---|
-| 주행 제어 | 150 | 시작·오토, Tesla, 버튼·프리셋, 차량 조향, 속도·감속, 순정 내비 (vNAVI), 크루즈·차간 |
-| ATC · 자동회전 | 15 | 공통 ATC, 순정 내비 ATC |
-| 차량·하드웨어 | 30 | 현대·기아, CANFD·HDA, 레이더, 운전자 모니터링, 차량 보조, 기기 하드웨어 |
+| 주행 제어 | 120 | 시작·오토, Tesla, 버튼·프리셋, 차량 조향, 신호·제동등, 순정 내비 (vNAVI), 크루즈·차간 |
+| 내비 연동 · NAVI/vNAVI | 31 | 외부 NAVI · 공통 설정, 순정 내비 ATC |
+| 차량·하드웨어 | 29 | 현대·기아, CANFD·HDA, 레이더, 운전자 모니터링, 차량 보조, 기기 하드웨어 |
 | 화면 표시 | 58 | 정보 표시, 경로 표시, 밝기·주행화면, 외부 HUD |
 | 시스템 | 10 | 녹화·전원, 네트워크·지도, 사운드, 소프트웨어 |
 
-## ATC · 자동회전
+## 내비 연동 · NAVI/vNAVI
 
-설정 첫 화면 맨 위의 **ATC · 자동회전** 구역에서 원하는 카드를 바로 엽니다. 기존 설정값과 기본값은 유지됩니다.
+설정 첫 화면 맨 위의 **내비 연동 · NAVI/vNAVI**에서 외부 NAVI · 공통 설정의 회전 안내, 카메라, 제한속도, 방지턱 및 커브를 조절합니다. 기존 파라미터의 메뉴 위치만 바뀌며 저장값과 기본값은 유지됩니다. 외부 내비 전용 고속도로 ATC 속도는 아직 별도 설정으로 노출하지 않습니다.
 
 | 메뉴 | 설정 |
 |---|---|
-| 공통 ATC | `AutoTurnControl`, `AutoTurnControlSpeedTurn`, `AutoTurnControlAdaptiveSpeed`, `AutoTurnControlTurnEnd`, `AutoTurnMapChange`; 우회전 전 차로변경 거리는 `AutoTurnControl` 상세의 `AutoTurnControlRightLaneChange` |
+| 외부 내비 ATC · 공통 | `AutoTurnControl`, `AutoTurnControlSpeedTurn`, `AutoTurnControlAdaptiveSpeed`, `AutoTurnControlTurnEnd`, `AutoTurnMapChange`; 우회전 전 차로변경 거리는 `AutoTurnControl` 상세의 `AutoTurnControlRightLaneChange` |
 | 순정 내비 ATC | `VehicleNaviRouteDrive`, `VehicleNaviAtcSeparateSettings`, `VehicleNaviAtcMode`, `VehicleNaviAtcTurnSpeed`, `VehicleNaviAtcHighwaySpeed`, `UseHiPass`, `VehicleNaviAtcTurnEnd`, `VehicleNaviAtcMapChange`, `VehicleNaviAtcRightLaneChange` |
 
 순정 내비의 **ATC 설정 출처**를 끄면 공통 ATC 값을 따르고, 켜면 순정 내비 전용 값을 사용합니다. 일반 차로변경의 토크·지연·차선·BSD 조건은 **주행 제어 → 차량 조향 → 차로 변경**에 있습니다. [ATC 동작과 제한](lane-change.md)을 확인하세요.
@@ -237,9 +237,9 @@ VW MEB(ID.4 포함)에도 수동 조향비와 학습 비율이 적용됩니다. 
 
 힘 센서의 추세는 손 접촉 해제나 운전자의 인계 동의를 뜻하지 않습니다. 기존 `steeringPressed` 판정과 운전자 감시는 그대로이며, 기본 적용이 모든 차량에서 동일한 조향감을 보장하지는 않습니다.
 
-### 속도·감속 — 22개
+### 속도·감속
 
-아래 표의 **세부 구역 제목을 누르면** 카메라 감속 계산, 제한속도 연동과 커브·신호 로직을 설명한 페이지로 이동합니다. 순정 내비(`vNAVI`) 전용 설정은 아래 [순정 내비 (vNAVI)](#vnavi) 카드에 별도로 모여 있습니다.
+카메라·제한속도·방지턱·커브 설정은 **내비 연동 · NAVI/vNAVI → 외부 NAVI · 공통 설정**으로 이동했습니다. 신호와 제동등 설정은 **주행 제어 → 신호·제동등**에 남아 있습니다. 아래 표의 세부 구역 제목을 누르면 관련 설명으로 이동합니다. 순정 내비(`vNAVI`) 전용 설정은 아래 [순정 내비 (vNAVI)](#vnavi) 카드에 별도로 모여 있습니다.
 
 | 세부 구역 | 파라미터 | 용도 |
 |---|---|---|
@@ -266,7 +266,7 @@ VW MEB(ID.4 포함)에도 수동 조향비와 학습 비율이 적용됩니다. 
 <a id="vnavi"></a>
 ### 순정 내비 (vNAVI) — 상위 12개 + 감속 취소 상세 5개
 
-순정 내비의 카메라·구간·커브 감속은 이 카드에서 관리합니다. 경로주행과 회전 안내 설정은 **설정 → ATC · 자동회전 → 순정 내비 ATC**에서 엽니다.
+순정 내비의 카메라·구간·커브 감속은 이 카드에서 관리합니다. 경로주행과 회전 안내 설정은 **설정 → 내비 연동 · NAVI/vNAVI → 순정 내비 ATC**에서 엽니다.
 
 | 세부 구역 | 파라미터 | 용도 |
 |---|---|---|
