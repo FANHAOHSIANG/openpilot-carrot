@@ -1987,3 +1987,15 @@ msgstr "駕駛監控的視野不佳。請確認裝置能清楚看到駕駛，可
 #: Carrot zh-TW display parity
 msgid "Excessive %1 actuation detected on your last drive. Please contact support at https://comma.ai/support and share your device's Dongle ID for troubleshooting."
 msgstr "上次行駛偵測到過度的 %1 作動。請至 https://comma.ai/support 聯絡支援，並提供裝置 Dongle ID 以協助排查。"
+
+msgid "SCC Controller Fault"
+msgstr "智慧定速控制器故障"
+
+msgid "SCC Lead Data Frozen"
+msgstr "智慧定速前車資料停止更新"
+
+msgid "SCC Lead Data Unavailable"
+msgstr "智慧定速前車資料無法取得"
+
+msgid "Forward Collision-Avoidance Fault"
+msgstr "前方防碰撞輔助故障"

@@ -21,6 +21,9 @@ chunker_file = File("#openpilot/common/file_chunker.py")
 lenv = env.Clone()
 if arch == 'larch64':
   lenv.SharedLibrary('chestnut_watch', 'chestnut_watch.c', LIBS=['pthread'])
+strip_env = env.Clone()
+strip_env.Append(CCFLAGS=['-fno-fast-math', '-ffp-contract=off'])
+strip_env.SharedLibrary('parallax/vision/strips', ['parallax/vision/strips.c'])
 
 tinygrad_root = env.Dir("#").abspath
 tinygrad_files = ["#"+x for x in glob.glob(env.Dir("#tinygrad_repo").relpath + "/**", recursive=True, root_dir=tinygrad_root)
@@ -98,7 +101,7 @@ regular_prefix = 'big_' if os.getenv('BIG_INTO_SMALL') else ''
 regular_onnx = File(f"models/{regular_prefix}driving_supercombo.onnx").abspath
 model_builds.append((False, modeld_pkl_path(False), get_existing_chunks(regular_onnx), regular_onnx, tg_flags))
 
-scarab_onnx = File("models/scarab.onnx").abspath
+scarab_onnx = File("models/scarab_carrot_v1.onnx").abspath
 model_builds.append((False, SCARAB_PKL, get_existing_chunks(scarab_onnx), scarab_onnx, tg_flags))
 
 internal_choice = os.environ.get('SUNNY_COMPILE_INTERNAL')
