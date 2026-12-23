@@ -8,7 +8,7 @@ from PIL import ImageChops
 import numpy as np
 
 from render_evidence import Clock, image, luma, native, SystemStats, signal_mode, PROBE
-from c4_hud_style import Appearance
+from c4_hud_style import Appearance, STYLES
 from cluster_simulator import ClusterSimulator
 from cluster_models import SimulatorInput, ModelPathPoint, LaneMarking, DetectedVehicle
 from cluster_models import NaviItemMeta, NaviLiveState, NaviGuidanceInfo, NaviRouteInfo, NaviStatusInfo, ClusterAlert
@@ -67,6 +67,24 @@ try:
                 bad=replace(s,alert=ClusterAlert("離線警示","請注意前方",size=2))
                 r.render_to_png_bytes(bad)
                 assert r._c4_cruise.amount==r._c4_gate.amount==0.
+        # Exact-pixel comparison at the same theme, clock, and telemetry. Only
+        # the decorative stroke call is disabled for the comparison image.
+        for style_id, theme_name in enumerate(STYLES):
+            clock.now += .1
+            sample = replace(base, c4_appearance=Appearance(style_id, cruise=2),
+                             c4_received=clock.now, c4_fresh_until=clock.now+.25,
+                             speed_kph=60., display_speed_kph=60.)
+            on = image(r.render_to_png_bytes(sample))
+            assert r._c4_cruise.amount > 0 and r._c4_gate.amount == 0, theme_name
+            with patch.object(r, "_draw_c4_flow", lambda *_: None):
+                off = image(r.render_to_png_bytes(sample))
+            count = int(np.count_nonzero(np.abs(luma(on)-luma(off)) > 12))
+            assert count > 100, (theme_name, count)
+            report[f"all-themes-{theme_name}-60"] = count
+            if theme_name == "original":
+                on.save(out/"original-60-cruise-on.png")
+                off.save(out/"original-60-cruise-off.png")
+
         for i in range(15):
             clock.now+=.1
             r.render_to_png_bytes(replace(s,accel_mps2=2.4,c4_received=clock.now,c4_fresh_until=clock.now+.25))

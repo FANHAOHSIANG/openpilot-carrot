@@ -79,13 +79,21 @@ def mask_segments(lines, regions, width, height):
     return tuple(result[:160])
 
 
-def cruise_streaks(cx, phase, amount, accent, night, right, level='medium'):
+def cruise_streaks(cx, phase, amount, accent, night, right, level='medium', *, c4_contrast=False):
     """Fixed rays with continuous rearward depth motion. Never draw a road estimate."""
     if not all(finite(v) for v in (cx,phase,amount,right)) or not .24<cx<.55 or amount<=0 or level not in ('low','medium'):
         return ()
     amount=min(1.,amount)
     cap=(130 if level=='low' else 194)*(.76 if night else 1.)
     core=tuple(round(c+(255-c)*.48) for c in accent)
+    halo=accent
+    if c4_contrast:
+        # A cool light core on dark asphalt, a blue core on the pale daytime
+        # road. Keep the stroke footprint and eligibility unchanged.
+        cap=(158 if level=='low' else 218)*(.91 if night else 1.)
+        target=(209,245,255) if night else (22,57,111)
+        core=tuple(round(a*.20+b*.80) for a,b in zip(accent,target))
+        halo=tuple(round(a*.55+b*.45) for a,b in zip(accent,target))
     result=[]
     for side in (-1,1):
         edge=.195 if side<0 else right
@@ -101,7 +109,7 @@ def cruise_streaks(cx, phase, amount, accent, night, right, level='medium'):
                 if seg is None: continue
                 alpha=cap*amount*min(1.,u*8.,(1.-u)*12.,.35+head)
                 width=2.6+4.0*min(1.,head)*amount
-                for thickness,rgb,gain in ((width+9.,accent,.20),(width+3.,accent,.45),(width,core,1.)):
+                for thickness,rgb,gain in ((width+9.,halo,.20),(width+3.,halo,.45),(width,core,1.)):
                     opacity=round(alpha*gain)
                     if opacity: result.append((*seg,thickness,rgb,opacity))
     return tuple(result[:160])

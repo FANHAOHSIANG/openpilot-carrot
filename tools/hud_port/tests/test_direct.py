@@ -6,7 +6,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT), str(ROOT / "openpilot/selfdrive/carrot/cluster")]
-from c4_hud_style import Appearance, DEFAULT, FlowGate, read_appearance
+from c4_hud_style import Appearance, DEFAULT, FlowGate, STYLES, read_appearance
 from cluster_live import OpenpilotLiveSource, standby_state
 from openpilot.selfdrive.carrot.server.services.hud_effect_settings import validate_hud_effect_update
 
@@ -206,3 +206,50 @@ def test_independent_cruise_gate_preserves_strong_acceleration_threshold():
     assert not eligible(s, t, s.c4_received, s.c4_fresh_until, "ego_brake_lights")
     normal.step(s.speed_kph,t,s.c4_received,enabled=False,context=1)
     assert normal.amount == 0
+
+
+@pytest.mark.parametrize("style_id", range(len(STYLES)), ids=STYLES)
+def test_each_theme_honors_explicit_cruise_without_enabling_warp(monkeypatch, style_id):
+    from unittest.mock import Mock
+    import cluster_renderer as native
+    import hud_ar_finish
+
+    a = read_appearance({"ClusterC4HudStyle": style_id, "ClusterC4HudCruiseFlow": 2,
+                         "ClusterC4HudWarpStyle": 2 if style_id == 0 else 0})
+    assert a == Appearance(style=style_id, cruise=2)
+
+    renderer = native.ClusterUiRenderer(width=1920, height=462, screen_mode=0)
+    renderer.show_indicator_info = False
+    monkeypatch.setattr(renderer, "_render_world", lambda state, *_: renderer._draw_c4_flow(state)
+                        if renderer._c4_gate.amount or renderer._c4_cruise.amount else None)
+    monkeypatch.setattr(renderer, "_draw_hud", Mock())
+    monkeypatch.setattr(renderer, "_draw_alert_overlay", Mock())
+    monkeypatch.setattr(renderer, "_ev6_park_screen_active", lambda *_: False)
+    monkeypatch.setattr(renderer, "_ev6_reverse_screen_active", lambda *_: False)
+    stroke = Mock()
+    monkeypatch.setattr(hud_ar_finish, "draw_flow_stroke", stroke)
+    monkeypatch.setattr(native.time, "monotonic", lambda: 12.1)
+    steady = sample(12., c4_appearance=a, accel_mps2=0.)
+
+    renderer.render(steady, (False, False))
+    assert renderer._c4_style == style_id
+    assert renderer._c4_gate.amount == 0
+    assert renderer._c4_cruise.amount > 0
+    assert stroke.call_count > 0
+
+    # A prior visible frame must not carry its decoration into any blocked frame.
+    for blocked in (replace(steady, ego_brake_lights=True),
+                    replace(steady, left_signal=True),
+                    replace(steady, alert=object()),
+                    replace(steady, camera_view_mode=2),
+                    replace(steady, c4_fresh_until=12.05),
+                    replace(steady, gear_text="P"),
+                    replace(steady, c4_appearance=DEFAULT)):
+        stroke.reset_mock()
+        renderer.render(blocked, (False, False))
+        assert renderer._c4_cruise.amount == renderer._c4_gate.amount == 0
+        stroke.assert_not_called()
+
+    # The setting must be explicit; unset, disabled or corrupt values add no flow.
+    for value in (None, 0, "2", 3, True):
+        assert read_appearance({"ClusterC4HudStyle": 0, "ClusterC4HudCruiseFlow": value}) == DEFAULT

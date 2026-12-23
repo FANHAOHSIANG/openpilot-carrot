@@ -1898,7 +1898,7 @@ class ClusterUiRenderer:
                 self._c4_gate.step(state, now, context)
                 self._c4_cruise.step(
                     state.speed_kph, now, state.c4_received,
-                    enabled=bool(appearance.cruise and appearance.style in (1, 4, 5, 6, 7, 8, 10)
+                    enabled=bool(appearance.cruise and 0 <= appearance.style < len(STYLES)
                                  and cruise_eligible(state, now, state.c4_received,
                                                      state.c4_fresh_until, "ego_brake_lights")),
                     context=(appearance.style, appearance.cruise, context))
@@ -2994,10 +2994,13 @@ class ClusterUiRenderer:
         boxes = tuple((l*sx, t*sy, r*sx, b*sy) for l,t,r,b in regions)
         lines = monitor_safe_segments(lines, boxes, width, height)
         if not lines and self._c4_cruise.amount:
+            # Original has no decorative material; use a neutral speed-flow tint only.
+            cruise_accent = (154, 188, 211) if choice == "original" else art.FRAMES[choice][2]
             lines = monitor_safe_segments(
                 cruise_streaks(cx, self._c4_cruise.phase, self._c4_cruise.amount,
-                               art.FRAMES[choice][2], night, right,
-                               "low" if state.c4_appearance.cruise == 1 else "medium"),
+                               cruise_accent, night, right,
+                               "low" if state.c4_appearance.cruise == 1 else "medium",
+                               c4_contrast=True),
                 boxes, width, height)
         from hud_ar_finish import draw_flow_stroke
         for x,y,xx,yy,thickness,rgb,alpha in lines:
