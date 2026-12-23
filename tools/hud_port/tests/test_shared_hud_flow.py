@@ -6,6 +6,9 @@ import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[3]/'openpilot/selfdrive/carrot/cluster'))
 from hud_cruise_flow import CruiseGate, eligible, cruise_streaks, mask_segments
 from hud_ar_art import grid_segments, glass_ops
+from cluster_config import (CLUSTER_CAMERA_VIEW_MODE_DEFAULT, CLUSTER_CAMERA_VIEW_MODE_EGO_BOTTOM,
+                            CLUSTER_CAMERA_VIEW_MODE_ROAD_CAMERA, CLUSTER_CAMERA_VIEW_MODE_WIDE_CAMERA,
+                            CLUSTER_CAMERA_VIEW_MODE_AUTO_CAMERA)
 
 
 def sample(**values):
@@ -25,6 +28,22 @@ class SharedHudFlowTests(unittest.TestCase):
                      dict(surround_view_active=True),dict(alert=object()),dict(road_edge_filter_active=False)):
             self.assertFalse(eligible(sample(**data),10.1,10.,10.25,"brake"),data)
         self.assertFalse(eligible(sample(),10.25,10.,10.25,"brake"))
+
+    def test_c4_ego_bottom_opt_in_keeps_real_camera_and_safety_guards(self):
+        modes = (CLUSTER_CAMERA_VIEW_MODE_DEFAULT, CLUSTER_CAMERA_VIEW_MODE_EGO_BOTTOM)
+        check = lambda **values: eligible(sample(**values), 10.1, 10., 10.25, "brake", camera_view_modes=modes)
+        self.assertTrue(check(camera_view_mode=CLUSTER_CAMERA_VIEW_MODE_DEFAULT))
+        self.assertTrue(check(camera_view_mode=CLUSTER_CAMERA_VIEW_MODE_EGO_BOTTOM))
+        self.assertFalse(eligible(sample(camera_view_mode=CLUSTER_CAMERA_VIEW_MODE_EGO_BOTTOM),
+                                  10.1, 10., 10.25, "brake"))
+        for mode in (None, CLUSTER_CAMERA_VIEW_MODE_ROAD_CAMERA, CLUSTER_CAMERA_VIEW_MODE_WIDE_CAMERA,
+                     CLUSTER_CAMERA_VIEW_MODE_AUTO_CAMERA):
+            self.assertFalse(check(camera_view_mode=mode), mode)
+        for values in (dict(brake=True), dict(left_signal=True), dict(alert=object()),
+                       dict(road_edge_filter_active=False), dict(speed_kph=0.), dict(gear_text="P")):
+            self.assertFalse(check(camera_view_mode=CLUSTER_CAMERA_VIEW_MODE_EGO_BOTTOM, **values), values)
+        self.assertFalse(eligible(sample(camera_view_mode=CLUSTER_CAMERA_VIEW_MODE_EGO_BOTTOM),
+                                  10.25, 10., 10.25, "brake", camera_view_modes=modes))
 
     def test_speed_drives_phase_at_five_and_ten_fps(self):
         values=[]
