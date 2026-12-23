@@ -939,4 +939,4 @@ def test_model_speed_up_raises_only_to_a_live_limit(road, live, car_limit, model
   helper.applyModelSpeed, helper.model_v_kph = model_speed, 100.
   helper._road_limit_live = live
   helper._speed_up_limit = helper._live_road_limit(car.CarState(speedLimit=car_limit))
-  assert helper._auto_speed_up(20) == pytest.approx(expected)
+  assert helper._auto_speed_up(20, explicit=True) == pytest.approx(expected)

@@ -13,7 +13,7 @@ def helper():
   namespace = {}
   exec(compile(ast.Module(body=[method], type_ignores=[]), 'cruise.py', 'exec'), namespace)
   obj = SimpleNamespace(_pause_auto_speed_up=False, applyModelSpeed=0., model_v_kph=90.,
-                        nRoadLimitSpeed=100, nRoadLimitSpeed_last=100, autoSpeedUptoRoadSpeedLimit=1.,
+                        nRoadLimitSpeed=100, nRoadLimitSpeed_last=100, _speed_up_limit=100, autoSpeedUptoRoadSpeedLimit=1.,
                         autoRoadSpeedLimitOffset=6, _v_cruise_kph_at_brake=0.,
                         v_lead_kph=80., d_rel=25., autoRoadSpeedAdjust=.5,
                         autoNaviSpeedSafetyFactor=1.05, _add_log=lambda _: None)
