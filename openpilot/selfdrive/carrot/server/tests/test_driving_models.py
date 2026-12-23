@@ -29,7 +29,7 @@ def test_web_selector(tmp_path, monkeypatch, parked):
       assert module.status == 200 and 'javascript' in module.content_type
       response = await client.get('/api/driving-models/catalog')
       rows = (await response.json())['models']
-      assert len(rows) == 144 and all(row['id'] != 'md-v3' for row in rows)
+      assert len(rows) == 146 and all(row['id'] != 'md-v3' for row in rows)
       assert sum(row['jetlink'] for row in rows) == 27
       assert sum(row['jetlinkOnly'] for row in rows) == 25
       status = '/api/driving-models/status'

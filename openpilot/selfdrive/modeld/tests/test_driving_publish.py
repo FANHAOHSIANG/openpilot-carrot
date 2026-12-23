@@ -19,6 +19,7 @@ from openpilot.selfdrive.modeld.camera_gap import CameraGapTrace
 from openpilot.selfdrive.modeld.camera_sync import FrameMeta
 from openpilot.selfdrive.modeld.constants import ModelConstants, Plan
 from openpilot.selfdrive.modeld.driving_selection import DrivePlan, set_speed_context
+from openpilot.selfdrive.modeld.parallax import policy as parallax
 from openpilot.selfdrive.modeld.parse_model_outputs import Parser
 
 
@@ -29,7 +30,7 @@ def replay_main(**devices):
                    ModelConstants=ModelConstants, Plan=Plan, DrivePlan=DrivePlan, set_speed_context=set_speed_context,
                    CameraGapTrace=CameraGapTrace, FrameMeta=FrameMeta, PublishState=publisher.PublishState,
                    fill_model_msg=publisher.fill_model_msg, fill_driving_model_data=publisher.fill_driving_model_data,
-                   fill_pose_msg=publisher.fill_pose_msg, native_indicator=lambda cp: None, **devices)
+                   fill_pose_msg=publisher.fill_pose_msg, native_indicator=lambda cp: None, parallax=parallax, **devices)
   names = {'main', 'select_vision_streams', 'get_lat_smooth_seconds_dynamic', 'get_action_from_model',
            'get_accel_from_plan', 'get_curvature_from_plan', 'curv_from_psis', 'smooth_value'}
   constants = {'MIN_SPEED', 'LAT_SMOOTH_SECONDS', 'LONG_SMOOTH_SECONDS', 'MIN_LAT_CONTROL_SPEED'}
