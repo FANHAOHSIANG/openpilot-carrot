@@ -13,7 +13,7 @@ import mac_noo_v8 as m
 from jetlink.server.backends.ort import OrtBackend
 
 
-def fixture(kind, spec):
+def fixture(kind, spec, device):
   # Constant outputs exercise the ORT adapter and policy plumbing, not driving quality.
   if kind == 'turn':
     inputs = {k: spec.input_shapes[k] for k in (*m.TAPS, 'desire', 'traffic_convention', 'action_t')}
@@ -31,6 +31,8 @@ def fixture(kind, spec):
   graph = H.make_graph(nodes, 'adapter_test_only', tensors(inputs), tensors(outputs))
   model = H.make_model(graph, opset_imports=[H.make_opsetid('', 17)], ir_version=9)
   onnx.checker.check_model(model)
+  if device == 'coreml':
+    return m.Head(m.ort_session(model.SerializeToString()), kind, spec)
   opts = ort.SessionOptions()
   opts.intra_op_num_threads = 1
   session = ort.InferenceSession(model.SerializeToString(), opts, providers=['CPUExecutionProvider'])
@@ -40,16 +42,19 @@ def fixture(kind, spec):
 def check(path):
   spec = m.pinned_spec()
   m.verify_model_metadata(path, spec)
-  backend = OrtBackend(device='cpu')
+  device = 'coreml' if sys.platform == 'darwin' else 'cpu'
+  backend = OrtBackend(device=device)
   with tempfile.TemporaryDirectory() as tmp:
     artifact = Path(tmp) / 'test.ortcache'
     backend.build(path, artifact)
     engine = backend.load(artifact)
     try:
       m.check_engine(engine, spec)
+      if device == 'coreml' and (not engine.providers or any('CoreMLExecutionProvider' not in e for e in engine.providers)):
+        raise RuntimeError('Missing CoreML provider')
       engine.warm()
-      metrics = m.measure(spec, m.MacEngine(engine, spec), fixture('turn', spec), fixture('curb', spec))
-      print(json.dumps(dict(stock_sha=spec.sha256, provider='CPU', synthetic_heads=True, ready_for_driving=False, **metrics)))
+      metrics = m.measure(spec, m.MacEngine(engine, spec), fixture('turn', spec, device), fixture('curb', spec, device))
+      print(json.dumps(dict(stock_sha=spec.sha256, provider=device, synthetic_heads=True, ready_for_driving=False, **metrics)))
     finally:
       engine.close()
 
