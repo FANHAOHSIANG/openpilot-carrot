@@ -20,7 +20,8 @@ from opendbc.car.vehicle_model import VehicleModel
 from opendbc.car.hyundai.phase1 import phase1_enabled
 from openpilot.selfdrive.controls.lib.hkg_phase1 import low_speed_response_tau, smooth_curvature
 from opendbc.car.interfaces import CarInterfaceBase
-from openpilot.selfdrive.controls.lib.carrot_cruise import candidate as carrot_cruise_candidate, decel_only, uses_steering
+from openpilot.selfdrive.controls.lib.carrot_cruise import candidate as carrot_cruise_candidate, decel_only
+from openpilot.selfdrive.controls.lib.parallax_steering import ParallaxSteering
 from openpilot.selfdrive.controls.lib.drive_helpers import clip_curvature, get_lag_adjusted_curvature, laneless_curvature_smooth_tau
 from openpilot.selfdrive.controls.lib.latcontrol import MIN_LATERAL_CONTROL_SPEED
 from openpilot.selfdrive.controls.lib.latcontrol_torque import LatControlTorque
@@ -42,7 +43,7 @@ def control_fixture(fingerprint=''):
         'LaneChangeDirection': log.LaneChangeDirection, 'ACTUATOR_FIELDS': tuple(car.CarControl.Actuators.schema.fields),
         'phase1_enabled': phase1_enabled, 'low_speed_response_tau': low_speed_response_tau, 'smooth_curvature': smooth_curvature,
         'time': time, 'carrot_cruise_candidate': carrot_cruise_candidate,
-        'decel_only': decel_only, 'uses_steering': uses_steering,
+        'decel_only': decel_only,
         'clip_curvature': clip_curvature, 'get_lag_adjusted_curvature': get_lag_adjusted_curvature,
         'laneless_curvature_smooth_tau': laneless_curvature_smooth_tau,
         'resolve_vehicle_model_steer_ratio': resolve_vehicle_model_steer_ratio,
@@ -76,9 +77,10 @@ def control_fixture(fingerprint=''):
   params = NS(get_float=lambda k: float(settings.get(k, 0)), get_int=lambda k: int(settings.get(k, 0)),
               get_bool=lambda k: bool(settings.get(k, False)))
   control = NS(CP=cp, CI=ci, sm=sm, params=params, VM=VehicleModel(cp), LaC=LatControlTorque(cp, ci),
-               LoC=NS(reset=lambda: None, update=lambda *args: (0.0, 0.0, 0.0), long_control_state='off'),
+               lead_entry=None,
+               LoC=NS(reset=lambda: None, update=lambda *args, entry_accel=None: (0.0, 0.0, 0.0), long_control_state='off'),
                carrot_controls=NS(lat_suspend_control=lambda cs, active: active), is_vw_meb=False,
-               desired_curvature=0.0, lateral_startup=LateralStartupGate(), lateral_started=False,
+               desired_curvature=0.0, px_steering=ParallaxSteering(), lateral_startup=LateralStartupGate(), lateral_started=False,
                steer_limited_by_safety=False)
   control.curve_centering = CurveCentering() if fingerprint == 'HYUNDAI_IONIQ_5' else None
   control.hkg_phase1_enabled = False
