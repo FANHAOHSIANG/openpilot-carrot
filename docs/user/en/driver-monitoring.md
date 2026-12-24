@@ -112,6 +112,12 @@ The camera continues running; accumulated warnings and lockout are not cleared. 
 
 The optional IONIQ 5 model curve-centering trim does not change driver-monitoring configuration, alert timing, lockout or driver-monitoring force deceleration. Driver steering vetoes the trim; it does not waive monitoring.
 
+### Reading Parallax steering status in Long Test logs
+
+Use the schema from the recording branch. On a valid `controlsState` event, check `parallaxSteeringStatusValid` first. If it is missing or false, the steering source is unknown. Otherwise, `parallaxSteeringActive` tells you whether Parallax supplied the steering target for that cycle. A braking-only adjustment does not set this flag. The flag cannot confirm how much torque the steering motor applied or whether curve centering corrected the path.
+
+Older Test and upstream layouts assign the same bit to different signals. Decoding a Test recording with an upstream reader can label the curve centering switch as Parallax steering. Driver monitoring and disengagement rules remain unchanged.
+
 ### Park-only forced offroad
 
 The normal offroad lifecycle stops driving assistance and its driving-monitoring processes when forced offroad is active. This mode cannot be requested while assistance is engaged or outside a valid stationary Park state. It cancels on leaving Park, motion, invalid vehicle data or ignition off; normal onroad initialization is required again. It does not change the driver-monitoring policy or disable monitoring during normal driving. See [settings](settings.md#force-offroad-park-only).
