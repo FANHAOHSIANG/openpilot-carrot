@@ -1,0 +1,47 @@
+name: Mac PX V4.2.2 offline host check
+on:
+  push:
+    branches: ['test/mac-px-v422-usb-20261224']
+    paths: ['.github/workflows/mac-px-host-bench.yml', 'tools/jetlink/research/mac_px_host.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apple-silicon-offline:
+    if: github.ref == 'refs/heads/test/mac-px-v422-usb-20261224'
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /third_party/jetlink/jetlink/
+            /openpilot/selfdrive/modeld/parallax/
+            /openpilot/selfdrive/modeld/model_catalog/parallax*.json
+            /openpilot/selfdrive/modeld/constants.py
+            /openpilot/selfdrive/modeld/parse_model_outputs.py
+            /openpilot/common/jetlink_peer.py
+            /tools/jetlink/research/
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Check runner and install isolated dependencies
+        run: |
+          set -euo pipefail
+          uname -a
+          test "$(uname -m)" = arm64
+          python -m pip install 'numpy==2.5.5' 'onnx==1.23.2' 'onnxruntime==1.32.0'
+          python -c 'import onnxruntime as ort; ort.disable_telemetry_events(); print(ort.get_available_providers())'
+      - name: Download public pinned model, verify exact identity
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --max-time 300 --retry 1 \
+            'https://upload.shind0.synology.me/models/carrot-parallax-v35-74830595ed4276e9/big_driving_supercombo.onnx' \
+            --output "$RUNNER_TEMP/parallax.onnx"
+          printf '%s  %s\n' '74830595ed4276e9b897b3a38bb214f93fa58e684e1d1ccd3ee47241813e8be9' "$RUNNER_TEMP/parallax.onnx" | shasum -a 256 --check
+      - name: Offline CoreML synthetic graph check, no vehicle or USB
+        run: |
+          set -euo pipefail
+          python tools/jetlink/research/mac_px_host.py --model "$RUNNER_TEMP/parallax.onnx" --report "$RUNNER_TEMP/px.json"
