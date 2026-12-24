@@ -483,6 +483,7 @@ class OpenpilotLiveSource:
                         )
 
         from hud_road_edges import filter_live_targets
+        from openpilot.selfdrive.ui.steering_source import cluster_steering_sample
         if self._service_alive("modelV2") and self._service_valid("modelV2"):
             state = filter_live_targets(state, self._service_receive_time("modelV2"), now)
         appearance = getattr(self, "_c4_appearance", DEFAULT)
@@ -492,6 +493,7 @@ class OpenpilotLiveSource:
             c4_received=(self._service_receive_time("carState") or 0.) if appearance.flow or appearance.cruise else 0.,
             c4_fresh_until=self._c4_flow_deadline(car_state, now) if appearance.flow or appearance.cruise else 0.,
             onroad=onroad,
+            steering_sample=cluster_steering_sample(self.sm, time.monotonic_ns()) if onroad else ("--", 0),
             ego_brake_lights=(bool(safe_get(car_state, "brakeLights", False))
                               if self._service_alive("carState") and self._service_valid("carState") else None),
             alert=self._live_cluster_alert(state.alert, onroad),

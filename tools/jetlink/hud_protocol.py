@@ -71,7 +71,14 @@ class Publisher:
       if stamp == self.last_sent or not 0 <= time.monotonic() - stamp < .3:
         return None
       self.last_sent = stamp
-      return data[HEADER.size:]
+      payload = data[HEADER.size:]
+      # Timestamp at dequeue, including snapshot preparation and publisher delay.
+      # No JSON decoding on the USB thread. Other packets stay byte-identical.
+      if payload.startswith(b'{"steering_source":'):
+        prefix = b'{"steering_tx_ns":%d,' % time.monotonic_ns()
+        if len(prefix) + len(payload) - 1 <= 96 * 1024:
+          return prefix + payload[1:]
+      return payload
     except (OSError, struct.error):
       return None
 
@@ -177,6 +184,9 @@ class SnapshotBuilder:
     # display-only field separately so the extension needs no schema negotiation.
     if self.sm.valid['carState'] and self.sm.alive['carState'] and 0 <= now - self.sm.recv_time['carState'] <= .5:
       record['cluster_speed_limit_kph'] = int(self.sm['carState'].speedLimitClusterKph)
+    from openpilot.selfdrive.ui.steering_source import cluster_steering_sample
+    source = cluster_steering_sample(self.sm, round(now * 1e9))[0]
+    record = {'steering_source': source, **record}
     from hud_signal import signal_packet
     record['signal_display'] = signal_packet(now)
     from openpilot.common.indicator_display import current
@@ -194,6 +204,11 @@ def encode_snapshot(record):
     # Older HUD bundles know the driver-indicator origin and turning reason.
     record = dict(record, indicator_display=dict(indicator, origin='manual'))
   data = json.dumps(record, separators=(',', ':')).encode()
+  if len(data) > 96 * 1024 and 'steering_source' in record:
+    # Leave all existing telemetry intact at the USB payload limit.
+    record = record.copy()
+    del record['steering_source']
+    data = json.dumps(record, separators=(',', ':')).encode()
   if len(data) > 96 * 1024 and 'road_hd' in record.get('cameras', {}):
     record = dict(record, cameras={k: v for k, v in record['cameras'].items() if k != 'road_hd'})
     data = json.dumps(record, separators=(',', ':')).encode()
