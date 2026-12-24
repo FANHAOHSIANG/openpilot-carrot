@@ -206,6 +206,7 @@ def test_px_and_centering_handover(drive, v15, veto, monkeypatch):
   monkeypatch.setitem(scope, "carrot_cruise_candidate", lambda *args: action)
   cc = tick()
   assert control.px_steering.active and control.curve_centering_delta < 0.
+  assert control.steering_target_source == "parallax"
   assert cc.actuators.curvature == pytest.approx(action.parallaxCurvature, abs=1e-8)
 
   if veto == "driver":
@@ -226,6 +227,7 @@ def test_px_and_centering_handover(drive, v15, veto, monkeypatch):
   tick()
   assert not control.px_steering.active
   assert not control.curve_centering_delta
+  assert control.steering_target_source == ("off" if veto == "lat_disabled" else "model")
   if veto == "lat_disabled":
     return
 
@@ -234,7 +236,42 @@ def test_px_and_centering_handover(drive, v15, veto, monkeypatch):
   for _ in range(12):
     tick()
     assert not control.px_steering.active
+    assert control.steering_target_source != "parallax"
   if not veto.endswith("exit"):
     for _ in range(5):
       tick()
     assert control.px_steering.active
+    assert control.steering_target_source == "parallax"
+
+
+@pytest.mark.parametrize("v15", [False, True])
+def test_steering_source_uses_the_applied_correction_for_both_profiles(drive, v15, monkeypatch):
+  control, tick = drive
+  control.curve_centering_v15_enabled = v15
+  for _ in range(3):
+    tick()
+    assert control.steering_target_source == "model"
+  tick()
+  assert control.curve_centering_delta and control.steering_target_source == "centering"
+  action = control.sm["modelV2"].action
+  action.parallaxMode = 2
+  scope = control._update_curve_centering.func.__globals__
+  monkeypatch.setitem(scope, "carrot_cruise_candidate", lambda *args: action)
+  tick(camera=False)
+  assert control.curve_centering_delta and control.steering_target_source == "parallax"
+  monkeypatch.setitem(scope, "carrot_cruise_candidate", lambda *args: None)
+  control.sm["carState"].steeringPressed = True
+  tick(camera=False)
+  assert not control.curve_centering_delta and control.steering_target_source == "model"
+
+
+@pytest.mark.parametrize("mode,section", [(1, 0), (3, 4), (3, 5)])
+def test_longitudinal_request_does_not_light_px(drive, mode, section, monkeypatch):
+  control, tick = drive
+  action = control.sm["modelV2"].action
+  action.parallaxMode, action.parallaxSection = mode, section
+  control.LoC.parallax_trim = .1
+  monkeypatch.setitem(control._update_curve_centering.func.__globals__, "carrot_cruise_candidate", lambda *args: action)
+  cc = tick()
+  assert cc.latActive and cc.actuators.parallaxActive
+  assert control.steering_target_source == "model"

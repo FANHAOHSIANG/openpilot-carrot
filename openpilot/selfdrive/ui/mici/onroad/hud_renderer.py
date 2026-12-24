@@ -14,6 +14,7 @@ from openpilot.selfdrive.carrot.deceleration_source import (
 )
 # from openpilot.selfdrive.ui.mici.onroad.torque_bar import TorqueBar # 아이콘에 토크 적용: 토크바 미사용
 from openpilot.selfdrive.ui.mici.onroad import blend_colors
+from openpilot.selfdrive.ui.steering_source import steering_badge
 from openpilot.selfdrive.ui.ui_state import ui_state, UIStatus
 from openpilot.system.hardware.usbgpu import usbgpu_badge_state
 from openpilot.system.ui.lib.application import gui_app, FontWeight
@@ -366,6 +367,9 @@ class HudRenderer(Widget):
     key = (state.key if state else None, self._traffic_light_info, self._can_draw_top_icons, self._show_wheel_critical)
     self._overlay.draw(rect, self._paint, key, enabled=state is not None and state.enabled,
                        urgent=state is not None and state.urgent)
+    # Draw outside the cached layer so an old source never survives a switch or a stale frame.
+    if ui_state.started and self._can_draw_top_icons and not self._show_wheel_critical:
+      self._draw_steering_source(rect)
     self._draw_cruise_speed_animation(rect)
     from openpilot.common.indicator_display import draw as draw_indicator
     badge_width = min(500, rect.width * .62)
@@ -383,6 +387,16 @@ class HudRenderer(Widget):
 
     self._draw_egpu_badge(rect)
 
+
+  def _draw_steering_source(self, rect: rl.Rectangle) -> None:
+    label, rgb = steering_badge(ui_state.sm, ui_state.started_frame, time.monotonic_ns())
+    # Keep the row under the current speed clear of NAVI, gear and the driver preview.
+    x, y = int(rect.x + 31), int(rect.y + rect.height - 34)
+    color = rl.Color(*rgb, 255)
+    rl.draw_rectangle_rounded(rl.Rectangle(x, y, 88, 23), 0.65, 6, rl.Color(9, 16, 25, 224))
+    rl.draw_circle(x + 11, y + 11, 3.5, color)
+    draw_text_ui_style(label, x + 51, y + 11, 17, color, font=self._font_semi_bold, border_width=0.0,
+                       shadow_offset=0.0, align="center", y_offset=0.0)
 
   def _draw_egpu_badge(self, rect: rl.Rectangle) -> None:
     # Keep runtime state visible while the shared USB hub re-enumerates; a

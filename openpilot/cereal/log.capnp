@@ -876,6 +876,16 @@ struct ControlsState @0x97ff69c53601abf1 {
   modelCurveCenteringDelta @70 :Float32;
   parallaxSteeringActive @71 :Bool;
   parallaxSteeringStatusValid @72 :Bool;
+  steeringTargetSource @73 :SteeringTargetSource;  # C4 HUD display telemetry only
+
+  enum SteeringTargetSource {
+    unknown @0;  # missing field, invalid frame, or no usable lane plan
+    off @1;
+    model @2;
+    lane @3;
+    parallax @4;
+    centering @5;  # a nonzero model-path correction, both V1 and V1.5
+  }
 
   lateralControlState :union {
     pidState @53 :LateralPIDState;

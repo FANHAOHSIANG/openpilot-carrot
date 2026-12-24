@@ -179,6 +179,8 @@ def test_lane_tuning_reads_only_when_used_and_remains_live(active, lane, points,
   for _ in range(2):
     reads.clear()
     step()
+    expected_source = "lane" if lane and points else "unknown" if lane and not meb else "model"
+    assert control.steering_target_source == (expected_source if active else "off")
     for key in ('LatSmoothSec', 'SteerActuatorDelay'):
       assert reads.count(key) == int(active and lane and points)
     assert 'SteerRatioRate' in reads and 'CustomSR' in reads
