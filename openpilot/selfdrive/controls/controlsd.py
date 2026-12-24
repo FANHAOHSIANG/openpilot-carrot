@@ -83,6 +83,7 @@ class Controls:
                             and not (self.CP.dashcamOnly or self.CP.notCar or self.CP.passive) else None)
     self.hkg_phase1_enabled = False
     self.parallax_steering_active = False
+    self.steering_target_source = "unknown"
     self.curve_centering_enabled = False
     self.curve_centering_v15_enabled = False
     self.curve_centering_delta = 0.0
@@ -267,11 +268,14 @@ class Controls:
 
     # Observe the selected target each tick. Longitudinal-only trims also set actuators.parallaxActive.
     self.parallax_steering_active = False
+    self.steering_target_source = "unknown"
     if not CC.latActive:
       new_desired_curvature = self.curvature
+      self.steering_target_source = "off"
     elif uses_steering(parallax):
       new_desired_curvature = parallax.parallaxCurvature
       self.parallax_steering_active = True
+      self.steering_target_source = "parallax"
     elif self.is_vw_meb:
       # VW MEB(ID.4/ID.5): 기본은 레인리스(raw 모델곡률 = infiniteCable2 동일).
       # carrot 횡플래너가 레인모드 활성(lat_plan.useLaneLines, UseLaneLineSpeed>0 & 차선감지)일 때만
@@ -280,7 +284,9 @@ class Controls:
         curvature = get_lag_adjusted_curvature(self.CP, CS.vEgo, lat_plan.psis, lat_plan.curvatures,
                                                steer_actuator_delay + lat_smooth_seconds, lat_plan.distances)
         new_desired_curvature = smooth_value(curvature, self.desired_curvature, lat_smooth_seconds)
+        self.steering_target_source = "lane"
       else:
+        self.steering_target_source = "model"
         new_desired_curvature = float(model_v2.action.desiredCurvature)  # raw 모델곡률 (if2 기본과 동일)
     elif self.lanefull_mode_enabled:
       if len(lat_plan.curvatures) == 0:
@@ -288,10 +294,13 @@ class Controls:
       else:
         curvature = get_lag_adjusted_curvature(self.CP, CS.vEgo, lat_plan.psis, lat_plan.curvatures, steer_actuator_delay + lat_smooth_seconds, lat_plan.distances)
         new_desired_curvature = smooth_value(curvature, self.desired_curvature, lat_smooth_seconds)
+        self.steering_target_source = "lane"
     else:
       model_target = model_v2.action.desiredCurvature
+      self.steering_target_source = "model"
       if self.curve_centering_delta:
         model_target += self.curve_centering_delta
+        self.steering_target_source = "centering"
       laneless_tau = laneless_curvature_smooth_tau(CS.vEgo, model_target, self.desired_curvature)
       # Model branch only. Preserve lane planner delay, actuator and Panda limits.
       assist = (getattr(self, 'hkg_phase1_enabled', False) and CS.canValid and not CS.canTimeout
@@ -563,6 +572,7 @@ class Controls:
     cs.modelCurveCenteringDelta = self.curve_centering_delta
     cs.parallaxSteeringStatusValid = dat.valid
     cs.parallaxSteeringActive = dat.valid and self.parallax_steering_active
+    cs.steeringTargetSource = self.steering_target_source if dat.valid else "unknown"
     self.pm.send('controlsState', dat)
 
     # carControl

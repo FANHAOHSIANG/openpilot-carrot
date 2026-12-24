@@ -65,6 +65,7 @@ def publish_fixture(brand, flags, enabled):
                physical_blinker_hold=NS(read=lambda valid: 0), is_vw_meb=False,
                params=NS(get_int=lambda key: 0), lanefull_mode_enabled=False,
                curve_centering_enabled=False, curve_centering_delta=0.0, parallax_steering_active=False,
+               steering_target_source="unknown",
                lat_hud_state=lambda lat_active, lac_log: 0,  # Controls.lat_hud_state is outside the compiled publish()
                LoC=NS(long_control_state='off', pid=NS(p=0.0, i=0.0, f=0.0)),
                pm=NS(send=lambda service, message: sent.update({service: message})))
@@ -123,3 +124,15 @@ def test_missing_steering_telemetry_is_unknown():
   state = log.ControlsState.new_message(modelCurveCenteringEnabled=True)
   assert not state.parallaxSteeringStatusValid
   assert not state.parallaxSteeringActive
+
+
+@pytest.mark.parametrize("source", ["unknown", "off", "model", "lane", "parallax", "centering"])
+@pytest.mark.parametrize("valid", [True, False])
+def test_target_source_roundtrip(source, valid):
+  control, sent, publish = publish_fixture("hyundai", 0, True)
+  control.sm["carState"].canValid = valid
+  control.steering_target_source = source
+  control.parallax_steering_active = source == "parallax"
+  publish()
+  with log.Event.from_bytes(sent["controlsState"].to_bytes()) as event:
+    assert str(event.controlsState.steeringTargetSource) == (source if valid else "unknown")

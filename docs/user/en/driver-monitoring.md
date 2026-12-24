@@ -118,6 +118,10 @@ Use the schema from the recording branch. On a valid `controlsState` event, chec
 
 Older Test and upstream layouts assign the same bit to different signals. Decoding a Test recording with an upstream reader can label the curve centering switch as Parallax steering. Driver monitoring and disengagement rules remain unchanged.
 
+The compact C4 HUD shows the selected steering target (`controlsState.steeringTargetSource`) below the speed. Green `PX` means Parallax supplied the steering target. Braking alone does not trigger it. Blue `MODEL` indicates the model path and yellow `LANE` indicates the lane planner. Both V1 and V1.5 show purple `V1.5` only when a nonzero centering correction is added to the model target.
+
+`OFF` means lateral control is inactive. `--` means the source is unavailable, invalid or over 200 ms old. The badge yields to alerts. It describes target selection and cannot confirm steering motor torque.
+
 ### Park-only forced offroad
 
 The normal offroad lifecycle stops driving assistance and its driving-monitoring processes when forced offroad is active. This mode cannot be requested while assistance is engaged or outside a valid stationary Park state. It cancels on leaving Park, motion, invalid vehicle data or ignition off; normal onroad initialization is required again. It does not change the driver-monitoring policy or disable monitoring during normal driving. See [settings](settings.md#force-offroad-park-only).

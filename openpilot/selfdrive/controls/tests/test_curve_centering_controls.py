@@ -203,8 +203,10 @@ def test_parallax_steering_status_tracks_only_the_selected_target(drive, monkeyp
   cc = tick()
   assert cc.latActive and cc.actuators.parallaxActive
   assert control.parallax_steering_active == selected
+  assert control.steering_target_source == ("parallax" if selected else "model")
   sm['carState'].steerFaultTemporary = True
   assert not tick().latActive
+  assert control.steering_target_source == "off"
   assert not control.parallax_steering_active
   sm['carState'].steerFaultTemporary = False
   assert tick().latActive
@@ -212,3 +214,24 @@ def test_parallax_steering_status_tracks_only_the_selected_target(drive, monkeyp
   monkeypatch.setitem(scope, 'carrot_cruise_candidate', lambda *args: None)
   assert tick().latActive
   assert not control.parallax_steering_active
+
+
+@pytest.mark.parametrize("v15", [False, True])
+def test_steering_source_uses_the_applied_correction_for_both_profiles(drive, v15, monkeypatch):
+  control, tick = drive
+  control.curve_centering_v15_enabled = v15
+  for _ in range(3):
+    tick()
+    assert control.steering_target_source == "model"
+  tick()
+  assert control.curve_centering_delta and control.steering_target_source == "centering"
+  action = control.sm["modelV2"].action
+  action.parallaxMode = 2
+  scope = control._update_curve_centering.func.__globals__
+  monkeypatch.setitem(scope, "carrot_cruise_candidate", lambda *args: action)
+  tick(camera=False)
+  assert control.curve_centering_delta and control.steering_target_source == "parallax"
+  monkeypatch.setitem(scope, "carrot_cruise_candidate", lambda *args: None)
+  control.sm["carState"].steeringPressed = True
+  tick(camera=False)
+  assert not control.curve_centering_delta and control.steering_target_source == "model"
