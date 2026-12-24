@@ -37,3 +37,14 @@ jobs:
             'https://upload.shind0.synology.me/models/jetlink-host-6e6512b29fafee21832eb121c8af7d540027a7c2/precompiled-runtime.tar.gz' \
             -o "$RUNNER_TEMP/noo.tar.gz"
           python tools/jetlink/research/audit_noo_bundle.py "$RUNNER_TEMP/noo.tar.gz"
+      - name: CPU smoke with pinned stock and synthetic ONNX turn and curb fixtures
+        env:
+          OPENBLAS_NUM_THREADS: '1'
+        run: |
+          set -euo pipefail
+          python -m pip install --only-binary=:all: 'numpy==2.5.5' 'onnx==1.23.2' 'onnxruntime==1.32.0'
+          python tools/jetlink/research/mac_noo_v8.py
+          curl --proto '=https' --proto-redir '=https' -fsSL --retry 1 --max-time 300 --max-filesize 766236295 \
+            'https://upload.shind0.synology.me/models/carrot-parallax-v35-74830595ed4276e9/big_driving_supercombo.onnx' \
+            -o "$RUNNER_TEMP/base.onnx"
+          python tools/jetlink/research/check_mac_noo_ort.py "$RUNNER_TEMP/base.onnx"
