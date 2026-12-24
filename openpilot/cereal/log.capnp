@@ -874,6 +874,10 @@ struct ControlsState @0x97ff69c53601abf1 {
   steeringInfluence @68 :Text;  # Reserved for wire compatibility with fusion; not populated by this port.
   modelCurveCenteringEnabled @69 :Bool;
   modelCurveCenteringDelta @70 :Float32;
+  # Long Test layout. Upstream @68 overlaps our existing centering bit on the wire.
+  # Require the validity flag before reading this selection from a log.
+  parallaxSteeringActive @71 :Bool;  # selected target, not measured steering torque
+  parallaxSteeringStatusValid @72 :Bool;
 
   lateralControlState :union {
     pidState @53 :LateralPIDState;

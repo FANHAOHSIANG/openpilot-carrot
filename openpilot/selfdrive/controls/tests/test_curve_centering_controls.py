@@ -184,3 +184,31 @@ def test_enabled_flag_and_signed_delta_are_published_in_controls_state():
   state = sent['controlsState'].controlsState
   assert state.modelCurveCenteringEnabled
   assert state.modelCurveCenteringDelta == pytest.approx(control.curve_centering_delta)
+
+
+@pytest.mark.parametrize('mode,section,selected', [
+  (1, 0, False), (2, 0, True), (3, 1, True), (3, 3, True), (3, 4, False), (3, 5, False),
+])
+def test_parallax_steering_status_tracks_only_the_selected_target(drive, monkeypatch, mode, section, selected):
+  control, tick = drive
+  sm = control.sm
+  action = sm['modelV2'].action
+  action.parallaxMode, action.parallaxSection = mode, section
+  action.parallaxCurvature = 0.0
+  control.LoC.parallax_trim = .1
+  control.curve_centering_v15_enabled = True
+  # Inject an already admitted action. The production target selection and reset run unmodified.
+  scope = control._update_curve_centering.func.__globals__
+  monkeypatch.setitem(scope, 'carrot_cruise_candidate', lambda *args: action)
+  cc = tick()
+  assert cc.latActive and cc.actuators.parallaxActive
+  assert control.parallax_steering_active == selected
+  sm['carState'].steerFaultTemporary = True
+  assert not tick().latActive
+  assert not control.parallax_steering_active
+  sm['carState'].steerFaultTemporary = False
+  assert tick().latActive
+  assert control.parallax_steering_active == selected
+  monkeypatch.setitem(scope, 'carrot_cruise_candidate', lambda *args: None)
+  assert tick().latActive
+  assert not control.parallax_steering_active

@@ -64,7 +64,7 @@ def publish_fixture(brand, flags, enabled):
   control = NS(CP=cp, sm=Messages(), curvature=0.0, desired_curvature=0.0, calibrated_pose=None,
                physical_blinker_hold=NS(read=lambda valid: 0), is_vw_meb=False,
                params=NS(get_int=lambda key: 0), lanefull_mode_enabled=False,
-               curve_centering_enabled=False, curve_centering_delta=0.0,
+               curve_centering_enabled=False, curve_centering_delta=0.0, parallax_steering_active=False,
                lat_hud_state=lambda lat_active, lac_log: 0,  # Controls.lat_hud_state is outside the compiled publish()
                LoC=NS(long_control_state='off', pid=NS(p=0.0, i=0.0, f=0.0)),
                pm=NS(send=lambda service, message: sent.update({service: message})))
@@ -99,3 +99,27 @@ def test_complete_publish_checks_message_age_and_publishes_both_services(brand, 
   assert all(message.valid for message in sent.values())
   expected = brand == 'hyundai' and flags != 0 and enabled and valid and 0 <= age <= 20
   assert sent['carControl'].carControl.hudControl.signalStopObject == expected
+
+
+@pytest.mark.parametrize('selected', [False, True])
+@pytest.mark.parametrize('centering', [False, True])
+@pytest.mark.parametrize('valid', [False, True])
+def test_steering_status_roundtrip(selected, centering, valid):
+  control, sent, publish = publish_fixture('hyundai', 0, True)
+  control.sm['carState'].canValid = valid
+  control.parallax_steering_active = selected
+  control.curve_centering_enabled = centering
+  control.curve_centering_delta = .0001 if centering else 0.
+  publish()
+  with log.Event.from_bytes(sent['controlsState'].to_bytes()) as event:
+    state = event.controlsState
+    assert state.parallaxSteeringStatusValid == valid
+    assert state.parallaxSteeringActive == (selected and valid)
+    assert state.modelCurveCenteringEnabled == centering
+    assert state.modelCurveCenteringDelta == pytest.approx(control.curve_centering_delta)
+
+
+def test_missing_steering_telemetry_is_unknown():
+  state = log.ControlsState.new_message(modelCurveCenteringEnabled=True)
+  assert not state.parallaxSteeringStatusValid
+  assert not state.parallaxSteeringActive

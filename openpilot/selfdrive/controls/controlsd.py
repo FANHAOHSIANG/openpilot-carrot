@@ -82,6 +82,7 @@ class Controls:
     self.curve_centering = (CurveCentering() if self.CP.brand == 'hyundai' and self.CP.carFingerprint == 'HYUNDAI_IONIQ_5'
                             and not (self.CP.dashcamOnly or self.CP.notCar or self.CP.passive) else None)
     self.hkg_phase1_enabled = False
+    self.parallax_steering_active = False
     self.curve_centering_enabled = False
     self.curve_centering_v15_enabled = False
     self.curve_centering_delta = 0.0
@@ -264,10 +265,13 @@ class Controls:
       alpha = 1 - np.exp(-DT_CTRL / tau) if tau > 0 else 1
       return alpha * val + (1 - alpha) * prev_val
 
+    # Observe the selected target each tick. Longitudinal-only trims also set actuators.parallaxActive.
+    self.parallax_steering_active = False
     if not CC.latActive:
       new_desired_curvature = self.curvature
     elif uses_steering(parallax):
       new_desired_curvature = parallax.parallaxCurvature
+      self.parallax_steering_active = True
     elif self.is_vw_meb:
       # VW MEB(ID.4/ID.5): 기본은 레인리스(raw 모델곡률 = infiniteCable2 동일).
       # carrot 횡플래너가 레인모드 활성(lat_plan.useLaneLines, UseLaneLineSpeed>0 & 차선감지)일 때만
@@ -557,6 +561,8 @@ class Controls:
     cs.activeLaneLine = self.lanefull_mode_enabled
     cs.modelCurveCenteringEnabled = self.curve_centering_enabled
     cs.modelCurveCenteringDelta = self.curve_centering_delta
+    cs.parallaxSteeringStatusValid = dat.valid
+    cs.parallaxSteeringActive = dat.valid and self.parallax_steering_active
     self.pm.send('controlsState', dat)
 
     # carControl
