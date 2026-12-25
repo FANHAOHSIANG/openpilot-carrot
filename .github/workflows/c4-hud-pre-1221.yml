@@ -1,0 +1,55 @@
+name: 1221 C4 HUD and PRE regressions
+
+on:
+  push:
+    branches: [test/c4-hud-upstream-candidate-20261221]
+    paths:
+      - '.github/workflows/c4-hud-pre-1221.yml'
+      - 'openpilot/selfdrive/ui/steering_source.py'
+      - 'openpilot/selfdrive/ui/mici/onroad/hud_renderer.py'
+      - 'openpilot/selfdrive/ui/tests/test_*steering_source.py'
+      - 'openpilot/selfdrive/controls/controlsd.py'
+      - 'openpilot/selfdrive/controls/lib/parallax_steering.py'
+      - 'openpilot/selfdrive/carrot/**'
+      - 'openpilot/common/constants.py'
+      - 'openpilot/cereal/**'
+      - 'opendbc_repo/opendbc/car/car.capnp'
+      - 'tools/jetlink/hud_protocol.py'
+      - 'tools/check_pre_adjust_portable.py'
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /openpilot/selfdrive/ui/steering_source.py
+            /openpilot/selfdrive/ui/mici/onroad/hud_renderer.py
+            /openpilot/selfdrive/ui/tests/test_steering_source.py
+            /openpilot/selfdrive/ui/tests/test_cluster_steering_source.py
+            /openpilot/selfdrive/carrot/
+            /openpilot/common/constants.py
+            /openpilot/cereal/
+            /opendbc_repo/opendbc/car/
+            /tools/jetlink/hud_protocol.py
+            /tools/check_pre_adjust_portable.py
+      - name: Install offline test dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/python" -m pip install pytest pytest-asyncio aiohttp numpy psutil pycapnp
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+      - name: C4 steering badge, cluster and JetLink
+        run: |
+          python -m pytest -q openpilot/selfdrive/ui/tests/test_steering_source.py \
+            openpilot/selfdrive/ui/tests/test_cluster_steering_source.py
+      - name: PRE protocol and navigation
+        run: python tools/check_pre_adjust_portable.py
+      - name: PRE advisory guard
+        run: python -m unittest openpilot.selfdrive.carrot.tests.test_pre_advisory_guard
