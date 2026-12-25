@@ -1,5 +1,7 @@
 """Read the selected lateral target from one fresh controlsState event."""
 
+import math
+
 _UNKNOWN = ("--", (174, 186, 201))
 _BADGES = {
   "parallax": ("PX", (92, 239, 160)),
@@ -23,6 +25,13 @@ def steering_badge(sm, started_frame, now_ns):
     source = str(getattr(state, "steeringTargetSource", "unknown"))
   except RuntimeError:  # pycapnp cannot name an enum value from a newer schema
     return _UNKNOWN
+  # Cross-check the same event only. A pending correction can coexist with PX.
+  if getattr(state, "parallaxSteeringActive", None) != (source == "parallax"):
+    return _UNKNOWN
+  if source == "centering":
+    delta = getattr(state, "modelCurveCenteringDelta", 0.0)
+    if not delta or not math.isfinite(delta):
+      return _UNKNOWN
   return _BADGES.get(source, _UNKNOWN)
 
 

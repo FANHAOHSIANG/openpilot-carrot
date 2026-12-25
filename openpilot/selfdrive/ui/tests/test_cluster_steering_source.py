@@ -16,7 +16,9 @@ STAMP = 8_000_000_000
 
 class Messages(dict):
   def __init__(self, source):
-    super().__init__(controlsState=NS(parallaxSteeringStatusValid=True, steeringTargetSource=source))
+    super().__init__(controlsState=NS(parallaxSteeringStatusValid=True, steeringTargetSource=source,
+                                     parallaxSteeringActive=source == "parallax",
+                                     modelCurveCenteringDelta=0.0001 if source == "centering" else 0.0))
     self.valid = {"controlsState": True}
     self.alive = self.valid.copy()
     self.recv_frame = {"controlsState": 1}
@@ -35,12 +37,16 @@ def draw():
   return env["_draw_steering_source"]
 
 
-@pytest.mark.parametrize("source", ["parallax", "centering", "model", "lane", "off", "unknown"])
-def test_cluster_draw_matches_onboard(draw, source):
+@pytest.mark.parametrize("source,expected", [
+  ("parallax", "PX"), ("centering", "V1.5"), ("model", "MODEL"),
+  ("lane", "LANE"), ("off", "OFF"), ("unknown", "--"),
+])
+def test_cluster_draw_matches_onboard(draw, source, expected):
   sm = Messages(source)
   sample = cluster_steering_sample(sm, STAMP)
   state = NS(onroad=True, gear_text="D", steering_sample=sample)
   label, color = steering_badge(sm, 0, STAMP)
+  assert label == expected
   for mode, center in ((0, 1082), (2, 758), (3, 82)):
     hud = Mock()
     hud._driving_hud_offset_design_x.return_value = 600
@@ -62,6 +68,14 @@ def test_unknown_data_is_not_off():
   assert cluster_steering_sample({}, STAMP) == ("--", 0)
   assert cluster_steering_sample(Messages("off"), STAMP - 1) == ("--", 0)
   assert cluster_badge(("PX", STAMP), STAMP - 1)[0] == "--"
+
+
+def test_conflicting_source_does_not_reach_cluster_or_jetlink():
+  sm = Messages("parallax")
+  sm["controlsState"].parallaxSteeringActive = False
+  assert cluster_steering_sample(sm, STAMP) == ("--", 0)
+  sm["controlsState"].steeringTargetSource = "centering"
+  assert cluster_steering_sample(sm, STAMP) == ("--", 0)
 
 
 def test_usb_display_budget_and_dequeue_time(tmp_path):
