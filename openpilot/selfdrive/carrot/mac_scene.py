@@ -12,6 +12,8 @@ import struct
 import tempfile
 import time
 
+from openpilot.selfdrive.carrot.scene_cells import unpack_surface
+
 PATH = Path('/dev/shm/carrot-mac-scene-v1.json')
 TTL = .75
 KINDS = ('person', 'crosswalk', 'cone', 'motorcycle', 'bicycle', 'car', 'bus', 'truck')
@@ -23,6 +25,19 @@ def valid(points):
     isinstance(p, list) and len(p) == 3 and p[0] in KINDS and
     all(type(n) in (int, float) and math.isfinite(n) for n in p[1:]) and
     abs(p[1]) <= 12 and 1 <= p[2] <= 60 for p in points)
+
+
+class Scene(list):
+  def __init__(self, payload):
+    if isinstance(payload, dict):
+      if set(payload) != {'p', 'v'} or not isinstance(payload['v'], str):
+        raise ValueError("invalid scene fields")
+      points, self.geometry = payload['p'], unpack_surface(payload['v'])
+    else:
+      points, self.geometry = payload, ((), ())
+    if not valid(points):
+      raise ValueError("invalid objects")
+    super().__init__(points)
 
 
 class SceneReceiver:
@@ -89,8 +104,7 @@ class SceneReceiver:
       return
     try:
       points = json.loads(data[4:-32])
-      if not valid(points):
-        return
+      Scene(points)  # validate before publishing even when the scene has no objects
       with tempfile.NamedTemporaryFile('w', dir=self.path.parent, delete=False) as f:
         json.dump([stamp, fid, points], f, allow_nan=False)
       try:
@@ -108,8 +122,8 @@ def read_scene(path=PATH):
     with path.open('rb') as f:
       stamp, fid, points = json.loads(f.read(2049))
     age = time.monotonic() - stamp
-    if 0 <= age < TTL and type(fid) is int and valid(points):
-      return points
+    if 0 <= age < TTL and type(fid) is int:
+      return Scene(points)
   except (OSError, ValueError, TypeError, OverflowError, RecursionError):
     pass
   return []

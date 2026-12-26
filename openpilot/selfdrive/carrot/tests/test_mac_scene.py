@@ -29,6 +29,29 @@ class MacSceneTest(unittest.TestCase):
     body = struct.pack('!I', fid) + json.dumps(points).encode()
     return body + hmac.digest(self.key, body, 'sha256')
 
+  def test_lens_identity_and_status(self):
+    import sys
+    from openpilot.selfdrive.carrot.scene_calibration import lens_data
+    class Messages(dict):
+      pass
+    sm = Messages(deviceState=NS(deviceType="mici"),liveCalibration=NS(calStatus="calibrated", height=[1.4],
+      rpyCalib=[0.,0.,0.],wideFromDeviceEuler=[.001,0.,0.]),
+      roadCameraState=NS(sensor="os04c10",frameId=53,timestampEof=12300000000),
+      wideRoadCameraState=NS(sensor="os04c10",frameId=54,timestampEof=12310000000))
+    sm.valid = sm.alive = {k:True for k in sm}
+    lens = lambda f: NS(width=1344,height=760,focal_length=f)
+    camera = NS(DEVICE_CAMERAS={("mici","os04c10"):NS(fcam=lens(1141.5),ecam=lens(425.25))})
+    frame = dict(source_width=1344,source_height=760,frame=53,capture_time=12.3)
+    cameras = dict(road=frame,wide=frame.copy())
+    with patch.dict(sys.modules,{"openpilot.common.transformations.camera":camera}):
+      geometry = lens_data(sm,cameras)
+      self.assertEqual(geometry["wide"][2],425.25)
+      self.assertEqual(len(geometry["road"]),7)
+      cameras["wide"]["source_height"] = 100
+      self.assertNotIn("wide",lens_data(sm,cameras))
+      sm["liveCalibration"].calStatus = "invalid"
+      self.assertFalse(lens_data(sm,cameras))
+
   def test_fail_closed(self):
     for bad in ([['person', 0, 88]], [['car', True, 8]], [['bad', 0, 4]], [['car', float('nan'), 12]],
                 [['car', 0, 1]]*17, [['truck', 2]], None):
@@ -69,10 +92,27 @@ class MacSceneTest(unittest.TestCase):
       self.assertFalse(self.path.exists())
       self.assertIsNone(self.rx.sock)
 
+  def test_surface_only_and_budget(self):
+    from openpilot.selfdrive.carrot.scene_cells import pack_surface
+    packed = pack_surface([(0,9,1), (-1,11,0)], [(1,12,1,1,17,1)])
+    for value in ('AA==', 'bad', pack_surface([(0,1,6)], [])):
+      self.rx.accept(self.pack({'p': [], 'v': value}),self.now)
+      self.assertFalse(self.path.exists())
+    self.rx.accept(self.pack({'p': [], 'v': packed}),self.now)
+    data = scene.read_scene(self.path)
+    self.assertEqual(data.geometry[0], [(0,9,1),(-1,11,0)])
+    rl = Mock()
+    with patch.object(draw, 'read_scene',return_value=data):
+      draw.draw_world(rl, NS(scene_shift_x_m=0.), object(), lambda f,s:f/2.)
+      rl.draw_cube_wires.assert_called_once()
+      rl.draw_line_3d.assert_called_once()
+      draw.draw_inset(rl, NS(x=0,y=0,width=476,height=240),object())
+      rl.draw_text_ex.assert_called_once()
+
   def test_preserve_96k_budget(self):
     payload = dict(events={}, steering_source='PX', cameras={'road_hd': ''})
     payload['cameras']['road_hd'] = 'a' * (96 * 1024 - len(encode_snapshot(payload)))
-    self.assertEqual(json.loads(encode_snapshot(dict(payload, mac_scene_v1=[55000, 'a'*64]))), payload)
+    self.assertEqual(json.loads(encode_snapshot(dict(payload, mac_scene_v1=[55000, 'a'*64], formosa_v2={'road':[1,2]}))), payload)
 
   def test_both_views_and_duplicate_lead(self):
     rl = Mock()

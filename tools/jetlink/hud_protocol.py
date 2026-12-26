@@ -200,6 +200,11 @@ class SnapshotBuilder:
       preview = self.nav_map.packet(self.settings.get('ClusterHudScreenMode') == 'Nw==')
       if preview is not None:
         record['nav_map_preview'] = preview
+    if self.mac_display and record['cameras'].get('road'):
+      from openpilot.selfdrive.carrot.scene_calibration import lens_data
+      geometry = lens_data(self.sm, record['cameras'])
+      if geometry.get('road'):
+        record['formosa_v2'] = geometry
     self.mac_scene.update(record, self.mac_display and self.params.get_bool('IsOnroad'), time.monotonic())
     return encode_snapshot(record)
 
@@ -210,6 +215,10 @@ def encode_snapshot(record):
     # Older HUD bundles know the driver-indicator origin and turning reason.
     record = dict(record, indicator_display=dict(indicator, origin='manual'))
   data = json.dumps(record, separators=(',', ':')).encode()
+  if len(data) > 96 * 1024 and 'formosa_v2' in record:
+    record = record.copy()
+    del record['formosa_v2']
+    data = json.dumps(record, separators=(',', ':')).encode()
   if len(data) > 96 * 1024 and 'mac_scene_v1' in record:
     record = record.copy()
     del record['mac_scene_v1']

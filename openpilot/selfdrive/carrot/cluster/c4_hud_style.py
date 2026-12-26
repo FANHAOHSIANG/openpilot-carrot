@@ -15,6 +15,14 @@ def material(style):
     from c4_hud_art import PALETTES, ROAD_ACCENTS
 
     choice = STYLES[style]
+    if choice == "tesla":
+        from cluster_config import LIGHT_CLUSTER_THEME
+        # Preserve native warning colours. Match the light driving canvas on both HUDs.
+        return replace(LIGHT_CLUSTER_THEME, bg=(235,239,243), panel_bg=(249,250,252),
+                       road=(195,202,210), road_edge=(110,121,132),
+                       lane_marking_border=(85,99,112,182), path_shadow=(47,83,123,85),
+                       path_body=(47,129,222,218), path_highlight=(219,240,255,236),
+                       primary_vehicle=(42,58,74), model_vehicle=(89,105,120))
     bg, panel, road, border = PALETTES[choice]
     edge, lane_border, backing, shadow = ROAD_ACCENTS[choice]
     return replace(
