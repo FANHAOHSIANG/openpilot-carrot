@@ -21,6 +21,13 @@ SERVICES = ('carState', 'carParams', 'modelV2', 'radarState', 'liveTracks', 'lon
 PARAMS = ('ClusterHud', 'ClusterHudDebug', 'ClusterHudBrightness', 'ClusterHudOrientation',
           'ClusterHudMirror', 'ClusterHudTheme', 'ClusterHudRadarInfo', 'ClusterHudRadarDisplay',
           'ClusterMacHudStyle', 'ClusterMacHudPanel', 'ClusterMacHudPhoto', 'ClusterMacHudPhotoOpacity',
+          'ClusterMacPxApp',
+          'ClusterMacVisionObjects',
+          'ClusterMacVisionDual',
+          'ClusterMacVisionOccupancy',
+          'ClusterMacVisionGpu',
+          'ClusterMacVisionOverlay',
+          'ClusterMacVisionReturn',
           'ClusterMacHudEnabled', 'ClusterMacHudLanguage', 'ClusterMacHudWarp',
           'ClusterMacHudWarpStyle', 'ClusterMacHudWarpThresholdSource',
           'ClusterMacHudWarpOnAccel', 'ClusterMacHudWarpOffAccel', 'ClusterMacHudWarpDwellMs',
@@ -71,7 +78,14 @@ class Publisher:
       if stamp == self.last_sent or not 0 <= time.monotonic() - stamp < .3:
         return None
       self.last_sent = stamp
-      return data[HEADER.size:]
+      payload = data[HEADER.size:]
+      # Timestamp at dequeue, including snapshot preparation and publisher delay.
+      # No JSON decoding on the USB thread. Other packets stay byte-identical.
+      if payload.startswith(b'{"steering_source":'):
+        prefix = b'{"steering_tx_ns":%d,' % time.monotonic_ns()
+        if len(prefix) + len(payload) - 1 <= 96 * 1024:
+          return prefix + payload[1:]
+      return payload
     except (OSError, struct.error):
       return None
 
@@ -112,10 +126,14 @@ class SnapshotBuilder:
     self.nav_map = NavPreviewPublisher() if nav_map else None
     from openpilot.selfdrive.carrot.cluster.cluster_system_monitor import NetworkAddressProvider
     self.network = NetworkAddressProvider()
+    from openpilot.selfdrive.carrot.mac_scene import SceneReceiver
+    self.mac_scene = SceneReceiver()
+    self.mac_display = False
 
   def close(self):
     if self.camera is not None:
       self.camera.close()
+    self.mac_scene.close()
     self.network.close()
 
   def camera_previews(self):
@@ -128,6 +146,7 @@ class SnapshotBuilder:
                       link['telemetry'].get('carrot_hud_connected') is True)
     except (KeyError, TypeError, ValueError):
       host_display = False
+    self.mac_display = host_display and host_label(link.get('peer')) == 'MAC'
     # A host panel can start rendering without a camera preview. Only its
     # fresh output heartbeat starts this worker; no panel means no allocation.
     enabled = ((host_display or self.params.get_int('ClusterHud') == 1) and
@@ -168,6 +187,7 @@ class SnapshotBuilder:
       self.next_params = now + 1
     device_badge = badge()
     record = {'version': 1, 'sent': now, 'events': self.cached, 'params': self.settings,
+              'mac_settings_parked': bool(self.params.get_bool('IsOffroad') and not self.params.get_bool('IsOnroad')),
               **({'jetson_release': self.host_release} if self.host_release is not None else {}),
               'vehicle_network_address': self.network.address(),
               'external_compute_label': device_badge[0] if device_badge and device_badge[1] == 'active' else '',
@@ -177,6 +197,9 @@ class SnapshotBuilder:
     # display-only field separately so the extension needs no schema negotiation.
     if self.sm.valid['carState'] and self.sm.alive['carState'] and 0 <= now - self.sm.recv_time['carState'] <= .5:
       record['cluster_speed_limit_kph'] = int(self.sm['carState'].speedLimitClusterKph)
+    from openpilot.selfdrive.ui.steering_source import cluster_steering_sample
+    source = cluster_steering_sample(self.sm, round(now * 1e9))[0]
+    record = {'steering_source': source, **record}
     from hud_signal import signal_packet
     record['signal_display'] = signal_packet(now)
     from openpilot.common.indicator_display import current
@@ -185,6 +208,12 @@ class SnapshotBuilder:
       preview = self.nav_map.packet(self.settings.get('ClusterHudScreenMode') == 'Nw==')
       if preview is not None:
         record['nav_map_preview'] = preview
+    if self.mac_display and record['cameras'].get('road'):
+      from openpilot.selfdrive.carrot.scene_calibration import lens_data
+      geometry = lens_data(self.sm, record['cameras'])
+      if geometry.get('road'):
+        record['formosa_v2'] = geometry
+    self.mac_scene.update(record, self.mac_display and self.params.get_bool('IsOnroad'), time.monotonic())
     return encode_snapshot(record)
 
 
@@ -194,6 +223,19 @@ def encode_snapshot(record):
     # Older HUD bundles know the driver-indicator origin and turning reason.
     record = dict(record, indicator_display=dict(indicator, origin='manual'))
   data = json.dumps(record, separators=(',', ':')).encode()
+  if len(data) > 96 * 1024 and 'formosa_v2' in record:
+    record = record.copy()
+    del record['formosa_v2']
+    data = json.dumps(record, separators=(',', ':')).encode()
+  if len(data) > 96 * 1024 and 'mac_scene_v1' in record:
+    record = record.copy()
+    del record['mac_scene_v1']
+    data = json.dumps(record, separators=(',', ':')).encode()
+  if len(data) > 96 * 1024 and 'steering_source' in record:
+    # Leave all existing telemetry intact at the USB payload limit.
+    record = record.copy()
+    del record['steering_source']
+    data = json.dumps(record, separators=(',', ':')).encode()
   if len(data) > 96 * 1024 and 'road_hd' in record.get('cameras', {}):
     record = dict(record, cameras={k: v for k, v in record['cameras'].items() if k != 'road_hd'})
     data = json.dumps(record, separators=(',', ':')).encode()

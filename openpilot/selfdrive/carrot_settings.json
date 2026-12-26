@@ -709,6 +709,13 @@
               "zh": "Mac 外接 HUD",
               "params": [
                 "ClusterMacHudEnabled",
+                "ClusterMacPxApp",
+                "ClusterMacVisionObjects",
+                "ClusterMacVisionDual",
+                "ClusterMacVisionOccupancy",
+                "ClusterMacVisionGpu",
+                "ClusterMacVisionOverlay",
+                "ClusterMacVisionReturn",
                 "ClusterMacHudLanguage",
                 "ClusterMacHudStyle",
                 "ClusterMacHudPanel",
@@ -6400,6 +6407,244 @@
           "顯示診斷文字"
         ]
       }
+    },
+    {
+      "group": "외부 HUD",
+      "name": "ClusterMacPxApp",
+      "title": "JetLink 앱 Parallax V4.2.2",
+      "descr": "앱 USB로 PX와 HUD를 함께 사용함. 표준 PX 및 USB 선택 후 시동을 끄고 설치 및 재시작 필요. 분리된 벤치 전용.",
+      "egroup": "CLUSTER HUD",
+      "etitle": "Parallax V4.2.2 in JetLink",
+      "edescr": "Use the App USB session for PX and HUD. Select standard PX and USB. Install and restart offroad. Isolated bench only.",
+      "cgroup": "外部 HUD",
+      "ctitle": "JetLink App 內 Parallax V4.2.2",
+      "cdescr": "一般 JetLink 與 HUD 共用 USB。需選標準 PX、USB 模式，熄火安裝並重啟。只供隔離台架驗證。",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "unit": 1,
+      "control": "select",
+      "options": {
+        "ko": [
+          "끄기",
+          "켜기"
+        ],
+        "en": [
+          "Off",
+          "On"
+        ],
+        "zh": [
+          "關閉",
+          "啟用"
+        ]
+      },
+      "related": [
+        "ClusterMacHudEnabled"
+      ]
+    },
+    {
+      "group": "외부 HUD",
+      "name": "ClusterMacVisionObjects",
+      "title": "Mac 전방 물체 인식",
+      "descr": "차량, 보행자, 콘 및 횡단보도를 표시함. 표시 전용.",
+      "egroup": "CLUSTER HUD",
+      "etitle": "Mac object detection",
+      "edescr": "Show vehicles, people, cones and crosswalks. Display only.",
+      "cgroup": "外部 HUD",
+      "ctitle": "Mac 前方物件辨識",
+      "cdescr": "辨識行人、車輛、三角錐與斑馬線。只供顯示。",
+      "min": 0,
+      "max": 1,
+      "default": 1,
+      "unit": 1,
+      "control": "select",
+      "options": {
+        "ko": [
+          "끄기",
+          "켜기"
+        ],
+        "en": [
+          "Off",
+          "On"
+        ],
+        "zh": [
+          "關閉",
+          "啟用"
+        ]
+      },
+      "related": [
+        "ClusterMacHudEnabled"
+      ]
+    },
+    {
+      "group": "외부 HUD",
+      "name": "ClusterMacVisionDual",
+      "title": "Mac 듀얼 카메라",
+      "descr": "물체 인식 필요. 보정된 두 영상의 차이가 80 ms 이내일 때 융합함.",
+      "egroup": "CLUSTER HUD",
+      "etitle": "Mac dual cameras",
+      "edescr": "Requires object detection. Fuse calibrated captures within 80 ms.",
+      "cgroup": "外部 HUD",
+      "ctitle": "Mac 雙鏡頭融合",
+      "cdescr": "需開啟物件辨識。只融合時間差 80 毫秒內且校正有效的影像。",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "unit": 1,
+      "control": "select",
+      "options": {
+        "ko": [
+          "끄기",
+          "켜기"
+        ],
+        "en": [
+          "Off",
+          "On"
+        ],
+        "zh": [
+          "關閉",
+          "啟用"
+        ]
+      },
+      "related": [
+        "ClusterMacVisionObjects"
+      ]
+    },
+    {
+      "group": "외부 HUD",
+      "name": "ClusterMacVisionOccupancy",
+      "title": "Mac 3D 점유",
+      "descr": "비상업 연구 전용. 처음 사용 시 Mac에서 36 MB 모델 다운로드. 빈 영역은 미확인 상태임.",
+      "egroup": "CLUSTER HUD",
+      "etitle": "Mac 3D occupancy",
+      "edescr": "Noncommercial research only. Mac downloads 36 MB on first use. Blank areas are unknown.",
+      "cgroup": "外部 HUD",
+      "ctitle": "Mac 3D 環境佔用",
+      "cdescr": "僅非商業研究。首次由 Mac 下載 36 MB 模型。空白不代表淨空。",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "unit": 1,
+      "control": "select",
+      "options": {
+        "ko": [
+          "끄기",
+          "켜기"
+        ],
+        "en": [
+          "Off",
+          "On"
+        ],
+        "zh": [
+          "關閉",
+          "啟用"
+        ]
+      },
+      "related": [
+        "ClusterMacHudEnabled"
+      ]
+    },
+    {
+      "group": "외부 HUD",
+      "name": "ClusterMacVisionGpu",
+      "title": "Mac GPU 우선",
+      "descr": "MPS와 Core ML 우선. 일부 연산은 CPU를 사용함.",
+      "egroup": "CLUSTER HUD",
+      "etitle": "Prefer Mac GPU",
+      "edescr": "Prefer MPS and Core ML. Some operations still use CPU.",
+      "cgroup": "外部 HUD",
+      "ctitle": "Mac GPU 加速優先",
+      "cdescr": "優先使用 MPS 和 Core ML，部分運算仍使用 CPU。",
+      "min": 0,
+      "max": 1,
+      "default": 1,
+      "unit": 1,
+      "control": "select",
+      "options": {
+        "ko": [
+          "끄기",
+          "켜기"
+        ],
+        "en": [
+          "Off",
+          "On"
+        ],
+        "zh": [
+          "關閉",
+          "啟用"
+        ]
+      },
+      "related": [
+        "ClusterMacHudEnabled"
+      ]
+    },
+    {
+      "group": "외부 HUD",
+      "name": "ClusterMacVisionOverlay",
+      "title": "Mac HUD 인식 레이어",
+      "descr": "Mac 인식 레이어만 변경함. C4 전송 시 Mac 3D HUD 실행 필요.",
+      "egroup": "CLUSTER HUD",
+      "etitle": "Mac vision layer",
+      "edescr": "Toggle Mac overlays. Keep the Mac 3D HUD running for C4 return.",
+      "cgroup": "外部 HUD",
+      "ctitle": "Mac HUD 辨識圖層",
+      "cdescr": "只切換 Mac 畫面上的辨識圖層。回傳 C4 仍需啟動 Mac 3D HUD。",
+      "min": 0,
+      "max": 1,
+      "default": 1,
+      "unit": 1,
+      "control": "select",
+      "options": {
+        "ko": [
+          "끄기",
+          "켜기"
+        ],
+        "en": [
+          "Off",
+          "On"
+        ],
+        "zh": [
+          "關閉",
+          "啟用"
+        ]
+      },
+      "related": [
+        "ClusterMacHudEnabled"
+      ]
+    },
+    {
+      "group": "외부 HUD",
+      "name": "ClusterMacVisionReturn",
+      "title": "C4로 인식 결과 전송",
+      "descr": "신뢰하는 사설망으로 좌표를 전송하여 C4 내장 화면과 직접 연결 HUD에 표시함.",
+      "egroup": "CLUSTER HUD",
+      "etitle": "Send Mac vision to C4",
+      "edescr": "Send geometry over a trusted private LAN to the built-in map and direct HUD.",
+      "cgroup": "外部 HUD",
+      "ctitle": "回傳辨識與佔用至 C4",
+      "cdescr": "透過可信任的私人區網傳送座標至 C4 內建小圖和直連 HUD。",
+      "min": 0,
+      "max": 1,
+      "default": 1,
+      "unit": 1,
+      "control": "select",
+      "options": {
+        "ko": [
+          "끄기",
+          "켜기"
+        ],
+        "en": [
+          "Off",
+          "On"
+        ],
+        "zh": [
+          "關閉",
+          "啟用"
+        ]
+      },
+      "related": [
+        "ClusterMacHudEnabled"
+      ]
     },
     {
       "group": "외부 HUD",

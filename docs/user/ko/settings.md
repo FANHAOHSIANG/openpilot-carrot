@@ -692,3 +692,13 @@ HkgPhase1Assist는 모델 경로 필터와 ACC 커브 속도 상한만 조절합
 `ClusterC4HudCruiseFlow`는 `ClusterC4HudWarpStyle`과 독립적이며 0 끔(기본), 1 낮음, 2 중간입니다. 지원되는 3D 스타일에서 실제 속도를 따라 장식이 흐르며 지속 가속 효과가 표시되면 양보합니다. 제동, 경고, 방향지시등, 데이터 신선도 및 기존 배치 보호 조건은 유지됩니다. 표시 전용이며 Mac 설정과 독립적입니다.
 
 공통 CAN-FD 순정 내비 수신 조건과 ATC 적용 범위는 [차로 변경 안내](lane-change.md#순정-내비-경로와-atc)를 참고하십시오.
+
+## 1221 테스트 브랜치 Mac HUD
+
+- **JetLink 앱 Parallax V4.2.2** (`ClusterMacPxApp`, 0). 앱 USB로 PX와 HUD를 함께 사용함. 표준 PX 및 USB 선택 후 시동을 끄고 설치 및 재시작 필요. 분리된 벤치 전용.
+- **Mac 전방 물체 인식** (`ClusterMacVisionObjects`, 1). 차량, 보행자, 콘 및 횡단보도를 표시함. 표시 전용.
+- **Mac 듀얼 카메라** (`ClusterMacVisionDual`, 0). 물체 인식 필요. 보정된 두 영상의 차이가 80 ms 이내일 때 융합함.
+- **Mac 3D 점유** (`ClusterMacVisionOccupancy`, 0). 비상업 연구 전용. 처음 사용 시 Mac에서 36 MB 모델 다운로드. 빈 영역은 미확인 상태임.
+- **Mac GPU 우선** (`ClusterMacVisionGpu`, 1). MPS와 Core ML 우선. 일부 연산은 CPU를 사용함.
+- **Mac HUD 인식 레이어** (`ClusterMacVisionOverlay`, 1). Mac 인식 레이어만 변경함. C4 전송 시 Mac 3D HUD 실행 필요.
+- **C4로 인식 결과 전송** (`ClusterMacVisionReturn`, 1). 신뢰하는 사설망으로 좌표를 전송하여 C4 내장 화면과 직접 연결 HUD에 표시함.

@@ -531,6 +531,7 @@ class ClusterUiState:
     c4_appearance: Appearance = DEFAULT
     c4_received: float = 0.0
     c4_fresh_until: float = 0.0
+    steering_sample: tuple[str, int] = ("--", 0)
 
 
 @dataclass(frozen=True, slots=True)

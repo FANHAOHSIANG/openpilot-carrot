@@ -164,6 +164,8 @@ def prepare_jetson(client, peer, offroad, connected, progress):
 
 def prepare(client, peer, offroad, connected, progress, cache=CACHE, mode='usb'):
   """Prepare the selected engine while retaining each platform's setup gates."""
+  if isinstance(peer, dict) and 'carrot_mac_px_v1' in peer:
+    return prepare_mac_px(client, peer, offroad, connected, progress, mode)
   if is_jetson(peer):
     if mode not in ('usb', 'auto'):
       raise ValueError('Jetson requires USB mode')
@@ -249,6 +251,42 @@ def prepare(client, peer, offroad, connected, progress, cache=CACHE, mode='usb')
       require_setup(offroad, connected)
     if app_selection and offroad():
       remember_spec(cache, result)
+    return result
+  finally:
+    client.t = original
+    client.progress_cb = None
+    client._should_stop = lambda: False
+
+
+def prepare_mac_px(client, peer, offroad, connected, progress, mode):
+  """Dedicated v2 USB bench. Never provision or change the App's approved model."""
+  from jetlink import parallax_wire as px
+  from openpilot.common.jetlink_peer import is_mac_peer
+
+  if (mode != 'usb' or not is_mac_peer(peer) or peer.get('carrot_host') != 'mac'
+      or peer.get('protocol') != 2 or not peer['device'].lower().startswith('coreml-')
+      or peer.get('stateful_v2') is not True or px.V8 or px.NOO_CAPABILITY in peer
+      or peer.get('carrot_mac_px_v1') != px.WEIGHTS_SHA or peer.get(px.STANDARD_CAPABILITY) != px.SPEC_SHA
+      or peer.get('loaded') != px.MODEL_SHA or JETSON_SPEC.sha256 != px.MODEL_SHA):
+    raise ValueError('Mac PX host, boot-selected model or policy does not match')
+  px.validate(JETSON_SPEC)
+
+  def check():
+    require_setup(offroad, connected)
+    progress('prepare', None, 'Checking resident Mac Parallax V4.2.2')
+
+  check()
+  original = client.t
+  client.t = PreparationTransport(original, check)
+  try:
+    if client.state().get('loaded') != px.MODEL_SHA:
+      raise ModelChanged('Mac Parallax model changed')
+    result = client.ensure_engine(px.MODEL_SHA, JETSON_SPEC.nbytes, frame_skip=JETSON_SPEC.frame_skip,
+                                  build_timeout=5, should_stop=lambda: not connected() or not offroad())
+    validate_spec(result, JETSON_SPEC)
+    if client.state().get('loaded') != px.MODEL_SHA:
+      raise ModelChanged('Mac Parallax model changed during preparation')
+    check()
     return result
   finally:
     client.t = original

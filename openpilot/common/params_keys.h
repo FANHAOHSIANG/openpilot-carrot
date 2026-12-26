@@ -221,6 +221,13 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"ClusterMacHudPhotoOpacity", {PERSISTENT, INT, "0"}},
     {"ClusterHudLanguage", {PERSISTENT, INT, "0"}},
     {"ClusterHudIndicatorInfo", {PERSISTENT, INT, "1"}},
+    {"ClusterMacPxApp", {PERSISTENT, INT, "0"}},
+    {"ClusterMacVisionObjects", {PERSISTENT, INT, "1"}},
+    {"ClusterMacVisionDual", {PERSISTENT, INT, "0"}},
+    {"ClusterMacVisionOccupancy", {PERSISTENT, INT, "0"}},
+    {"ClusterMacVisionGpu", {PERSISTENT, INT, "1"}},
+    {"ClusterMacVisionOverlay", {PERSISTENT, INT, "1"}},
+    {"ClusterMacVisionReturn", {PERSISTENT, INT, "1"}},
     {"ClusterMacHudEnabled", {PERSISTENT, INT, "1"}},
     {"ClusterMacHudLanguage", {PERSISTENT, INT, "0"}},
     {"ClusterMacHudWarp", {PERSISTENT, INT, "0"}},
@@ -508,4 +515,3 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"OnnxBsdSmoothingMs", {PERSISTENT, INT, "200"}},
     {"OnnxBsdIntervalMs", {PERSISTENT, INT, "250"}},
 };
-

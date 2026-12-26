@@ -641,8 +641,16 @@ def main():
           if not protocol.automatic and protocol.version != 3:
             raise ValueError('Selected iOS cable requires protocol 3')
           wire_protocol = ProtocolChoice('3')
+        from openpilot.selfdrive.modeld.jetlink.mac_px_app import AppPX, enabled as app_px_enabled
+        app_px = app_px_enabled(TRANSPORT_MODE, JETSON_SPEC, Params())
+        if app_px:
+          parked = Params()
+          if not parked.get_bool('IsOffroad') or parked.get_bool('IsOnroad'):
+            raise PreparationDeferred('Mac PX App setup requires ignition off')
+          wire_protocol = ProtocolChoice('3')
         transport.protocol_version = wire_protocol.version
-        client = JetlinkClient(transport, name='carrot-jetlink', allow_output_projection=True,
+        channel = AppPX(transport) if app_px else transport
+        client = JetlinkClient(channel, name='carrot-jetlink', allow_output_projection=not app_px,
                                allow_request_chunks=os.getenv('JETLINK_REQUEST_CHUNKS', '1') != '0')
         if TRANSPORT_MODE == 'auto' and transport is owner and usb_mode is None and not mobile_unavailable:
           usb_probes += 1

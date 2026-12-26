@@ -371,6 +371,9 @@ class HudRenderer(Widget):
     # Draw outside the cached layer so an old source never survives a switch or a stale frame.
     if ui_state.started and self._can_draw_top_icons and not self._show_wheel_critical:
       self._draw_steering_source(rect)
+      if not (state and state.urgent):
+        from openpilot.selfdrive.carrot.mac_scene_draw import draw_inset
+        draw_inset(rl, rect, self._font_semi_bold)
     self._draw_cruise_speed_animation(rect)
     from openpilot.common.indicator_display import draw as draw_indicator
     badge_width = min(500, rect.width * .62)

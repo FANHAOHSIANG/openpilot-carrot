@@ -122,6 +122,7 @@ from cluster_scene import (
     build_cluster_scene,
     clean_ui_enabled,
     cluster_scene_state_key,
+    render_scene_forward_m,
 )
 from cluster_system_monitor import SystemStats, SystemStatsSampler
 from cluster_vehicle_models import ego_model_name
@@ -4707,6 +4708,9 @@ class ClusterUiRenderer:
                     self._draw_radar_point(point)
             self._profile_add("draw_scene.radar_points", profile_stage)
             profile_stage = self._profile_start()
+            if state.onroad and not state.surround_view_active and not state.camera_view_mode:
+                from openpilot.selfdrive.carrot.mac_scene_draw import draw_world
+                draw_world(rl, scene, state, render_scene_forward_m)
             vehicles = iter(scene.vehicles)
             # The 3D scene puts the ego box first. Camera views take a separate path.
             if state.car_fingerprint == "HYUNDAI_IONIQ_5":
@@ -5722,10 +5726,27 @@ class ClusterUiRenderer:
         finally:
             profile_stage = self._profile_start()
             try:
+                self._draw_steering_source(state, screen_mode)
                 self._draw_navi_summary_alerts(state, screen_mode)
             finally:
                 rl.rl_pop_matrix()
             self._profile_add("hud.pop_matrix", profile_stage)
+
+    def _draw_steering_source(self, state: ClusterUiState, screen_mode: int) -> None:
+        if (not getattr(state, "onroad", False) or getattr(state, "gear_text", None) in ("P", "R")
+                or getattr(getattr(state, "alert", None), "size", 0) > 0):
+            return
+        from openpilot.selfdrive.ui.steering_source import cluster_badge
+        label, rgb = cluster_badge(getattr(state, "steering_sample", None), time.monotonic_ns())
+        if screen_mode == CLUSTER_SCREEN_MODE_NAVI:
+            x, y = NAVI_MODE_MAP_X + 390.0, 16.0
+        elif screen_mode == CLUSTER_SCREEN_MODE_DEBUG_GRAPH:
+            x, y = 14.0, 20.0
+        else:
+            x, y = 414.0 + self._driving_hud_offset_design_x(screen_mode), 84.0
+        self._rounded_rect(x, y, 120.0, 34.0, 16.0, (9, 16, 25, 232), rgb, 1.5)
+        self._rounded_rect(x + 10.0, y + 13.0, 8.0, 8.0, 8.0, rgb)
+        self._draw_text(label, x + 68.0, y + 17.0, 22.0, rgb, anchor="center")
 
     def _draw_alert_overlay(self, alert: ClusterAlert | None) -> None:
         if alert is None or alert.size <= 0 or not (alert.text1 or alert.text2):
