@@ -119,10 +119,14 @@ class SnapshotBuilder:
     self.nav_map = NavPreviewPublisher() if nav_map else None
     from openpilot.selfdrive.carrot.cluster.cluster_system_monitor import NetworkAddressProvider
     self.network = NetworkAddressProvider()
+    from openpilot.selfdrive.carrot.mac_scene import SceneReceiver
+    self.mac_scene = SceneReceiver()
+    self.mac_display = False
 
   def close(self):
     if self.camera is not None:
       self.camera.close()
+    self.mac_scene.close()
     self.network.close()
 
   def camera_previews(self):
@@ -135,6 +139,7 @@ class SnapshotBuilder:
                       link['telemetry'].get('carrot_hud_connected') is True)
     except (KeyError, TypeError, ValueError):
       host_display = False
+    self.mac_display = host_display and host_label(link.get('peer')) == 'MAC'
     # A host panel can start rendering without a camera preview. Only its
     # fresh output heartbeat starts this worker; no panel means no allocation.
     enabled = ((host_display or self.params.get_int('ClusterHud') == 1) and
@@ -195,6 +200,7 @@ class SnapshotBuilder:
       preview = self.nav_map.packet(self.settings.get('ClusterHudScreenMode') == 'Nw==')
       if preview is not None:
         record['nav_map_preview'] = preview
+    self.mac_scene.update(record, self.mac_display and self.params.get_bool('IsOnroad'), time.monotonic())
     return encode_snapshot(record)
 
 
@@ -204,6 +210,10 @@ def encode_snapshot(record):
     # Older HUD bundles know the driver-indicator origin and turning reason.
     record = dict(record, indicator_display=dict(indicator, origin='manual'))
   data = json.dumps(record, separators=(',', ':')).encode()
+  if len(data) > 96 * 1024 and 'mac_scene_v1' in record:
+    record = record.copy()
+    del record['mac_scene_v1']
+    data = json.dumps(record, separators=(',', ':')).encode()
   if len(data) > 96 * 1024 and 'steering_source' in record:
     # Leave all existing telemetry intact at the USB payload limit.
     record = record.copy()

@@ -122,6 +122,7 @@ from cluster_scene import (
     build_cluster_scene,
     clean_ui_enabled,
     cluster_scene_state_key,
+    render_scene_forward_m,
 )
 from cluster_system_monitor import SystemStats, SystemStatsSampler
 from cluster_vehicle_models import ego_model_name
@@ -4706,6 +4707,9 @@ class ClusterUiRenderer:
                     self._draw_radar_point(point)
             self._profile_add("draw_scene.radar_points", profile_stage)
             profile_stage = self._profile_start()
+            if state.onroad and not state.surround_view_active and not state.camera_view_mode:
+                from openpilot.selfdrive.carrot.mac_scene_draw import draw_world
+                draw_world(rl, scene, state, render_scene_forward_m)
             vehicles = iter(scene.vehicles)
             # The 3D scene puts the ego box first. Camera views take a separate path.
             if state.car_fingerprint == "HYUNDAI_IONIQ_5":

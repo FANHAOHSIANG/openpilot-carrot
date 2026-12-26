@@ -49,6 +49,8 @@ jobs:
         run: |
           python -m pytest -q openpilot/selfdrive/ui/tests/test_steering_source.py \
             openpilot/selfdrive/ui/tests/test_cluster_steering_source.py
+      - name: M4 scene transport and HUD rendering
+        run: python -m unittest openpilot.selfdrive.carrot.tests.test_mac_scene
       - name: PRE protocol and navigation
         run: python tools/check_pre_adjust_portable.py
       - name: PRE advisory guard
