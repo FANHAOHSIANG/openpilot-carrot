@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>方向燈診斷 · Carrot Web</title>
+<style>
+*{box-sizing:border-box}
+:root{font:16px/1.5 system-ui,sans-serif;background:#0f171e;color:#edf5fa;--muted:#a7bac9;--line:#304352;--green:#79e4bf}
+body{max-width:860px;margin:0 auto;padding:20px 16px 48px;font-variant-numeric:tabular-nums}
+header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+a{color:#9bd2ff;text-decoration:none}h1{font-size:26px;margin:20px 0 4px}h2{font-size:19px;margin:0}
+p,small,summary,.dim{color:var(--muted);font-size:14px}p{margin:6px 0 16px}
+section{background:#17232d;border:1px solid var(--line);border-radius:16px;padding:16px;margin:14px 0}
+#status{color:#f6c784;font-size:14px}#status.on,.on{color:var(--green)}
+.lamps{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;text-align:center;gap:14px;padding:0 0 14px;border-bottom:1px solid var(--line)}
+.arrow{font-size:42px;line-height:1;color:#637787;font-weight:bold}.arrow.on{color:var(--green)}
+#lamp{font-size:22px;font-weight:650}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding-top:14px}
+.grid strong{display:block;font-size:17px;font-weight:550}.grid small{display:block}
+#context{margin:0 0 10px}button,select{font:inherit;font-size:15px;background:#243846;color:#e9f4fb;border-radius:9px;border:1px solid #476175;padding:10px;min-height:44px;max-width:100%}
+button:disabled{opacity:.5}button:enabled,summary,select{cursor:pointer}button:enabled{color:var(--green)}
+#pick{width:100%;margin:12px 0 8px}#filter{min-width:116px}
+#list{max-height:360px;overflow:auto}#list div{display:grid;grid-template-columns:90px 1fr auto;gap:8px;align-items:center;padding:9px 0;border-top:1px solid var(--line);font-size:14px}
+#list time{color:var(--muted);text-align:right;padding-right:6px}#list b{font-weight:550;text-align:right}#list .zero{color:var(--green)}
+#summary{margin:4px 0 12px;overflow-wrap:anywhere}#warning{color:#ffc282;margin:0}details{margin-top:16px}
+@media(min-width:680px){.grid{grid-template-columns:repeat(4,1fr)}section{padding:22px}}
+@media(max-width:380px){section{padding:12px}#list div{grid-template-columns:74px 1fr auto;font-size:13px;gap:4px}}
+</style>
+</head>
+<body>
+<header><a href="/">‹ Carrot Web</a><span id="status" role="status">連線中…</span></header>
+<h1>方向燈診斷</h1>
+<p>IONIQ 5 · 唯讀監測。請停車後查看，行駛中由乘客操作。</p>
+<section>
+<div class="lamps"><span class="arrow" id="left" aria-hidden="true">←</span><div><small>車輛燈號回報 · 0x413</small><div id="lamp">—</div></div><span class="arrow" id="right" aria-hidden="true">→</span></div>
+<div class="grid">
+<div><small>SPAS2 請求 · 0x16A</small><strong id="request">—</strong></div>
+<div><small>方向燈撥桿 · 0x3C1</small><strong id="lever">—</strong></div>
+<div><small>儀表觀察 · 0x4D8</small><strong id="cluster">—</strong></div>
+<div><small>SPAS1 狀態 · 0x165</small><strong id="spas1">—</strong></div>
+</div>
+</section>
+<p id="context"></p><p id="warning" role="alert"></p>
+<section>
+<div class="row"><h2>事件紀錄 <small id="count"></small></h2>
+<select id="filter" aria-label="篩選事件"><option value="">全部事件</option><option value="cluster">0x4D8 變化</option><option value="request">SPAS2 請求</option><option value="lever">撥桿動作</option><option value="lamp">燈號回報</option><option value="reply">通訊控制遭拒</option></select></div>
+<select id="pick" aria-label="選擇事件" disabled><option>尚無紀錄</option></select>
+<p id="summary"></p><div id="list"></div>
+<div class="row" style="margin-top:14px"><small>前 3 秒至後 5 秒 · 最近 24 筆</small><button disabled id="save">匯出全部 JSON</button></div>
+</section>
+<details><summary>訊號與紀錄方式</summary>
+<p>C4 在行車服務運作時自動記錄，無需保持網頁開啟。首次觸發後 1.2 秒內的動作合併顯示，可依其中任一動作篩選。時間以第一個觸發為零點，列出有變化的訊號。短暫閃燈以事件紀錄為準。歷史時間依瀏覽器時區顯示。</p>
+<p>0x4D8 的 A、B 是這台車觀察到的兩種狀態，目前無法證明 B 是打燈命令。SPAS1 顯示觀察值。通訊控制遭拒表示收到通訊控制條件不符的回覆，無法單憑此訊號判定原因。</p>
+<p>— 表示缺少近期資料。只保存解碼後的變化，不含 GPS、影像或完整封包。此頁面不會傳送車輛指令。</p>
+</details>
+<script>
+"use strict";
+const el=id=>document.getElementById(id);
+const names={cluster:"0x4D8",spas1:"SPAS1",request:"SPAS2 請求",lamp:"燈號回報",lever:"撥桿",reply:"ECU 回覆",gear:"檔位",brake:"煞車",stopped:"車輛"};
+const words={off:"關閉",left:"左",right:"右",both:"左右同亮",other:"其他",hazard:"雙閃",backlight:"背光",drive:"D",neutral:"N",park:"P",reverse:"R",conditions:"條件不符",A:"狀態 A",B:"狀態 B"};
+const modes={waiting:"等待行車資料",live:"背景記錄中",error:"監測暫停，稍後重試",unsupported:"不支援此車型",offline:"C4 連線中斷"};
+let items=[],rev="",pause=false;
+function fmt(k,v){
+  if(v==null)return "—";
+  if(k==="brake")return v?"踩下":"放開";
+  if(k==="stopped")return v?"已停穩":"未停穩";
+  if(k==="lever"&&v==="off")return "未撥動";
+  if(k==="spas1")return "0x"+Number(v).toString(16).toUpperCase();
+  return words[v]??String(v);
+}
+function signals(data){
+  const s=data.signals||{};
+  el("status").textContent=modes[data.mode]||modes.offline;
+  el("status").className=data.mode==="live"?"on":"";
+  for(const k of ["lamp","lever","request","cluster","spas1"])el(k).textContent=fmt(k,s[k]);
+  for(const k of ["left","right"])el(k).classList.toggle("on",s.lamp===k||s.lamp==="both");
+  el("context").textContent=["gear","brake","stopped","reply"].filter(k=>s[k]!=null).map(k=>names[k]+" "+fmt(k,s[k])).join("　");
+  el("warning").textContent=data.storage===false?"儲存異常，請先匯出紀錄。":"";
+}
+function title(e){
+  const t=new Date(e.at);
+  const hh=t.toLocaleTimeString("zh-TW",{hour12:false})+"."+String(t.getMilliseconds()).padStart(3,"0");
+  const tr=e.trigger;
+  return (t.getMonth()+1)+"/"+t.getDate()+" "+hh+" · "+names[tr]+" "+fmt(tr,e.state[tr]);
+}
+function detail(){
+  const list=el("list"),e=items.find(a=>String(a.at)===el("pick").value);
+  list.textContent="";
+  el("summary").textContent=e?[e.partial?"片段不完整":"",...["gear","brake","stopped","lever","spas1"].filter(k=>e.state[k]!=null).map(k=>names[k]+" "+fmt(k,e.state[k]))].filter(Boolean).join(" · "):"";
+  if(!e)return;
+  for(const [ms,k,v] of e.changes){
+    const row=document.createElement("div"),t=document.createElement("time"),key=document.createElement("span"),value=document.createElement("b");
+    t.textContent=(ms>0?"+":"")+ms+" ms";key.textContent=names[k]||k;value.textContent=fmt(k,v);
+    if(!ms)row.className="zero";
+    row.append(t,key,value);list.append(row);
+  }
+  list.scrollTop=0;
+}
+function render(){
+  const pick=el("pick"),old=pick.value,f=el("filter").value;
+  const shown=items.filter(e=>!f||e.trigger===f||e.changes.some(([ms,k,v])=>
+    ms>=0&&ms<1200&&k===f&&(k==="cluster"?v==="B":v!=="off")));
+  pick.options.length=0;
+  for(const e of shown)pick.add(new Option(title(e),String(e.at)));
+  if(!shown.length)pick.add(new Option(items.length?"沒有符合的事件":"尚無紀錄",""));
+  if(shown.some(e=>String(e.at)===old))pick.value=old;
+  pick.disabled=!shown.length;el("save").disabled=!items.length;
+  el("count").textContent=items.length+" / 24";detail();
+}
+el("pick").onchange=detail;el("filter").onchange=render;
+el("save").onclick=()=>{
+  const blob=new Blob([JSON.stringify({version:1,events:items},null,2)],{type:"application/json"});
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="IONIQ5-indicators.json";
+  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+};
+async function get(suffix){
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),2500);
+  try{
+    const r=await fetch("/api/indicator-diag"+suffix,{cache:"no-store",signal:controller.signal});
+    if(!r.ok)throw Error("HTTP "+r.status);
+    return await r.json();
+  }finally{clearTimeout(timer)}
+}
+async function poll(){
+  if(document.hidden||pause)return;
+  pause=true;
+  try{
+    const data=await get("");signals(data);
+    const key=[data.revision,data.count,data.latest].join("-");
+    if(rev!==key){
+      const hist=await get("/events");
+      items=hist.events.reverse();render();rev=key;
+    }
+  }catch{signals({mode:"offline"});rev=""}
+  finally{pause=false}
+}
+setInterval(poll,300);document.addEventListener("visibilitychange",poll);poll();
+</script>
+</body></html>
