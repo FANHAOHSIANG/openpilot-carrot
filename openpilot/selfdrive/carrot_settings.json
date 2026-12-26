@@ -5925,15 +5925,15 @@
       "group": "외부 HUD",
       "name": "ClusterMacHudStyle",
       "title": "Mac HUD 스타일",
-      "descr": "0: Mac 로컬 설정\n1: 원본\n2: AR\n3: OEM\n4: 미니멀\n5: Tesla\n6: BMW\n7: Hyundai\n8: 프리미엄\n9: 테크놀로지\n10: 가독성\n11: 통합",
+      "descr": "0: Mac 로컬 설정\n1: 원본\n2: AR\n3: OEM\n4: 미니멀\n5: Tesla\n6: BMW\n7: Hyundai\n8: 프리미엄\n9: 테크놀로지\n10: 가독성\n11: 통합\n12: AR HUD Lab",
       "egroup": "CLUSTER HUD",
       "etitle": "Mac HUD Style",
-      "edescr": "0: Mac local\n1: Original\n2: AR\n3: OEM\n4: Minimal\n5: Tesla\n6: BMW\n7: Hyundai\n8: Premium\n9: Technology\n10: Clarity\n11: Fusion",
+      "edescr": "0: Mac local\n1: Original\n2: AR\n3: OEM\n4: Minimal\n5: Tesla\n6: BMW\n7: Hyundai\n8: Premium\n9: Technology\n10: Clarity\n11: Fusion\n12: AR HUD Lab",
       "cgroup": "外部 HUD",
       "ctitle": "Mac HUD 風格",
-      "cdescr": "0: 沿用 Mac 本機\n1: 原版\n2: 科技 AR\n3: 原廠風\n4: 極簡\n5: Tesla\n6: BMW\n7: Hyundai\n8: 原廠高級感\n9: 科技感\n10: 資訊清楚\n11: 綜合版",
+      "cdescr": "0: 沿用 Mac 本機\n1: 原版\n2: 科技 AR\n3: 原廠風\n4: 極簡\n5: Tesla\n6: BMW\n7: Hyundai\n8: 原廠高級感\n9: 科技感\n10: 資訊清楚\n11: 綜合版\n12: AR HUD Lab",
       "min": 0,
-      "max": 11,
+      "max": 12,
       "default": 0,
       "unit": 1,
       "control": "select",
@@ -5950,7 +5950,8 @@
           "프리미엄",
           "테크놀로지",
           "가독성",
-          "통합"
+          "통합",
+          "AR HUD Lab"
         ],
         "en": [
           "Mac local",
@@ -5964,7 +5965,8 @@
           "Premium",
           "Technology",
           "Clarity",
-          "Fusion"
+          "Fusion",
+          "AR HUD Lab"
         ],
         "zh": [
           "沿用 Mac 本機",
@@ -5978,7 +5980,8 @@
           "原廠高級感",
           "科技感",
           "資訊清楚",
-          "綜合版"
+          "綜合版",
+          "AR HUD Lab"
         ]
       }
     },
