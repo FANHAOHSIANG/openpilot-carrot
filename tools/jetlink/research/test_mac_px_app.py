@@ -13,7 +13,30 @@ import numpy as np
 
 import mac_px_app_worker as worker
 from mac_px_app_worker import h
+from jetlink.transport.base import StreamTransport
 from openpilot.selfdrive.modeld.jetlink.mac_px_app import AppPX, enabled
+
+
+class Wire(StreamTransport):
+  """Loop a v3 byte stream through the real framer, including USB padding."""
+  def __init__(self, align=0):
+    super().__init__(protocol_version=3)
+    self.tx_align = self.rx_align = align
+    self.pending = bytearray()
+
+  def _write(self, bufs):
+    data = b''.join(bufs)
+    self.pending.extend(data)
+    return len(data)
+
+  def _read_into(self, dest, timeout):
+    n = min(len(dest), len(self.pending), 32768)
+    dest[:n] = self.pending[:n]
+    del self.pending[:n]
+    return n
+
+  def close(self):
+    pass
 
 
 class Relay(h.Transport):
@@ -22,17 +45,24 @@ class Relay(h.Transport):
   def __init__(self, sock):
     self.sock = sock
     self.display = []
+    self.up = Wire(h.P.GADGET_TX_ALIGN)
+    self.down = Wire()
 
   def send(self, msg_type, seq, parts=(), flags=0, timeout=None):
+    self.up.send(msg_type, seq, parts, flags, timeout)
+    msg = self.up.recv(timeout=1.)
+    if (msg.msg_type, msg.seq) != (msg_type, seq):
+      raise AssertionError('unexpected frame')
     if msg_type in (0x4000, 0x4001):
       self.display.append(msg_type)
       return
-    payload = b''.join(parts)
+    payload = msg.payload
     self.sock.sendall(worker.HEADER.pack(msg_type, seq, len(payload)) + payload)
 
   def recv(self, timeout=None):
     kind, seq, size = worker.HEADER.unpack(worker.read_exact(self.sock, 12))
-    return h.Message(kind, seq, 0, memoryview(worker.read_exact(self.sock, size)))
+    self.down.send(kind, seq, (worker.read_exact(self.sock, size),))
+    return self.down.recv(timeout=timeout)
 
   def close(self):
     self.sock.close()
