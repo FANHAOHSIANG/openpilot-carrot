@@ -27,13 +27,21 @@ class MacEngine:
   """ORT transports outputs as float32. Recover graph state only when lossless."""
   def __init__(self, engine, spec):
     self.engine = engine
+    self.prepare_px_overlap = callable(getattr(engine, "run_overlapped", None))
     self.targets = {out: engine.host_input(name).dtype for name, out in spec.state_pairs.items()}
 
   def __getattr__(self, name):
     return getattr(self.engine, name)
 
   def run(self):
-    result = self.engine.run().copy()
+    return self._feedback(self.engine.run())
+
+  def run_px(self, prepare):
+    outputs, prepared = self.engine.run_overlapped(prepare)
+    return self._feedback(outputs), prepared
+
+  def _feedback(self, outputs):
+    result = outputs.copy()
     for name, target in self.targets.items():
       src = result[name]
       if src.dtype == target:
@@ -141,7 +149,7 @@ class MemoryLink(Transport):
     self.session.close()
 
 
-def benchmark(host, *, paced=True):
+def benchmark(host, *, paced=True, rows=None):
   """Exercise a full frame including the V4 policy after history fill and after reset."""
   spec = host.loaded.spec
   link = MemoryLink(host)
@@ -161,6 +169,7 @@ def benchmark(host, *, paced=True):
         packed[start] = 1.
       start += length
     durations = []
+    graph_ms = []
     counts = {1: 0, 2: 0}
     for i in range(81):
       image[0, 0, :, :] = i
@@ -175,6 +184,8 @@ def benchmark(host, *, paced=True):
       ms = (time.monotonic_ns() - before) / 1e6
       if row.shape != (px.REPLY,) or not np.isfinite(row).all():
         raise ValueError('Invalid projected frame')
+      if rows is not None:
+        rows.append(row.copy())
       if i in (0, 80) and row[px.PREFIX:].any():
         raise ValueError('Stale prediction after reset')
       if not mode and row[px.PREFIX:].any():
@@ -184,14 +195,35 @@ def benchmark(host, *, paced=True):
           raise ValueError(f'Invalid mode {mode} prediction after warmup')
         counts[mode] += 1
         durations.append(ms)
+        graph_ms.append(client.last_timings[0] / 1000.)
       if paced:
         time.sleep(max(0., (BUDGET_MS - ms) / 1000))
     return {'measured_frames': len(durations), 'median_ms': float(np.median(durations)),
+            'graph_median_ms': float(np.median(graph_ms)), 'p95_ms': float(np.percentile(durations, 95)),
+            'policy_overlap': host.loaded.engine.prepare_px_overlap,
             'max_ms': max(durations), 'late_frames': sum(ms >= BUDGET_MS for ms in durations),
             'mode1_frames': counts[1], 'mode2_frames': counts[2], 'disengage_verified': True,
             'reset_verified': True, 'usb_latency_tested': False, 'ready_for_driving': False}
   finally:
     link.close()
+
+
+def calibrate(host):
+  """Compare equal inputs before starting a session. Never change strategy on a live stream."""
+  engine = host.loaded.engine
+  if not engine.prepare_px_overlap:
+    return benchmark(host)
+  serial_rows, overlap_rows = [], []
+  engine.prepare_px_overlap = False
+  serial = benchmark(host, rows=serial_rows)
+  engine.prepare_px_overlap = True
+  parallel = benchmark(host, rows=overlap_rows)
+  equal = len(serial_rows) == len(overlap_rows) == 81 and np.array_equal(serial_rows, overlap_rows)
+  engine.prepare_px_overlap = bool(equal and parallel['late_frames'] <= serial['late_frames']
+                                   and parallel['p95_ms'] < serial['p95_ms']
+                                   and parallel['median_ms'] < serial['median_ms'])
+  chosen = parallel if engine.prepare_px_overlap else serial
+  return {**chosen, 'outputs_equal': equal, 'serial': serial, 'overlapped': parallel}
 
 
 def require_bench(host, metrics, machine):
@@ -254,7 +286,7 @@ def run(model, report, usb, *, app_serve=None):
       except BaseException:
         engine.close()
         raise
-      metrics = benchmark(host)
+      metrics = calibrate(host)
       data = json.dumps({'model': spec.sha256, 'weights': px.WEIGHTS_SHA, 'machine': machine,
                          'providers': engine.providers, 'synthetic': True, **metrics}, indent=2, allow_nan=False)
       print(data, flush=True)

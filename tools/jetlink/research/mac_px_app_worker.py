@@ -27,7 +27,17 @@ class DisplayTelemetry:
       connected = status.get("connected") is True and 0 <= time.time()-status["updated_epoch"] < 3.
     except (OSError, AttributeError, ValueError, TypeError, KeyError, OverflowError):
       pass
-    return {**self.base.read(), "carrot_hud_connected":connected}
+    result = {**self.base.read(), "carrot_hud_connected":connected}
+    try:
+      with (HUD/"vision-work.json").open("rb") as file:
+        work = json.loads(file.read(1025))
+      fields = ("pid", "level", "objects", "dual", "occupancy")
+      if (0 <= time.time() - work["updated_epoch"] < 2. and
+          all(type(work[k]) is int and 0 <= work[k] < 2**53 for k in fields)):
+        result["px_vision"] = {k:work[k] for k in fields}
+    except (OSError, ValueError, TypeError, KeyError, OverflowError):
+      pass
+    return result
 
 
 class AppTransport:

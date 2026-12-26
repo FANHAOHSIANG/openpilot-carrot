@@ -872,7 +872,11 @@ class Session:
       loaded.queues.step_into(warped, packed, loaded.host_inputs)
     queue_us = int((time.perf_counter() - t0) * 1e6)
 
-    if px.V8 and policy is not None:
+    overlap = policy is not None and not px.V8 and getattr(loaded.engine, 'prepare_px_overlap', False) is True
+    if overlap:
+      sample = np.frombuffer(context, np.float32, px.WIRE, spec.packed_nbytes)
+      outputs, prepared = loaded.engine.run_px(lambda: policy.prepare(sample, loaded.host_inputs['traffic_convention']))
+    elif px.V8 and policy is not None:
       sample = np.frombuffer(context, np.float32, px.MOTION if standard_on_noo else px.WIRE, spec.packed_nbytes)
       outputs, prepared = policy.run_stock(sample, loaded.host_inputs)
     else:
@@ -898,7 +902,10 @@ class Session:
 
     if policy is not None:
       if status == P.Status.OK:
-        if standard_on_noo:
+        if overlap:
+          # Commit history only after the full stock row and recurrent feedback were validated.
+          out32 = policy.reply_prepared(out32, prepared)
+        elif standard_on_noo:
           # Same-frame side preparation can overlap stock TensorRT, but never
           # execute NOO turn/curb inference or consume its route state.
           out32 = policy.px.reply_prepared(out32, prepared)

@@ -129,6 +129,7 @@ class SnapshotBuilder:
     from openpilot.selfdrive.carrot.mac_scene import SceneReceiver
     self.mac_scene = SceneReceiver()
     self.mac_display = False
+    self.px_usb = None
 
   def close(self):
     if self.camera is not None:
@@ -147,6 +148,7 @@ class SnapshotBuilder:
     except (KeyError, TypeError, ValueError):
       host_display = False
     self.mac_display = host_display and host_label(link.get('peer')) == 'MAC'
+    self.px_usb = link.get('px_usb') if isinstance(link, dict) else None
     # A host panel can start rendering without a camera preview. Only its
     # fresh output heartbeat starts this worker; no panel means no allocation.
     enabled = ((host_display or self.params.get_int('ClusterHud') == 1) and
@@ -193,6 +195,8 @@ class SnapshotBuilder:
               'external_compute_label': device_badge[0] if device_badge and device_badge[1] == 'active' else '',
               'received': self.sm.recv_time, 'mono': self.sm.logMonoTime,
               'valid': self.sm.valid, 'alive': self.sm.alive, 'cameras': self.camera_previews()}
+    if getattr(self, 'px_usb', None):
+      record['px_usb'] = self.px_usb
     # Older Mac helpers decode carState with a pinned cereal schema. Expose this
     # display-only field separately so the extension needs no schema negotiation.
     if self.sm.valid['carState'] and self.sm.alive['carState'] and 0 <= now - self.sm.recv_time['carState'] <= .5:

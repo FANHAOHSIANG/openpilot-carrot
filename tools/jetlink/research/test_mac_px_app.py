@@ -128,3 +128,74 @@ class TestApp(unittest.TestCase):
     with self.assertRaises(h.LinkError):
       app.recv()
     self.assertFalse(app.ready)
+
+
+class TestUSBLoad(unittest.TestCase):
+  def test_deadline_and_coverage(self):
+    from openpilot.selfdrive.modeld.jetlink.mac_px_app import ExchangeWindow
+    from mac_px_usb_soak import Coverage
+    window = ExchangeWindow(15)
+    samples = Coverage()
+    work = dict(objects=1, dual=2, occupancy=3, level=0, pid=10)
+    status = dict(updated=10., telemetry_updated=10., telemetry=dict(carrot_hud_connected=True, px_vision=work))
+    window.add(.041)
+    window.add(.050)
+    status['px_usb'] = window.publish()
+    samples.update(status, 10.)
+    self.assertEqual(samples.usb['late'], 1)
+    self.assertEqual(samples.usb['peak_us'], 50000)
+    self.assertEqual(window.publish()['samples'], 0)
+    samples.update(status, 10.1)
+    self.assertEqual(samples.windows, 1)
+    for t in (11., 12., 15.):
+      window.add(.037)
+      status.update(updated=t, px_usb=window.publish())
+      status['telemetry']['px_vision'] = dict(work, objects=2, dual=3, occupancy=4)
+      samples.update(status, t)
+    self.assertEqual((samples.combined, samples.wide), (1, 1))
+    self.assertEqual((samples.usb['peak_us'], samples.usb['max_us']), (37000, 50000))
+    status['px_usb']['session'] = 22
+    with self.assertRaises(RuntimeError):
+      samples.update(status, 15.)
+
+  def test_telemetry_discards_stale_or_invalid_counters(self):
+    with tempfile.TemporaryDirectory() as folder, patch.object(worker, 'HUD', Path(folder)):
+      info = worker.DisplayTelemetry(NS(read=dict))
+      for stamp, count, good in [(time.time(), 2, True), (time.time()-4, 3, False), (time.time(), True, False)]:
+        record = dict(updated_epoch=stamp, objects=count, dual=0, occupancy=0, level=1, pid=14)
+        (Path(folder)/'vision-work.json').write_text(json.dumps(record))
+        self.assertEqual('px_vision' in info.read(), good)
+
+  def test_long_bench_with_synthetic_clock_and_ignition_loss(self):
+    import mac_px_usb_soak as bench
+    from openpilot.selfdrive.modeld.jetlink.mac_px_app import CAP
+    spec = h.pinned_spec()
+    peer = dict(carrot_host='mac', carrot_hud_v1=True, carrot_mac_px_v1=h.px.WEIGHTS_SHA, **{CAP: True})
+    clock = NS(t=10.)
+    clock.monotonic = lambda: clock.t
+    clock.monotonic_ns = lambda: int(clock.t*1e9)
+    clock.sleep = lambda seconds: setattr(clock, 't', clock.t+seconds)
+
+    def infer(images, packed, i, reset):
+      self.assertEqual(reset, i == 0)
+      row = np.zeros(h.px.REPLY, np.float32)
+      if i >= 40:
+        row[h.px.PREFIX] = packed[spec.packed_nelem]
+      clock.t += .051 if i == 101 else .034
+      return row
+
+    params = NS(get_bool=lambda name: name == 'IsOffroad', get_int=lambda name: 1)
+    client = NS(spec=spec, peer=peer, infer=infer, timings=(30000, 250, 31500))
+    with patch.object(bench, 'time', clock), patch.object(bench.link, 'STATUS', NS(read_text=lambda: '{}')):
+      result = {}
+      bench.run(client, params, 600, result)
+      self.assertEqual(result['frames'], 12000)
+      self.assertEqual(result['c4_ipc_usb_roundtrip']['late_frames'], 1)
+      self.assertFalse(result['timing_pass'] or result['concurrent_load_observed'])
+      until = clock.t + .5
+      params.get_bool = lambda name: name == 'IsOffroad' and clock.t < until
+      result = {}
+      with self.assertRaises(RuntimeError):
+        bench.run(client, params, 10, result)
+      self.assertLess(result['frames'], 15)
+      self.assertFalse(result['timing_pass'])

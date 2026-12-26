@@ -116,9 +116,26 @@ class OrtEngine:
     return self._host[name]
 
   def run(self) -> dict[str, np.ndarray]:
+    self._submit()
+    return self._complete()
+
+  def run_overlapped(self, prepare):
+    """Let the parent prepare independent work while this one graph is in flight."""
+    self._submit()
+    try:
+      prepared = prepare()
+    finally:
+      # Drain the worker even if preparation raises. No prior reply can cross
+      # a frame boundary and no caller can overwrite inputs during execution.
+      result = self._complete()
+    return result, prepared
+
+  def _submit(self):
     if self._proc is None:
       raise WorkerDied('engine is closed')
     self._conn.send(('run',))
+
+  def _complete(self):
     if not self._conn.poll(RUN_TIMEOUT):
       raise WorkerDied(f'no answer from the onnxruntime worker in {RUN_TIMEOUT:.0f} s')
     msg = self._recv()

@@ -12,7 +12,7 @@ Mac 使用對應 1221 工具包的 `03-Update.command`，退出舊程式再更�
 
 取得 [Mac 配套分支](https://github.com/FANHAOHSIANG/carrotMAC-HUD/tree/test/c4-hud-upstream-candidate-20261221)。先拔除 C4，雙擊 `06-Parallax-Mac.command`。這個獨立 Python 程式使用 Apple Silicon 的 CoreML 與 ONNX Runtime。首次會下載 766,236,295 bytes 的模型，並逐一檢查 SHA-256、輸入輸出形狀、標準 PX V4.2.2 權重和通訊格式。若想用自己的模型檔，將其路徑作為參數傳入，驗證標準相同。
 
-以合成資料測試 81 幀。暖機後統計縱向與混合模式各 20 幀，另檢查退出巡航和重設是否清空輸出。報告中的 `late_frames` 是本機耗時達 50 ms 的次數。即使為零，也不含鏡頭、C4 排程、USB、控制器或行車延遲。CoreML provider 出現也無法證明每個算子都在 GPU 上。只保留本機統計和硬體型號，無車輛影像。報告中 `ready_for_driving` 固定為 false。
+循序與並行各使用相同合成資料測試 81 幀。只有兩組輸出逐值一致、中位數和 P95 都改善且逾時沒有增加時，才會選並行。暖機後統計縱向與混合模式各 20 幀，另檢查退出巡航和重設是否清空輸出。報告中的 `late_frames` 是本機耗時達 50 ms 的次數。即使為零，也不含鏡頭、C4 排程、USB、控制器或行車延遲。CoreML provider 出現也無法證明每個算子都在 GPU 上。只保留本機統計和硬體型號，無車輛影像。報告中 `ready_for_driving` 固定為 false。
 
 ## 獨立專用程式的 USB 實驗台模式
 
@@ -22,3 +22,15 @@ Mac 使用對應 1221 工具包的 `03-Update.command`，退出舊程式再更�
 4. 必須同時確認 v2、`carrot_mac_px_v1`、`carrot_parallax_v422_bsd`、權重和模型檔相符。C4 會檢查常駐模型並送 10 幀重設暖機。主機遇到無效值、逾時運算或斷線會中止，不重送上一幀。Ctrl-C 結束，重啟才會再連。握手欄位不提供裝置身分認證，僅限可信的隔離連線。
 
 專用程式不操作 CAN 或變更系統安全檢查。請先結束專用程式再啟動 JetLink App。
+
+## 1221 共用連線的 10 分鐘延遲測試
+
+僅限與車輛完全斷開的 C4 實驗台。先讓一般 JetLink App 完成預檢，確認 C4 的 JetLink 狀態為 ready 且 HUD 已開啟。從 C4 的 openpilot 目錄執行下列命令，使用現有 jetlinkd 插槽，不啟動第二個 USB 主機。測試每幀檢查 offroad，切換狀態、模型回覆不符或斷線都會停止，且不自動重試。
+
+```bash
+python3 tools/jetlink/research/mac_px_usb_soak.py --isolated-bench --seconds 600
+```
+
+程式使用合成推論輸入，**不會注入鏡頭畫面或送出車控指令**。結果存入 C4 的 `/data/px-usb-*.json`。檢查 `complete`、12,000 幀、`c4_ipc_usb_roundtrip` 的 P95、P99、最大值、逾時次數及 `missed_periods`。往返計時從 C4 本機請求至回覆驗證完成，含 IPC、USB 和主機，不含實車鏡頭處理。另列 jetlinkd 最近一次彙整的 USB 數據。
+
+`hud_objects_occupancy_windows` 只計入 HUD 心跳及兩項辨識計數都有進展的觀察區間。與 `telemetry_windows` 比較才能判斷有多少區間觀察到並行負載。`with_wide_windows` 另要求雙鏡頭辨識也有進展。停車時若缺少新鮮且校正的 ROAD 影像，這些數字可能為零。此時只能確認通訊測試，不得宣稱已測到同時運作。看到單一區間也不能代表全程持續運作。所有結果均保留 `ready_for_driving=false`。

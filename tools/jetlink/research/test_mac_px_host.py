@@ -286,3 +286,54 @@ def test_idle_link_resets_history_without_an_explicit_reset(host, monkeypatch):
       assert row[h.px.PREFIX] == 2
   assert not row[h.px.PREFIX:].any()
   client.t.close()
+
+
+def test_overlap_preserves_all_outputs(host, monkeypatch):
+  frames = []
+  original = h.JetlinkClient.infer
+
+  def collect(*args, **kwargs):
+    row = original(*args, **kwargs)
+    frames.append(row.copy())
+    return row
+
+  monkeypatch.setattr(h.JetlinkClient, 'infer', collect)
+  engine = host.loaded.engine
+  assert not h.benchmark(host, paced=False)['policy_overlap']
+  expected = frames.copy()
+  frames.clear()
+  engine.engine.run_overlapped = lambda callback: (engine.engine.run(), callback())
+  engine.prepare_px_overlap = True
+  assert h.benchmark(host, paced=False)['policy_overlap']
+  np.testing.assert_array_equal(frames, expected)
+
+
+def test_preparation_failure_drains_the_same_ort_request():
+  from jetlink.server.backends.ort.engine import OrtEngine
+  order = []
+  engine = NS(_submit=lambda: order.append('submit'), _complete=lambda: order.append('complete'))
+
+  def fail():
+    order.append('prepare')
+    raise ValueError('bad motion')
+
+  with pytest.raises(ValueError, match='bad motion'):
+    OrtEngine.run_overlapped(engine, fail)
+  assert order == ['submit', 'prepare', 'complete']
+
+
+@pytest.mark.parametrize('same,median,p95,late,use', [
+  (True, 35., 39., 0, True), (True, 35., 47., 0, False), (True, 35., 39., 1, False),
+  (True, 46., 46., 0, False), (False, 35., 39., 0, False)])
+def test_calibration_rejects_regressions(monkeypatch, same, median, p95, late, use):
+  def bench(host, rows):
+    overlap = host.loaded.engine.prepare_px_overlap
+    rows.extend([np.array([int(overlap and not same)])] * 81)
+    return dict(median_ms=median if overlap else 45., p95_ms=p95 if overlap else 46.,
+                late_frames=late if overlap else 0, policy_overlap=overlap)
+
+  engine = NS(prepare_px_overlap=True)
+  monkeypatch.setattr(h, 'benchmark', bench)
+  result = h.calibrate(NS(loaded=NS(engine=engine)))
+  assert result['outputs_equal'] is same
+  assert engine.prepare_px_overlap is result['policy_overlap'] is use

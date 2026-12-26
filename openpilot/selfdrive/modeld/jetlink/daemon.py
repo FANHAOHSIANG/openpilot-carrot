@@ -320,6 +320,8 @@ def _serve_local(listener, client, peer, publisher, phase, wifi=None, blinker=No
       from openpilot.selfdrive.modeld.jetlink import shared_input
       shared = None
       first_request = True
+      from openpilot.selfdrive.modeld.jetlink.mac_px_app import CAP as PX_APP_CAP, ExchangeWindow
+      px_window = ExchangeWindow(time.monotonic_ns()) if peer.get(PX_APP_CAP) is True else None
       try:
         if not requested:
           check_loaded(client, client.state())
@@ -350,7 +352,8 @@ def _serve_local(listener, client, peer, publisher, phase, wifi=None, blinker=No
                 hud_connected = connected
             publish('ready', spec=spec, peer=peer, timings=list(client.last_timings),
                     telemetry=client.last_state, telemetry_updated=telemetry_updated,
-                    navigation_tail=getattr(publisher, 'tail_stats', {}))
+                    navigation_tail=getattr(publisher, 'tail_stats', {}),
+                    **({'px_usb': px_window.publish()} if px_window is not None else {}))
             last_status = time.monotonic()
           receive_started = time.monotonic()
           try:
@@ -417,7 +420,9 @@ def _serve_local(listener, client, peer, publisher, phase, wifi=None, blinker=No
           display_metrics = {}
           early_media_ms = 0.
           early_media_bytes = 0
-          if usb_display and peer.get(NAVI_CAPABILITY):
+          # The App handles the PX socket synchronously. Its next USB read
+          # follows its reply, so do not block that reply behind a HUD write.
+          if usb_display and peer.get(NAVI_CAPABILITY) and px_window is None:
             display_metrics = publish_hud(client, publisher) or {}
             if peer.get('carrot_host') == 'jetson' and peer.get(PUMP_CAPABILITY) is True and not map_bytes:
               early_started = time.monotonic()
@@ -442,9 +447,11 @@ def _serve_local(listener, client, peer, publisher, phase, wifi=None, blinker=No
               log.warning('USB frame %d: send %.1f response %.1f IPC %.1f ms', frame,
                           (sent-started)*1000, (completed-sent)*1000, (time.monotonic()-completed)*1000)
           replied = time.monotonic()
+          if px_window is not None:
+            px_window.add(completed - started)
           if blinker is not None:
             blinker.send(client)
-          if usb_display and not peer.get(NAVI_CAPABILITY):
+          if usb_display and (px_window is not None or not peer.get(NAVI_CAPABILITY)):
             display_metrics = publish_hud(client, publisher) or {}
           elif usb_display and not (peer.get('carrot_host') == 'jetson' and peer.get(PUMP_CAPABILITY) is True):
             # modeld already has its reply. Drain only a bounded ready tail;

@@ -66,3 +66,24 @@ class AppPX:
       raise LinkError('Update the 1221 JetLink App and wait for PX preflight while parked') from e
     self.ready = True
     return Message(msg.msg_type, msg.seq, msg.flags, memoryview(json.dumps(inner).encode()))
+
+
+class ExchangeWindow:
+  """One local connection. Measure full exchanges including overlapping HUD sends."""
+  def __init__(self, session):
+    self.session = session
+    self.frames = self.late = self.samples = self.peak_us = self.max_us = 0
+
+  def add(self, elapsed):
+    us = round(elapsed * 1e6)
+    self.frames += 1
+    self.late += int(elapsed >= .050)
+    self.samples += 1
+    self.peak_us = max(self.peak_us, us)
+    self.max_us = max(self.max_us, us)
+
+  def publish(self):
+    data = dict(session=self.session, frames=self.frames, late=self.late, samples=self.samples,
+                peak_us=self.peak_us, max_us=self.max_us)
+    self.samples = self.peak_us = 0
+    return data
