@@ -87,7 +87,13 @@ class DrivePlan:
     self.jetlink_sha = spec['sha256'] if spec else None
     if self.profile and self.legacy:
       try:
-        self.jetlink_sha = library.model_spec(self.large)['sha256']
+        # Auto + external Springbock may have selected the signed PX graph
+        # at boot. Match jetlinkd's frozen pin, never the peer's offered SHA.
+        px = library.parallax_profile() if self.large == 'springbock' and self.profile['primary'] == 'auto' else None
+        if px and px == library.signed_parallax():
+          self.jetlink_sha = px['model']['sha256']
+        else:
+          self.jetlink_sha = library.model_spec(self.large)['sha256']
       except (OSError, ValueError, KeyError, TypeError):
         # No JetLink handoff without a pinned identity. USB has its own manifest.
         self.jetlink_sha = None

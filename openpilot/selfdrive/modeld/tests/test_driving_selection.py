@@ -76,6 +76,19 @@ def test_sunny_never_reuses_old_egpu_path_or_single_camera():
     plan.load_big(CAMERA, False)
 
 
+@pytest.mark.parametrize('requested', [False, True])
+def test_auto_springbock_matches_boot_graph(monkeypatch, requested):
+  from openpilot.selfdrive.modeld.parallax import PARALLAX_SHA
+  monkeypatch.setattr(library, 'parallax_requested', lambda: requested)
+  plan = boot(big='springbock')
+  assert plan.profile['primary'] == 'auto' and plan.legacy and plan.jetlink
+  stock = library.model_spec('springbock')['sha256']
+  assert stock != PARALLAX_SHA
+  assert plan.jetlink_sha == (PARALLAX_SHA if requested else stock)
+  monkeypatch.setattr(library, 'parallax_requested', lambda: not requested)
+  assert DrivePlan().jetlink_sha == plan.jetlink_sha
+
+
 def test_legacy_uses_matching_production_manifest_only(monkeypatch):
   plan = boot(big='light-speed')
   assert plan.legacy and plan.jetlink and plan.jetlink_sha == library.model_spec('light-speed')['sha256']
