@@ -194,14 +194,18 @@ def benchmark(host, *, paced=True):
     link.close()
 
 
-def serve_bench(host, metrics, machine):
+def require_bench(host, metrics, machine):
   if (not machine['physical_mac_confirmed'] or metrics['late_frames'] or
       metrics['measured_frames'] != 40 or not metrics['reset_verified'] or
       not metrics.get('disengage_verified') or (metrics.get('mode1_frames'), metrics.get('mode2_frames')) != (20, 20)):
     raise RuntimeError('USB bench unavailable: physical Mac and all 40 local frames below 50 ms required')
-  from jetlink.transport.usbbulk import UsbBulkTransport
   if not is_mac_peer({**host.backend.describe(), 'protocol': 2, 'carrot_host': 'mac'}):
     raise RuntimeError('Unrecognized Mac hardware for USB')
+
+
+def serve_bench(host, metrics, machine):
+  require_bench(host, metrics, machine)
+  from jetlink.transport.usbbulk import UsbBulkTransport
   print('Waiting up to 60 seconds for an isolated C4 bench.', flush=True)
   until = time.monotonic() + 60
   while not UsbBulkTransport.present():
@@ -226,7 +230,9 @@ def serve_bench(host, metrics, machine):
     transport.close()
 
 
-def run(model, report, usb):
+def run(model, report, usb, *, app_serve=None):
+  if app_serve is not None and usb:
+    raise ValueError("Only one USB owner allowed")
   machine = machine_report()
   if (machine['os'], machine['architecture']) != ('Darwin', 'arm64') or px.V8:
     raise RuntimeError('Standard Parallax requires an arm64 macOS host')
@@ -254,7 +260,10 @@ def run(model, report, usb):
       print(data, flush=True)
       with report.open('x') as output:
         output.write(data + '\n')
-      if usb:
+      if app_serve is not None:
+        require_bench(host, metrics, machine)
+        app_serve(host)
+      elif usb:
         serve_bench(host, metrics, machine)
     finally:
       host.close()

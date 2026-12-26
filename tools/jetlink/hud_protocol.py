@@ -21,6 +21,13 @@ SERVICES = ('carState', 'carParams', 'modelV2', 'radarState', 'liveTracks', 'lon
 PARAMS = ('ClusterHud', 'ClusterHudDebug', 'ClusterHudBrightness', 'ClusterHudOrientation',
           'ClusterHudMirror', 'ClusterHudTheme', 'ClusterHudRadarInfo', 'ClusterHudRadarDisplay',
           'ClusterMacHudStyle', 'ClusterMacHudPanel', 'ClusterMacHudPhoto', 'ClusterMacHudPhotoOpacity',
+          'ClusterMacPxApp',
+          'ClusterMacVisionObjects',
+          'ClusterMacVisionDual',
+          'ClusterMacVisionOccupancy',
+          'ClusterMacVisionGpu',
+          'ClusterMacVisionOverlay',
+          'ClusterMacVisionReturn',
           'ClusterMacHudEnabled', 'ClusterMacHudLanguage', 'ClusterMacHudWarp',
           'ClusterMacHudWarpStyle', 'ClusterMacHudWarpThresholdSource',
           'ClusterMacHudWarpOnAccel', 'ClusterMacHudWarpOffAccel', 'ClusterMacHudWarpDwellMs',
@@ -180,6 +187,7 @@ class SnapshotBuilder:
       self.next_params = now + 1
     device_badge = badge()
     record = {'version': 1, 'sent': now, 'events': self.cached, 'params': self.settings,
+              'mac_settings_parked': bool(self.params.get_bool('IsOffroad') and not self.params.get_bool('IsOnroad')),
               **({'jetson_release': self.host_release} if self.host_release is not None else {}),
               'vehicle_network_address': self.network.address(),
               'external_compute_label': device_badge[0] if device_badge and device_badge[1] == 'active' else '',

@@ -4,7 +4,7 @@ on:
     branches: [test/c4-hud-upstream-candidate-20261221]
     paths:
       - '.github/workflows/mac-px-host-bench.yml'
-      - 'tools/jetlink/research/*mac_px_host.py'
+      - 'tools/jetlink/research/*mac_px*.py'
       - 'openpilot/selfdrive/modeld/jetlink/**'
       - 'openpilot/selfdrive/modeld/parallax/**'
       - 'openpilot/selfdrive/modeld/driving_selection.py'
@@ -57,7 +57,7 @@ jobs:
       - name: Boot pins, JetLink v2, recurrent reset and Carrot Cruise gates
         run: |
           export PYTHONPATH="$PWD/third_party/jetlink:$PWD"
-          python -m pytest -q tools/jetlink/research/test_mac_px_host.py \
+          python -m pytest -q tools/jetlink/research/test_mac_px_host.py tools/jetlink/research/test_mac_px_app.py \
             openpilot/selfdrive/modeld/tests/test_jetlink_mac.py \
             openpilot/selfdrive/modeld/tests/test_carrot_parallax.py \
             openpilot/selfdrive/controls/tests/test_parallax_steering.py \

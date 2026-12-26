@@ -669,3 +669,13 @@ Optional HkgPhase1Assist adjusts only model-path filtering and the direct ACC cu
 `ClusterC4HudCruiseFlow` is independent of `ClusterC4HudWarpStyle`: 0 Off (default), 1 Low, 2 Medium. It follows actual speed in supported 3D styles and yields to the sustained-acceleration artwork when visible. Existing brake, warning, direction, source-freshness and layout guards remain. It only affects presentation. Mac preferences remain independent.
 
 See [stock navigation routes and ATC](lane-change.md#stock-navigation-routes-and-atc) for common CAN-FD reception and ATC scope.
+
+## Mac HUD on the 1221 test branch
+
+- **Parallax V4.2.2 in JetLink** (`ClusterMacPxApp`, 0). Use the App USB session for PX and HUD. Select standard PX and USB. Install and restart offroad. Isolated bench only.
+- **Mac object detection** (`ClusterMacVisionObjects`, 1). Show vehicles, people, cones and crosswalks. Display only.
+- **Mac dual cameras** (`ClusterMacVisionDual`, 0). Requires object detection. Fuse calibrated captures within 80 ms.
+- **Mac 3D occupancy** (`ClusterMacVisionOccupancy`, 0). Noncommercial research only. Mac downloads 36 MB on first use. Blank areas are unknown.
+- **Prefer Mac GPU** (`ClusterMacVisionGpu`, 1). Prefer MPS and Core ML. Some operations still use CPU.
+- **Mac vision layer** (`ClusterMacVisionOverlay`, 1). Toggle Mac overlays. Keep the Mac 3D HUD running for C4 return.
+- **Send Mac vision to C4** (`ClusterMacVisionReturn`, 1). Send geometry over a trusted private LAN to the built-in map and direct HUD.
