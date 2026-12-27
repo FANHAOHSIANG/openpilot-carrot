@@ -51,7 +51,8 @@ def directions(router, points, bearing, style):
       action = '圓環第%d出口' % m['exit']
     elif kind in ('exit roundabout', 'exit rotary'):
       action = '駛出圓環'
-    steps.append({'at': len(path)-1, 'road': step.get('name', '')[:96], 'action': action, 'seconds': round(step['duration'], 2)})
+    steps.append({'at': len(path)-1, 'type': kind, 'modifier': m.get('modifier', ''),
+                  'road': step.get('name', '')[:96], 'action': action, 'seconds': round(step['duration'], 2)})
     for p in line[1:]:
       if p != path[-1]:
         path.append(p)
@@ -66,6 +67,7 @@ class Service:
     self.router = OfflineRouter(root)
     self.lock = asyncio.Lock()
     self.clients = 0
+    self.waiter = None
     self.idle = None
 
   def rest(self):
@@ -114,6 +116,21 @@ class Service:
           self.idle.cancel()
         self.idle = asyncio.get_running_loop().call_later(120, self.rest)
 
+  async def next_plan(self, request):
+    # Opt-in one-shot observation by the local replay tool only. No route history.
+    if request.remote not in ('127.0.0.1', '::1') or request.headers.get('Origin') or request.headers.get('X-SR-Replay') != '1':
+      raise web.HTTPForbidden()
+    if self.waiter is not None:
+      raise web.HTTPConflict()
+    self.waiter = asyncio.get_running_loop().create_future()
+    try:
+      plan = await asyncio.wait_for(self.waiter, 60)
+      return web.json_response(plan, headers={'Cache-Control': 'no-store'})
+    except TimeoutError:
+      raise web.HTTPRequestTimeout() from None
+    finally:
+      self.waiter = None
+
   async def connect(self, request):
     ip = ipaddress.ip_address(request.remote or '0.0.0.0')
     if not (ip.is_private or ip.is_link_local) or request.headers.get('Origin') != 'http://localhost':
@@ -137,6 +154,8 @@ class Service:
         except Exception:
           result = {'error': 'failed'}
         await ws.send_json({'id': key, **result})
+        if 'path' in result and self.waiter is not None and not self.waiter.done():
+          self.waiter.set_result(result)
     except (TimeoutError, ConnectionError):
       pass
     finally:
@@ -144,6 +163,8 @@ class Service:
     return ws
 
   async def shutdown(self, app):
+    if self.waiter is not None and not self.waiter.done():
+      self.waiter.cancel()
     await self.data.cancel()
     if self.idle:
       self.idle.cancel()
@@ -154,4 +175,5 @@ class Service:
 def register(app, root=ROOT):
   service = Service(root)
   app.router.add_get('/ws/sr108', service.connect)
+  app.router.add_post('/api/sr108/next-plan', service.next_plan)
   app.on_cleanup.insert(0, service.shutdown)

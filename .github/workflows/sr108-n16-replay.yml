@@ -1,0 +1,48 @@
+name: HUD 1221 SR108 navigation input replay
+on:
+  push:
+    branches: [test/c4-hud-upstream-candidate-20261221]
+    paths: ['openpilot/selfdrive/carrot/server/features/sr108/**', '.github/workflows/sr108-n16-replay.yml']
+permissions:
+  contents: read
+jobs:
+  replay:
+    if: github.repository == 'FANHAOHSIANG/openpilot-carrot'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            openpilot/selfdrive/carrot/server/features/sr108
+            openpilot/selfdrive/navigation
+            openpilot/selfdrive/modeld/jetlink
+            openpilot/selfdrive/modeld/model_catalog
+            openpilot/common
+            third_party/jetlink/jetlink
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Check isolated route capture and N16 input packing
+        run: |
+          python -m pip install -q numpy aiohttp zstandard pyvalhalla==3.9.3 onnxruntime
+          echo "PYTHONPATH=$PWD:$PWD/openpilot/selfdrive/carrot/server/features" >> "$GITHUB_ENV"
+          bash openpilot/selfdrive/carrot/server/features/sr108/run_noo.sh --check
+          PYTHONPATH="$PWD:$PWD/openpilot/selfdrive/carrot/server/features" python -m unittest -v sr108.test_noo
+      - name: Exercise Taiwan routing with the paired SR108 test data
+        run: |
+          set -eu
+          mkdir navdata
+          curl --retry 3 -fsSL https://raw.githubusercontent.com/FANHAOHSIANG/Carrot-Bridge/90af4c5dc6a273e51b4fabf5de4180fb4c67a718/variants/wide108-sr/prepare_test.py -o prepare_test.py
+          echo '151bf3195ad8ae28e038290ec8b98ef60f6a4a8efd39332df92711b884b9a9e8  prepare_test.py' | sha256sum -c -
+          python prepare_test.py
+          SR108_TEST_DATA="$PWD/navdata" python -m unittest -v sr108.test_service sr108.test_noo_data.TestData.test_hsinchu
+      - name: Verify Mac downloader pin and run synthetic N16 CPU inference
+        if: success() || failure()
+        run: |
+          set -eu
+          curl --retry 3 -fsSL https://raw.githubusercontent.com/FANHAOHSIANG/carrotMAC-HUD/12b61e4e37787b2a3f9709439197c45ae9deabfd/scripts/n16_nav.py -o n16_nav.py
+          echo 'f109c0ddcb161d5e31c415e1a515f7bca0e43271cb794abd5c7502f1b42ba0d6  n16_nav.py' | sha256sum -c -
+          python n16_nav.py
+          N16_TEST_ONNX="$HOME/Downloads/N16-Nav-96244b1f.onnx" python -m unittest -v sr108.test_noo_data.TestData.test_graph_cpu
