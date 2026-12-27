@@ -1,0 +1,48 @@
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from aiohttp import WSServerHandshakeError, web
+from aiohttp.test_utils import TestClient, TestServer
+
+from . import PROTOCOL, Service, register, valid_xy
+
+
+class TestService(unittest.IsolatedAsyncioTestCase):
+  async def test_network(self):
+    with TemporaryDirectory() as temp:
+      app = web.Application()
+      register(app, Path(temp))
+      async with TestClient(TestServer(app)) as client:
+        with self.assertRaises(WSServerHandshakeError):
+          await client.ws_connect('/ws/sr108', protocols=(PROTOCOL,), origin='https://example.org')
+        ws = await client.ws_connect('/ws/sr108', protocols=(PROTOCOL,), origin='http://localhost')
+        for op, error in [('install','confirm'), ('route','coordinates'), ('drive','unknown')]:
+          await ws.send_json({'op':op, 'id':1})
+          self.assertEqual((await ws.receive_json())['error'], error)
+        await ws.send_json({'op':'status','id':2})
+        self.assertFalse((await ws.receive_json())['ready'])
+        await ws.close()
+        self.assertFalse(list(Path(temp).iterdir()))
+
+  def test_locations(self):
+    for p in (None, [True, 24], [121, float('nan')], [121, 90], [24, 121], [121]):
+      self.assertFalse(valid_xy(p))
+    self.assertTrue(valid_xy([120.968, 24.804]))
+
+  @unittest.skipUnless(os.environ.get('SR108_TEST_DATA'), 'set SR108_TEST_DATA to a prepared routing folder')
+  async def test_taiwan(self):
+    s = Service(Path(os.environ['SR108_TEST_DATA']))
+    start, end = [120.968, 24.804], [121.04039, 24.80749]
+    try:
+      results = await s.handle({}, dict(op='search', start=start, query='高鐵新竹站'))
+      self.assertTrue(results['places'])
+      choices = await s.handle({}, dict(op='choices', start=start, end=end))
+      self.assertTrue(choices['choices'])
+      r = await s.handle({}, dict(op='route', start=start, end=end, style='fast'))
+      self.assertGreater(r['distance'], 7000)
+      self.assertEqual(r['steps'][-1]['at'],len(r['path'])-1)
+      self.assertEqual(r['steps'][-1]['action'], '抵達目的地')
+    finally:
+      await s.shutdown(None)

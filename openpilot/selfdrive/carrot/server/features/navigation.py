@@ -67,6 +67,8 @@ async def preview(request):
 def register(app):
   from . import google_share
   google_share.register(app)
+  from . import sr108
+  sr108.register(app)
   app.router.add_get('/navigation', page)
   app.router.add_get('/api/navigation/search', search)
   app.router.add_get('/api/navigation/destination', get_destination)

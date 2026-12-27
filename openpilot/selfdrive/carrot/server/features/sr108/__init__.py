@@ -1,0 +1,157 @@
+"""Local planning for Bridge SR. No cereal publisher, control hooks or persistent destinations."""
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import ipaddress
+import math
+import os
+from pathlib import Path
+
+from aiohttp import web
+
+from .data import NavigationData
+from .offline_route import OfflineRouter, STYLES, turn_text
+from .places import Places
+
+ROOT = Path(os.environ.get('CARROT_SR108_DIR', '/data/media/0/carrot/sr108'))
+PROTOCOL = 'carrot-sr108'
+
+
+def valid_xy(p):
+  return (isinstance(p, list) and len(p) == 2 and all(type(x) in (float, int) and math.isfinite(x) for x in p)
+          and 118 <= p[0] <= 123 and 21 <= p[1] <= 27)
+
+
+def search(root, query, near):
+  with contextlib.closing(Places(root / 'taiwan.places')) as db:
+    return db.search(query, tuple(reversed(near)) if near else None, limit=16)
+
+
+def directions(router, points, bearing, style):
+  raw = router.route(points, bearing, 'zh', style, stops=True)
+  if not raw:
+    raise ValueError('route unavailable')
+  route = raw['routes'][0]
+  path, steps = [], []
+  for step in route['legs'][0]['steps']:
+    line = step['geometry']['coordinates']
+    if not line:
+      continue
+    if not path or path[-1] != line[0]:
+      path.append(line[0])
+    m = step['maneuver']
+    action = turn_text(m, 'zh')
+    kind = m.get('type')
+    if kind == 'arrive':
+      action = '抵達目的地'
+    elif kind == 'depart':
+      action = '出發'
+    elif kind in ('roundabout', 'rotary') and m.get('exit'):
+      action = '圓環第%d出口' % m['exit']
+    elif kind in ('exit roundabout', 'exit rotary'):
+      action = '駛出圓環'
+    steps.append({'at': len(path)-1, 'road': step.get('name', '')[:96], 'action': action, 'seconds': round(step['duration'], 2)})
+    for p in line[1:]:
+      if p != path[-1]:
+        path.append(p)
+  if not 2 <= len(path) <= 65000 or not all(map(valid_xy, path)) or not steps:
+    raise ValueError('invalid geometry')
+  return {'path': path, 'steps': steps, 'duration': round(route['duration']), 'distance': round(route['distance']), 'style': style}
+
+
+class Service:
+  def __init__(self, root):
+    self.data = NavigationData(root)
+    self.router = OfflineRouter(root)
+    self.lock = asyncio.Lock()
+    self.clients = 0
+    self.idle = None
+
+  def rest(self):
+    if not self.lock.locked():
+      self.router.close()
+
+  async def handle(self, app, req):
+    op = req['op']
+    if op == 'status':
+      return await asyncio.to_thread(self.data.status)
+    if self.lock.locked() or self.data.task and not self.data.task.done():
+      return {'error': 'busy'}
+    if op == 'install':
+      if req.get('confirm') is not True:
+        return {'error': 'confirm'}
+      self.rest()
+      self.data.start(app['http'])
+      return {'stage': 'downloading'}
+    if op not in ('search', 'choices', 'route'):
+      return {'error': 'unknown'}
+    start, end = req.get('start'), req.get('end')
+    bearing = req.get('heading')
+    if start is not None and not valid_xy(start):
+      return {'error': 'coordinates'}
+    if bearing is not None and (type(bearing) not in (int, float) or not 0 <= bearing < 360):
+      return {'error': 'bearing'}
+    async with self.lock:
+      if op == 'search':
+        q = req['query']
+        if not isinstance(q, str) or not 2 <= len(q.strip()) <= 80:
+          return {'error': 'query'}
+        return {'places': await asyncio.to_thread(search, self.data.root, q, start)}
+      if not valid_xy(start) or not valid_xy(end):
+        return {'error': 'coordinates'}
+      if not self.router.available():
+        return {'error': 'missing'}
+      try:
+        if op == 'choices':
+          found = await asyncio.to_thread(self.router.ask, 'choices', points=[start, end], bearing=bearing)
+          return {'choices': found} if found else {'error': 'no_route'}
+        if req['style'] not in STYLES:
+          return {'error': 'style'}
+        return await asyncio.to_thread(directions, self.router, [start, end], bearing, req['style'])
+      finally:
+        if self.idle:
+          self.idle.cancel()
+        self.idle = asyncio.get_running_loop().call_later(120, self.rest)
+
+  async def connect(self, request):
+    ip = ipaddress.ip_address(request.remote or '0.0.0.0')
+    if not (ip.is_private or ip.is_link_local) or request.headers.get('Origin') != 'http://localhost':
+      raise web.HTTPForbidden()
+    if request.headers.get('Sec-WebSocket-Protocol') != PROTOCOL or self.clients >= 4:
+      raise web.HTTPForbidden()
+    ws = web.WebSocketResponse(protocols=(PROTOCOL,), max_msg_size=4096, receive_timeout=65)
+    await ws.prepare(request)
+    self.clients += 1
+    try:
+      async for msg in ws:
+        if msg.type != web.WSMsgType.TEXT:
+          break
+        key = None
+        try:
+          req = msg.json()
+          key = req['id']
+          if type(key) is not int:
+            break
+          result = await self.handle(request.app, req)
+        except Exception:
+          result = {'error': 'failed'}
+        await ws.send_json({'id': key, **result})
+    except (TimeoutError, ConnectionError):
+      pass
+    finally:
+      self.clients -= 1
+    return ws
+
+  async def shutdown(self, app):
+    await self.data.cancel()
+    if self.idle:
+      self.idle.cancel()
+    async with self.lock:
+      self.router.close()
+
+
+def register(app, root=ROOT):
+  service = Service(root)
+  app.router.add_get('/ws/sr108', service.connect)
+  app.on_cleanup.insert(0, service.shutdown)
