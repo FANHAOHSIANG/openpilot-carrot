@@ -3,6 +3,7 @@ from contextlib import closing
 from dataclasses import dataclass
 import http.client
 import json
+import math
 import os
 import time
 
@@ -110,6 +111,11 @@ class Observer:
     info, tensors = self.route.frame(fix.point, now, fix.stamp, fix.speed)
     if not tensors:
       return self.reject(info['status'], info['status'] != 'off_route')
+    lon, lat, _ = track.pose(track.progress)
+    lateral = math.hypot((fix.point[0]-lon)*111320*math.cos(math.radians(lat)), (fix.point[1]-lat)*110900)
+    if lateral > min(12., max(6., 1.5*fix.accuracy)):
+      track.progress = previous
+      return self.reject('lateral_mismatch', False)
     ni = info['navInstructionCarrot']
     kind = ni['maneuverType'], ni['maneuverModifier']
     gap = abs(float(track.progress - expected))
@@ -124,7 +130,7 @@ class Observer:
     if parsed.current.sequence != sequence or TURN.get(kind) != parsed.current.turn_type:
       return self.reject('turn_mismatch', False)
     return dict(status=info['status'], generation=generation, sequence=sequence, gap_m=round(gap, 1),
-                v2_turn=parsed.current.turn_type, distance_m=round(ni['maneuverDistance']),
+                accuracy_m=round(fix.accuracy, 1), lateral_m=round(lateral, 1), v2_turn=parsed.current.turn_type, distance_m=round(ni['maneuverDistance']),
                 n16_command=info['command'], publishes=False), tensors
 
   def poll(self, fetch, sample, clock=time.monotonic):
@@ -159,10 +165,49 @@ def main():
   sm = messaging.SubMaster(['gpsLocation', 'gpsLocationExternal', 'carrotMan', 'carrotNavi'])
   observer = Observer(ValhallaRenderer(ROOT))
   print(json.dumps(dict(mode='live_shadow', publishes=False)), flush=True)
-  while True:
+  auto = os.getenv('SR_AUTOCHECK') == '1'
+  parent = os.getppid()
+  streak = 0
+  last_stamp = last_progress = last_generation = None
+  while not auto or (parent != 1 and os.getppid() == parent):
     started = time.monotonic()
     try:
-      report, _ = observer.poll(read, lambda: sensors(sm))
+      first = {}
+      sample = []
+      def fetch(token):
+        data = read(token)
+        if auto and not data.get('paired'):
+          return {'state': 'withdrawn'}
+        if not first:
+          first.update(data)
+        return data
+
+      def capture():
+        reason, fix = sensors(sm)
+        sample.append(fix)
+        return reason, fix
+
+      report, _ = observer.poll(fetch, capture)
+      if auto and not first:
+        return
+      if auto:
+        stamp = sample[0].stamp if sample and sample[0] else None
+        if report['status'] not in ('paired', 'command_only') or last_generation != first.get('generation'):
+          streak = 0
+          last_stamp = last_progress = None
+        if report['status'] in ('paired', 'command_only'):
+          current = float(observer.route.track.progress)
+          if last_stamp is not None and (stamp < last_stamp or stamp-last_stamp >= 1.5 or
+              abs(current-last_progress) > 10 + (sample[0].speed+5)*(stamp-last_stamp)):
+            report, _ = observer.reject('position_jump')
+            streak = 0
+          else:
+            if last_stamp != stamp:
+              streak += 1
+            if streak < 3:
+              report['status'] = 'checking'
+          last_stamp, last_progress, last_generation = stamp, current, first['generation']
+        report.update(at=started, deadline=first.get('deadline', 0), generation=first.get('generation'), sequence=first.get('sequence'))
     except (ValueError, TypeError, OSError, KeyError, IndexError, RuntimeError, http.client.HTTPException) as exc:
       report, _ = observer.reject('unavailable_' + type(exc).__name__)
     print(json.dumps(report, allow_nan=False), flush=True)

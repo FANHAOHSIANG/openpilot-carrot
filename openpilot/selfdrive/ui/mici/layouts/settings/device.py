@@ -129,6 +129,37 @@ class UpdaterState(IntEnum):
   UPDATER_RESPONDING = 2
 
 
+class BridgeKeyDialog(BigDialog):
+  def __init__(self, code):
+    super().__init__("", "")
+    self.code = code
+
+  def _render(self, rect):
+    if ui_state.ignition or not ui_state.is_offroad():
+      self.code = ""
+      self.dismiss()
+      return
+    font = gui_app.font(FontWeight.BOLD)
+    lines = ["Bridge SR"] + ["  ".join((self.code[i:i+4], self.code[i+4:i+8])) for i in range(0, 32, 8)]
+    size = int(min(rect.height / 6, rect.width / 9))
+    for i, line in enumerate(lines):
+      width = rl.measure_text_ex(font, line, size, 1).x
+      pos = rl.Vector2(rect.x + (rect.width-width)/2, rect.y + (rect.height-size*5)/2 + i*size)
+      rl.draw_text_ex(font, line, pos, size, 1, rl.WHITE if i else rl.SKYBLUE)
+
+
+def rotate_bridge_key():
+  if ui_state.ignition or not ui_state.is_offroad() or ui_state.engaged:
+    return
+  from openpilot.selfdrive.carrot.sr_pair import rotate
+  try:
+    code = rotate()
+  except OSError:
+    gui_app.push_widget(BigDialog("", "Cannot save Bridge key"))
+    return
+  gui_app.push_widget(BridgeKeyDialog(code))
+
+
 class PairBigButton(BigButton):
   def __init__(self):
     super().__init__("pair", "connect.comma.ai", gui_app.texture("icons_mici/settings/comma_icon.png", 33, 60))
@@ -338,6 +369,9 @@ class DeviceLayoutMici(NavScroller):
     terms_btn = BigButton("terms &\nconditions", "", gui_app.texture("icons_mici/settings/device/info.png", 64, 64))
     terms_btn.set_click_callback(lambda: gui_app.push_widget(ReviewTermsPage()))
 
+    bridge_icon = gui_app.texture("icons_mici/settings/device/pair.png", 33, 60)
+    bridge_btn = EngagedConfirmationButton("Bridge SR\nnew key", "reset SR key", bridge_icon, rotate_bridge_key)
+    bridge_btn.set_enabled(lambda: ui_state.is_offroad() and not ui_state.ignition)
     from openpilot.selfdrive.ui.lib.model_choices import mici_button
     self._scroller.add_widgets([
       DeviceInfoLayoutMici(),
@@ -345,6 +379,7 @@ class DeviceLayoutMici(NavScroller):
       mici_button(ui_state.params),
       UpdateOpenpilotBigButton(),
       PairBigButton(),
+      bridge_btn,
       review_training_guide_btn,
       driver_cam_btn,
       terms_btn,

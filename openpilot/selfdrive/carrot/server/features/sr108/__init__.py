@@ -14,6 +14,8 @@ from .data import NavigationData
 from .offline_route import OfflineRouter, STYLES, turn_text
 from .places import Places
 from .guidance import Feed, Plan
+from . import secure
+from .automatic import AutoCheck
 
 ROOT = Path(os.environ.get('CARROT_SR108_DIR', '/data/media/0/carrot/sr108'))
 PROTOCOL = 'carrot-sr108'
@@ -69,6 +71,8 @@ class Service:
     self.lock = asyncio.Lock()
     self.clients = 0
     self.feed = Feed()
+    self.check = AutoCheck(self.feed)
+    self.key_path = secure.KEY_FILE
     self.generation = 0
     self.waiter = None
     self.idle = None
@@ -146,26 +150,48 @@ class Service:
     ip = ipaddress.ip_address(request.remote or '0.0.0.0')
     if not (ip.is_private or ip.is_link_local) or request.headers.get('Origin') != 'http://localhost':
       raise web.HTTPForbidden()
-    if request.headers.get('Sec-WebSocket-Protocol') != PROTOCOL or self.clients >= 4:
+    encrypted = request.path == '/ws/sr110'
+    protocol = secure.PROTOCOL if encrypted else PROTOCOL
+    secret = secure.read_key(self.key_path)
+    if encrypted != (secret is not None):
       raise web.HTTPForbidden()
-    ws = web.WebSocketResponse(protocols=(PROTOCOL,), max_msg_size=4096, receive_timeout=65)
+    if request.headers.get('Sec-WebSocket-Protocol') != protocol or self.clients >= 4:
+      raise web.HTTPForbidden()
+    ws = web.WebSocketResponse(protocols=(protocol,), max_msg_size=5600 if encrypted else 4096, receive_timeout=65)
     await ws.prepare(request)
     self.clients += 1
     plan = None
     generation = 0
     owner = object()
     try:
+      channel = None
+      if encrypted:
+        challenge = secure.secrets.token_hex(16)
+        await ws.send_str(challenge)
+        client = await ws.receive_str(timeout=5)
+        channel = secure.Channel(secret, challenge, client)
       async for msg in ws:
+        if secure.read_key(self.key_path) != secret:
+          break
         if msg.type != web.WSMsgType.TEXT:
           break
         key = None
         try:
-          req = msg.json()
+          if channel:
+            try:
+              req = channel.receive(msg.data)
+            except Exception:
+              break
+          else:
+            req = msg.json()
           key = req['id']
           if type(key) is not int:
             break
           if req['op'] == 'progress':
             result = self.feed.update(owner, plan, generation, req) if plan else {'error': 'no_plan'}
+            if channel and result.get('state') == 'active':
+              self.feed.data['paired'] = True
+              result['check'] = self.check.status(plan)
             if (result.get('error') and result['error'] != 'occupied') or result.get('state') in ('end', 'arrived', 'amap', 'closed'):
               self.feed.release(owner)
               plan = None
@@ -186,10 +212,16 @@ class Service:
           self.feed.release(owner, 'invalid')
           plan = None
           result = {'error': 'failed'}
-        await ws.send_json({'id': key, **result})
+        if secure.read_key(self.key_path) != secret:
+          break
+        response = {'id': key, **result}
+        if channel:
+          await ws.send_str(await asyncio.to_thread(channel.reply, response))
+        else:
+          await ws.send_json(response)
         if 'path' in result and self.waiter is not None and not self.waiter.done():
           self.waiter.set_result(result)
-    except (TimeoutError, ConnectionError):
+    except (TimeoutError, ConnectionError, ValueError, TypeError, OSError):
       pass
     finally:
       self.feed.release(owner)
@@ -199,6 +231,7 @@ class Service:
   async def shutdown(self, app):
     if self.waiter is not None and not self.waiter.done():
       self.waiter.cancel()
+    await self.check.stop()
     await self.data.cancel()
     if self.idle:
       self.idle.cancel()
@@ -209,6 +242,7 @@ class Service:
 def register(app, root=ROOT):
   service = Service(root)
   app.router.add_get('/ws/sr108', service.connect)
+  app.router.add_get('/ws/sr110', service.connect)
   app.router.add_post('/api/sr108/next-plan', service.next_plan)
   app.router.add_post('/api/sr108/guidance', service.guidance)
   app.on_cleanup.insert(0, service.shutdown)
