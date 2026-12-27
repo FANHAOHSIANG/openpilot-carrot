@@ -13,6 +13,7 @@ from aiohttp import web
 from .data import NavigationData
 from .offline_route import OfflineRouter, STYLES, turn_text
 from .places import Places
+from .guidance import Feed, Plan
 
 ROOT = Path(os.environ.get('CARROT_SR108_DIR', '/data/media/0/carrot/sr108'))
 PROTOCOL = 'carrot-sr108'
@@ -67,6 +68,8 @@ class Service:
     self.router = OfflineRouter(root)
     self.lock = asyncio.Lock()
     self.clients = 0
+    self.feed = Feed()
+    self.generation = 0
     self.waiter = None
     self.idle = None
 
@@ -131,6 +134,12 @@ class Service:
     finally:
       self.waiter = None
 
+  async def guidance(self, request):
+    # Private consumer interface. Never expose another navigation session to a browser or LAN client.
+    if request.remote not in ('127.0.0.1', '::1') or request.headers.get('Origin') or request.headers.get('X-SR-Guidance') != '1':
+      raise web.HTTPForbidden()
+    return web.json_response(self.feed.snapshot(), headers={'Cache-Control': 'no-store'})
+
   async def connect(self, request):
     ip = ipaddress.ip_address(request.remote or '0.0.0.0')
     if not (ip.is_private or ip.is_link_local) or request.headers.get('Origin') != 'http://localhost':
@@ -140,6 +149,9 @@ class Service:
     ws = web.WebSocketResponse(protocols=(PROTOCOL,), max_msg_size=4096, receive_timeout=65)
     await ws.prepare(request)
     self.clients += 1
+    plan = None
+    generation = 0
+    owner = object()
     try:
       async for msg in ws:
         if msg.type != web.WSMsgType.TEXT:
@@ -150,8 +162,27 @@ class Service:
           key = req['id']
           if type(key) is not int:
             break
-          result = await self.handle(request.app, req)
+          if req['op'] == 'progress':
+            result = self.feed.update(owner, plan, generation, req) if plan else {'error': 'no_plan'}
+            if (result.get('error') and result['error'] != 'occupied') or result.get('state') in ('end', 'arrived', 'amap', 'closed'):
+              self.feed.release(owner)
+              plan = None
+          elif plan is not None:
+            result = {'error': 'progress_only'}
+          else:
+            result = await self.handle(request.app, req)
+            if 'path' in result and req.get('sync') == 1:
+              self.generation += 1
+              generation = self.generation
+              try:
+                plan = await asyncio.to_thread(Plan, result)
+                result = dict(result, sync=1, generation=generation)
+              except (ValueError, KeyError, TypeError, IndexError):
+                # Unsupported navigation metadata must not break the existing display.
+                plan = None
         except Exception:
+          self.feed.release(owner, 'invalid')
+          plan = None
           result = {'error': 'failed'}
         await ws.send_json({'id': key, **result})
         if 'path' in result and self.waiter is not None and not self.waiter.done():
@@ -159,6 +190,7 @@ class Service:
     except (TimeoutError, ConnectionError):
       pass
     finally:
+      self.feed.release(owner)
       self.clients -= 1
     return ws
 
@@ -176,4 +208,5 @@ def register(app, root=ROOT):
   service = Service(root)
   app.router.add_get('/ws/sr108', service.connect)
   app.router.add_post('/api/sr108/next-plan', service.next_plan)
+  app.router.add_post('/api/sr108/guidance', service.guidance)
   app.on_cleanup.insert(0, service.shutdown)

@@ -58,6 +58,28 @@ def model_status(path=STATUS):
     return 'unknown'
 
 
+def current(port=7000):
+  with closing(http.client.HTTPConnection('127.0.0.1', port, timeout=3)) as conn:
+    conn.request('POST', '/api/sr108/guidance', headers={'X-SR-Guidance': '1'})
+    response = conn.getresponse()
+    if response.status != 200:
+      raise ValueError(f'guidance HTTP {response.status}')
+    data = json.loads(response.read(1_000_000))
+  if data.get('state') != 'active':
+    return {'state': data['state']}
+  from openpilot.selfdrive.carrot.carrot_navi_control import parse_carrot_navi_control
+  from openpilot.selfdrive.navigation.source import RouteSource
+  parsed = parse_carrot_navi_control(data['naviV2'])
+  if parsed is None or not parsed.route.present or not parsed.guidance_active:
+    raise ValueError('invalid Navi V2 snapshot')
+  coords = RouteSource().select(True, parsed)
+  ni = data['navInstructionCarrot']
+  return dict(state='active', source=data['source'], generation=data['generation'], sequence=data['sequence'],
+              route_points=len(coords), turn=ni['maneuverType'], modifier=ni['maneuverModifier'],
+              distance_m=round(ni['maneuverDistance']), remaining_m=parsed.route.remaining_distance_m,
+              v2_turn=parsed.current.turn_type if parsed.current.present else None, publishes=False)
+
+
 def read_next(port=7000):
   # Explicit loopback, no redirects or environment proxy.
   with closing(http.client.HTTPConnection('127.0.0.1', port, timeout=65)) as conn:
@@ -134,6 +156,7 @@ def run(plan, renderer, fixes=None, out=None):
 def main():
   parser = argparse.ArgumentParser(description=__doc__)
   source = parser.add_mutually_exclusive_group(required=True)
+  source.add_argument('--current', action='store_true', help='inspect the current SR109 snapshot through the existing Navi V2 parser')
   source.add_argument('--wait', action='store_true', help='observe just the next SR108 plan within 60 s')
   source.add_argument('--plan', type=Path, help='local SR108 JSON response')
   source.add_argument('--points', type=float, nargs=4, metavar=('LON', 'LAT', 'END_LON', 'END_LAT'))
@@ -147,6 +170,9 @@ def main():
   traces.add_argument('--trace', type=Path, help='JSONL position samples, replan or stop events')
   traces.add_argument('--rlog', type=Path, help='local rlog with external nav and fused fixes')
   args = parser.parse_args()
+  if args.current:
+    print(json.dumps(current(), ensure_ascii=False))
+    return
   spec = n16_spec()
   print(json.dumps(dict(host=model_status(), target=spec.sha256, packed_bytes=spec.packed_nbytes,
                         mode='offline_replay', publishes=False)), flush=True)
