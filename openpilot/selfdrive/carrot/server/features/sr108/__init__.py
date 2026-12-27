@@ -240,9 +240,12 @@ class Service:
 
 
 def register(app, root=ROOT):
+  from .discover import Pairing, beacon
   service = Service(root)
+  app.cleanup_ctx.append(beacon)
   app.router.add_get('/ws/sr108', service.connect)
   app.router.add_get('/ws/sr110', service.connect)
   app.router.add_post('/api/sr108/next-plan', service.next_plan)
   app.router.add_post('/api/sr108/guidance', service.guidance)
+  app.router.add_post('/api/sr111/pair', Pairing(service).handle)
   app.on_cleanup.insert(0, service.shutdown)
