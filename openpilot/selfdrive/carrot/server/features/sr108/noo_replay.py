@@ -15,7 +15,8 @@ from openpilot.selfdrive.navigation.renderer import MapRenderer
 
 from . import ROOT, directions, valid_xy
 from .noo import Replay, n16_spec
-from .offline_route import OfflineRouter, STYLES
+from .offline_route import OfflineRouter, STYLES, network
+from .valhalla_tiles import ValhallaRenderer
 
 
 class FileSource:
@@ -138,7 +139,9 @@ def main():
   source.add_argument('--points', type=float, nargs=4, metavar=('LON', 'LAT', 'END_LON', 'END_LAT'))
   source.add_argument('--check', action='store_true', help='check the selected JetLink SHA and N16 contract only')
   parser.add_argument('--style', choices=STYLES, default='fast')
-  parser.add_argument('--pmtiles', type=Path, help='local Protomaps .pmtiles instead of existing C4 tile cache')
+  tiles = parser.add_mutually_exclusive_group()
+  tiles.add_argument('--pmtiles', type=Path, help='local Protomaps .pmtiles instead of SR108 roads')
+  tiles.add_argument('--cached', action='store_true', help='read existing C4 tile cache instead of SR108 roads')
   parser.add_argument('--out', type=Path, help='new private directory for route, frames and instructions')
   traces = parser.add_mutually_exclusive_group()
   traces.add_argument('--trace', type=Path, help='JSONL position samples, replan or stop events')
@@ -162,9 +165,12 @@ def main():
       plan = directions(router, points, None, args.style)
   with ExitStack() as stack:
     if args.pmtiles:
-      archive = stack.enter_context(closing(PMTiles(FileSource(args.pmtiles))))
+      renderer = MapRenderer(stack.enter_context(closing(PMTiles(FileSource(args.pmtiles)))))
+    elif not args.cached and network(ROOT):
+      renderer = ValhallaRenderer(ROOT)
     else:
-      archive = CachedRoads(Path(os.getenv('CARROT_MAP_TILE_CACHE') or '/data/media/0/carrot/map_tiles'))
+      renderer = MapRenderer(CachedRoads(Path(os.getenv('CARROT_MAP_TILE_CACHE') or '/data/media/0/carrot/map_tiles')))
+    print('Road source:', type(renderer.archive).__name__)
     fixes = None
     if args.rlog:
       from openpilot.tools.lib.logreader import LogReader
@@ -176,7 +182,7 @@ def main():
       args.out.mkdir(mode=0o700)
       report = stack.enter_context((args.out / 'instructions.jsonl').open('x'))
     counts = dict(frames=0, paired=0, commands=0, compared=0, same_turn=0)
-    for info in run(plan, MapRenderer(archive), fixes, args.out):
+    for info in run(plan, renderer, fixes, args.out):
       counts['frames'] += 1
       counts['paired'] += int(info.get('map_valid', False))
       counts['commands'] += int(info.get('command') is not None)

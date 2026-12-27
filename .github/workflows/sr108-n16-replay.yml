@@ -45,4 +45,4 @@ jobs:
           curl --retry 3 -fsSL https://raw.githubusercontent.com/FANHAOHSIANG/carrotMAC-HUD/12b61e4e37787b2a3f9709439197c45ae9deabfd/scripts/n16_nav.py -o n16_nav.py
           echo 'f109c0ddcb161d5e31c415e1a515f7bca0e43271cb794abd5c7502f1b42ba0d6  n16_nav.py' | sha256sum -c -
           python n16_nav.py
-          N16_TEST_ONNX="$HOME/Downloads/N16-Nav-96244b1f.onnx" python -m unittest -v sr108.test_noo_data.TestData.test_graph_cpu
+          SR108_TEST_DATA="$PWD/navdata" N16_TEST_ONNX="$HOME/Downloads/N16-Nav-96244b1f.onnx" python -m unittest -v sr108.test_noo_data.TestData.test_graph_cpu

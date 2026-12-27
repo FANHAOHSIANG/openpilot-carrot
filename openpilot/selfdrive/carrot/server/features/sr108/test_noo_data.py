@@ -14,20 +14,24 @@ from .noo import Replay, n16_spec
 from .noo_replay import CachedRoads, run
 from .offline_route import OfflineRouter, STYLES
 from .test_noo import fixture, road_file
+from .valhalla_tiles import ValhallaRenderer
 
 
 class TestData(unittest.TestCase):
   @unittest.skipUnless(os.getenv('SR108_TEST_DATA'), 'Taiwan data required')
   def test_hsinchu(self):
     with closing(OfflineRouter(Path(os.environ['SR108_TEST_DATA']))) as router:
+      renderer = ValhallaRenderer(Path(os.environ['SR108_TEST_DATA']))
       for style in STYLES:
         plan = directions(router, [[120.968, 24.804], [121.04039, 24.80749]], None, style)
-        frames = list(run(plan, None))
+        frames = list(run(plan, renderer))
         codes = sorted({f['command'] for f in frames if f.get('command') is not None})
         print(style, plan['distance'], 'm', len(frames), 'samples, codes', codes)
         self.assertTrue(codes)
         self.assertEqual(frames[-1]['status'], 'arrived')
-        self.assertFalse(any(f['map_valid'] for f in frames))
+        count = sum(f['map_valid'] for f in frames)
+        print(style, count, 'paired Taiwan maps')
+        self.assertGreater(count, .9 * len(frames))
 
   @unittest.skipUnless(os.getenv('N16_TEST_ONNX'), 'N16 ONNX required')
   def test_graph_cpu(self):
@@ -48,8 +52,15 @@ class TestData(unittest.TestCase):
       road_file(Path(temp))
       plan = fixture()
       route = Replay(plan, 1, MapRenderer(CachedRoads(Path(temp))))
-      for i in (0, 3):
-        info, tensors = route.frame(plan['path'][i], i, i)
+      samples = [route.frame(plan['path'][i], i, i) for i in (0, 3)]
+      if os.getenv('SR108_TEST_DATA'):
+        root = Path(os.environ['SR108_TEST_DATA'])
+        with closing(OfflineRouter(root)) as router:
+          actual = directions(router, [[120.968, 24.804], [121.04039, 24.80749]], None, 'fast')
+        taiwan = Replay(actual, 2, ValhallaRenderer(root))
+        samples.append(taiwan.frame(actual['path'][0], 0, 0))
+        print('Added Hsinchu road graph and maneuver')
+      for info, tensors in samples:
         self.assertTrue(info['map_valid'])
         for key in ('nav_map', 'navigation'):
           inputs[key][:] = tensors[key]
@@ -57,4 +68,4 @@ class TestData(unittest.TestCase):
         self.assertTrue(all(np.isfinite(value).all() for value in outputs.values()))
         for name, advanced in spec.state_pairs.items():
           inputs[name] = outputs[advanced]
-        print('Synthetic frame, command', info['command'], 'finite output', outputs['outputs'].shape)
+        print('Synthetic camera, command', info['command'], 'finite output', outputs['outputs'].shape)
