@@ -3,6 +3,7 @@ from bisect import bisect_left
 import heapq
 import math
 import time
+import uuid
 
 LIMIT = 4096
 LEASE = 2.0
@@ -59,6 +60,8 @@ class Plan:
   """Server-owned geometry and timing. The client only reports a matched segment and fraction."""
   def __init__(self, plan):
     path, self.steps = plan['path'], plan['steps']
+    self.token = uuid.uuid4().hex
+    self.geometry = {'path': path, 'steps': self.steps}
     self.metres = [0.]
     for a, b in zip(path, path[1:]):
       segment = math.hypot((b[0]-a[0])*111320*math.cos(math.radians(b[1])), (b[1]-a[1])*110900)
@@ -118,6 +121,7 @@ class Feed:
     self.clock = clock
     self.latest = 0
     self.owner = None
+    self.plan = None
     self.sequence = 0
     self.deadline = 0.
     self.data = {'state': 'idle'}
@@ -125,12 +129,27 @@ class Feed:
   def release(self, owner, reason='disconnected'):
     if self.owner is owner:
       self.owner = None
+      self.plan = None
       self.data = {'state': reason}
 
   def snapshot(self):
     if self.owner is not None and self.clock() >= self.deadline:
       self.release(self.owner, 'expired')
     return self.data
+
+  def observe(self, token):
+    """Loopback only. Full geometry once per active plan, then just progress and V2 turns."""
+    data = self.snapshot()
+    if data['state'] != 'active':
+      return data
+    result = dict(data, progress=self.progress, token=self.plan.token, deadline=self.deadline)
+    if token == self.plan.token:
+      route = dict(data['naviV2']['route'])
+      route.pop('polyline')
+      result['naviV2'] = dict(data['naviV2'], route=route)
+    else:
+      result['plan'] = self.plan.geometry
+    return result
 
   def update(self, owner, plan, generation, req):
     self.snapshot()
@@ -155,11 +174,13 @@ class Feed:
         ttl -= age/1000
     if state == 'active':
       data = plan.fields(req.get('segment'), req.get('fraction'), generation, seq)
+      self.progress = (req['segment'], req['fraction'])
     elif state in ('waiting', 'off_route', 'replanning'):
       data = dict(state=state, generation=generation, sequence=seq)
     else:
       return {'error': 'state'}
     self.latest, self.owner, self.sequence = generation, owner, seq
     self.deadline = now + ttl
+    self.plan = plan if state == 'active' else None
     self.data = data
     return dict(state=state, generation=generation, sequence=seq)

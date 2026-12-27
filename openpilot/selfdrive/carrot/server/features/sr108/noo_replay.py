@@ -156,6 +156,7 @@ def run(plan, renderer, fixes=None, out=None):
 def main():
   parser = argparse.ArgumentParser(description=__doc__)
   source = parser.add_mutually_exclusive_group(required=True)
+  source.add_argument('--live', action='store_true', help='check active SR109 against independent C4 GPS in a read-only process')
   source.add_argument('--current', action='store_true', help='inspect the current SR109 snapshot through the existing Navi V2 parser')
   source.add_argument('--wait', action='store_true', help='observe just the next SR108 plan within 60 s')
   source.add_argument('--plan', type=Path, help='local SR108 JSON response')
@@ -170,6 +171,12 @@ def main():
   traces.add_argument('--trace', type=Path, help='JSONL position samples, replan or stop events')
   traces.add_argument('--rlog', type=Path, help='local rlog with external nav and fused fixes')
   args = parser.parse_args()
+  if args.live:
+    if any((args.trace, args.rlog, args.pmtiles, args.cached, args.out)):
+      parser.error('--live uses C4 GPS and local SR roads only, without disk output')
+    from .live import main as observe
+    observe()
+    return
   if args.current:
     print(json.dumps(current(), ensure_ascii=False))
     return

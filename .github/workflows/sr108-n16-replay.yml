@@ -29,7 +29,7 @@ jobs:
           python -m pip install -q numpy aiohttp zstandard pyvalhalla==3.9.3 onnxruntime
           echo "PYTHONPATH=$PWD:$PWD/openpilot/selfdrive/carrot/server/features" >> "$GITHUB_ENV"
           bash openpilot/selfdrive/carrot/server/features/sr108/run_noo.sh --check
-          PYTHONPATH="$PWD:$PWD/openpilot/selfdrive/carrot/server/features" python -m unittest -v sr108.test_noo sr108.test_guidance
+          PYTHONPATH="$PWD:$PWD/openpilot/selfdrive/carrot/server/features" python -m unittest -v sr108.test_noo sr108.test_guidance sr108.test_live
       - name: Exercise Taiwan routing with the paired SR108 test data
         run: |
           set -eu

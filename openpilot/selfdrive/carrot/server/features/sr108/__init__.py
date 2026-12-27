@@ -138,7 +138,9 @@ class Service:
     # Private consumer interface. Never expose another navigation session to a browser or LAN client.
     if request.remote not in ('127.0.0.1', '::1') or request.headers.get('Origin') or request.headers.get('X-SR-Guidance') != '1':
       raise web.HTTPForbidden()
-    return web.json_response(self.feed.snapshot(), headers={'Cache-Control': 'no-store'})
+    token = request.headers.get('X-SR-Observe')
+    data = self.feed.snapshot() if token is None else self.feed.observe(token)
+    return web.json_response(data, headers={'Cache-Control': 'no-store'})
 
   async def connect(self, request):
     ip = ipaddress.ip_address(request.remote or '0.0.0.0')

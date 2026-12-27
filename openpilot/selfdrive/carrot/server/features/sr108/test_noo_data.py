@@ -10,11 +10,32 @@ import numpy as np
 
 from openpilot.selfdrive.navigation.renderer import MapRenderer
 from . import directions
+from .guidance import Plan, TURN
+from .live import Fix, Observer
 from .noo import Replay, n16_spec
 from .noo_replay import CachedRoads, run
 from .offline_route import OfflineRouter, STYLES
 from .test_noo import fixture, road_file
 from .valhalla_tiles import ValhallaRenderer
+
+
+def selected_frame(plan, renderer):
+  # Position on an actual Taiwan route immediately before a V2-compatible turn.
+  selected = Plan(plan)
+  for step in plan['steps'][1:-1]:
+    if (step['type'], step['modifier']) not in TURN:
+      continue
+    index = step['at']-1
+    if selected.metres[index+1] - selected.metres[index] < 2:
+      continue
+    data = dict(selected.fields(index, 0., 1, 1), deadline=6., progress=[index, 0.],
+                token=selected.token, plan=selected.geometry)
+    fix = Fix(plan['path'][index], 4.8, 4., 0., 0.)
+    info, tensors = Observer(renderer).frame(data, fix, 5.)
+    if info['status'] == 'paired' and info['n16_command'] is not None:
+      print('Taiwan V2 + simulated GPS', info)
+      return dict(command=info['n16_command'], map_valid=True), tensors
+  raise AssertionError('No matched Taiwan V2 maneuver')
 
 
 class TestData(unittest.TestCase):
@@ -24,6 +45,7 @@ class TestData(unittest.TestCase):
       renderer = ValhallaRenderer(Path(os.environ['SR108_TEST_DATA']))
       for style in STYLES:
         plan = directions(router, [[120.968, 24.804], [121.04039, 24.80749]], None, style)
+        selected_frame(plan, renderer)
         frames = list(run(plan, renderer))
         codes = sorted({f['command'] for f in frames if f.get('command') is not None})
         print(style, plan['distance'], 'm', len(frames), 'samples, codes', codes)
@@ -59,6 +81,7 @@ class TestData(unittest.TestCase):
           actual = directions(router, [[120.968, 24.804], [121.04039, 24.80749]], None, 'fast')
         taiwan = Replay(actual, 2, ValhallaRenderer(root))
         samples.append(taiwan.frame(actual['path'][0], 0, 0))
+        samples.append(selected_frame(actual, ValhallaRenderer(root)))
         print('Added Hsinchu road graph and maneuver')
       for info, tensors in samples:
         self.assertTrue(info['map_valid'])
