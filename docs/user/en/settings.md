@@ -95,6 +95,12 @@ The information box stays vertically below the existing setting box in both port
 
 Validated published guides are generated against the current setting code's defaults, ranges, and options. If a short catalog description and the detailed guide differ, diagnose the issue together with the current branch's setting code.
 
+### Saving a model selection and recovering files
+
+Park before opening **Tools** in [Carrot Web](carrot-web.md). If the screen says the selection is saved and the status is being checked again, wait for the refresh. Compare the current and next-boot models before changing the selection again.
+
+Use **Git Reset → Restore current files offline** to restore the current commit without contacting the server. This needs the local Git objects and a connection to Carrot Web. Confirming discards staged and tracked edits and may delete files that block restoration. Back up local work first.
+
 ## Reading values and defaults
 
 Each entry in `carrot_settings.json` contains:
