@@ -95,6 +95,12 @@ The information box stays vertically below the existing setting box in both port
 
 Validated published guides are generated against the current setting code's defaults, ranges, and options. If a short catalog description and the detailed guide differ, diagnose the issue together with the current branch's setting code.
 
+### Optional Discord pairing
+
+With the device offroad, open **Device → Discord** and enter the six-digit pairing code. Confirming sends the code and your device ID to `g4nas.my`. An unregistered device with a usable serial uses a hashed identifier. The raw serial stays on the device. Cancel to leave the account unlinked. The button is unavailable while driving and in forced offroad mode.
+
+A **Pending** response means the request is awaiting review.
+
 ### Saving a model selection and recovering files
 
 Park before opening **Tools** in [Carrot Web](carrot-web.md). If the screen says the selection is saved and the status is being checked again, wait for the refresh. Compare the current and next-boot models before changing the selection again.

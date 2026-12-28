@@ -5,16 +5,17 @@ from enum import IntEnum
 from collections.abc import Callable
 
 from openpilot.common.basedir import BASEDIR
+from openpilot.selfdrive.ui.offroad_pairing import pairing_client, pairing_hint, pairing_text
 from openpilot.common.params import Params
 from openpilot.common.time_helpers import system_time_valid
 from openpilot.system.ui.widgets.scroller import NavRawScrollPanel, NavScroller
 from openpilot.selfdrive.ui.mici.widgets.button import BigButton, BigCircleButton
-from openpilot.selfdrive.ui.mici.widgets.dialog import BigDialog, BigConfirmationDialog
+from openpilot.selfdrive.ui.mici.widgets.dialog import BigDialog, BigConfirmationDialog, BigInputDialog
 from openpilot.selfdrive.ui.mici.widgets.pairing_dialog import PairingDialog
 from openpilot.selfdrive.ui.mici.onroad.driver_camera_dialog import DriverCameraDialog
 from openpilot.selfdrive.ui.mici.layouts.onboarding import TrainingGuide, TermsPage
 from openpilot.system.ui.lib.application import gui_app, FontWeight, MousePos
-from openpilot.system.ui.lib.multilang import tr
+from openpilot.system.ui.lib.multilang import multilang, tr
 from openpilot.system.ui.widgets import Widget
 from openpilot.selfdrive.ui.ui_state import device, ui_state
 from openpilot.system.ui.widgets.label import UnifiedLabel
@@ -286,6 +287,25 @@ class UpdateOpenpilotBigButton(BigButton):
       self._waiting_for_updater_t = None
 
 
+class DiscordButton(BigButton):
+  def __init__(self):
+    super().__init__("Discord", pairing_text("", multilang.language))
+    self._pairing = pairing_client(ui_state.params, ui_state.is_offroad)
+    self.set_enabled(self._pairing.enabled)
+    self.set_click_callback(self._open_discord)
+
+  def _open_discord(self):
+    hint = pairing_hint(multilang.language)
+    dialog = BigInputDialog(hint, minimum_length=6, confirm_callback=self._pairing.submit, start_numbers=True)
+    gui_app.push_widget(dialog)
+
+  def _update_state(self):
+    super()._update_state()
+    value = pairing_text(self._pairing.status, multilang.language)
+    if value != self.get_value():
+      self.set_value(value)
+
+
 class DeviceLayoutMici(NavScroller):
   def __init__(self):
     super().__init__()
@@ -341,6 +361,7 @@ class DeviceLayoutMici(NavScroller):
     from openpilot.selfdrive.ui.lib.model_choices import mici_button
     self._scroller.add_widgets([
       DeviceInfoLayoutMici(),
+      DiscordButton(),
       offroad_big_toggle(),
       mici_button(ui_state.params),
       UpdateOpenpilotBigButton(),

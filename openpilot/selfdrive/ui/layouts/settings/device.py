@@ -3,6 +3,7 @@ import math
 
 from openpilot.cereal import messaging, log
 from openpilot.common.basedir import BASEDIR
+from openpilot.selfdrive.ui.offroad_pairing import pairing_client, pairing_hint, pairing_text
 from openpilot.common.params import Params
 from openpilot.selfdrive.ui.widgets.forced_offroad import offroad_item
 from openpilot.common.swaglog import cloudlog
@@ -37,6 +38,7 @@ class DeviceLayout(Widget):
     self._fcc_dialog: HtmlModal | None = None
     self._training_guide: TrainingGuide | None = None
 
+    self._discord = pairing_client(self._params, ui_state.is_offroad)
     items = self._initialize_items()
     self._scroller = Scroller(items, line_separator=True, spacing=0)
 
@@ -58,6 +60,8 @@ class DeviceLayout(Widget):
     items = [
       text_item(lambda: tr("Dongle ID"), self._params.get("DongleId") or (lambda: tr("N/A"))),
       text_item(lambda: tr("Serial"), self._params.get("HardwareSerial") or (lambda: tr("N/A"))),
+      button_item("Discord", lambda: pairing_text(self._discord.status, multilang.language),
+                  callback=self._open_discord, enabled=self._discord.enabled),
       self._pair_device_btn,
       offroad_item(),
       *device_items(self._params),
@@ -71,6 +75,16 @@ class DeviceLayout(Widget):
       self._power_off_btn,
     ]
     return items
+
+  def _open_discord(self):
+    from openpilot.system.ui.widgets.keyboard import Keyboard, NUMERIC_KEY
+
+    keyboard = Keyboard(max_text_size=6, min_text_size=6)
+    hint = pairing_hint(multilang.language)
+    keyboard.set_title("Discord", hint)
+    keyboard.handle_key_press(NUMERIC_KEY)
+    keyboard.set_callback(lambda result: self._discord.submit(keyboard.text) if result == DialogResult.CONFIRM else None)
+    gui_app.push_widget(keyboard)
 
   def _offroad_transition(self):
     self._power_off_btn.action_item.right_button.set_visible(ui_state.is_offroad())
