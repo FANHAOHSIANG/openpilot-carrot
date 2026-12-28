@@ -3018,11 +3018,12 @@ class ClusterUiRenderer:
                                            accent, night)
             lines = (*lines, *monitor_safe_segments(supplement, boxes, width, height))[:MAX_DRAW_CALLS]
         if not lines and self._c4_cruise.amount:
+            # Match the visible surface. A light custom theme can be active at night.
             # Original has no decorative material; use a neutral speed-flow tint only.
             cruise_accent = (154, 188, 211) if choice == "original" else art.FRAMES[choice][2]
             lines = monitor_safe_segments(
                 cruise_streaks(cx, self._c4_cruise.phase, self._c4_cruise.amount,
-                               cruise_accent, night, right,
+                               cruise_accent, self._current_theme().is_dark, right,
                                "low" if state.c4_appearance.cruise == 1 else "medium",
                                c4_contrast=True),
                 boxes, width, height)
