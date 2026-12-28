@@ -10,6 +10,7 @@ from onnx import helper as H, TensorProto as T
 import onnxruntime as ort
 
 import mac_noo_v8 as m
+from mac_noo_link import loopback
 from jetlink.server.backends.ort import OrtBackend
 
 
@@ -53,8 +54,8 @@ def check(path):
       if device == 'coreml' and (not engine.providers or any('CoreMLExecutionProvider' not in e for e in engine.providers)):
         raise RuntimeError('Missing CoreML provider')
       engine.warm()
-      metrics = m.measure(spec, m.MacEngine(engine, spec), fixture('turn', spec, device), fixture('curb', spec, device))
-      print(json.dumps(dict(stock_sha=spec.sha256, provider=device, synthetic_heads=True, ready_for_driving=False, **metrics)))
+      metrics = loopback(spec, m.MacEngine(engine, spec), fixture('turn', spec, device), fixture('curb', spec, device))
+      print(json.dumps(dict(stock_sha=spec.sha256, provider=device, synthetic_heads=True, **metrics)))
     finally:
       engine.close()
 

@@ -230,7 +230,7 @@ def measure(spec, engine, turn, curb):
     queues.reset()
 
 
-def run(model, folder):
+def run(model, folder, *, execute=measure):
   spec = pinned_spec()
   data = wire_check(spec)
   if folder is None:
@@ -256,7 +256,7 @@ def run(model, folder):
       engine.warm()
       data.update(machine=machine, synthetic=True, base_sha256=spec.sha256, px_sha256=px.WEIGHTS_SHA,
                   head_sha256={n: hashlib.sha256(v).hexdigest() for n, v in heads.items()},
-                  **measure(spec, MacEngine(engine, spec), turn, curb))
+                  **execute(spec, MacEngine(engine, spec), turn, curb))
     finally:
       engine.close()
   return data
