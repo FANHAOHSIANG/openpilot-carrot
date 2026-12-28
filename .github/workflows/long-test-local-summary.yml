@@ -1,0 +1,51 @@
+name: Long Test local summary and Web checks
+on:
+  pull_request:
+    branches: [test/carrot-wip-upstream-20261104]
+    paths:
+      - 'openpilot/selfdrive/carrot/server/features/params.py'
+      - 'openpilot/selfdrive/carrot/server/tests/test_steering_summary_http.py'
+      - 'openpilot/selfdrive/modeld/steering_research.py'
+      - 'openpilot/selfdrive/modeld/steering_summary.py'
+      - 'openpilot/selfdrive/carrot/web/**'
+      - '.github/workflows/long-test-local-summary.yml'
+permissions:
+  contents: read
+jobs:
+  local-summary:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      PYTHONPATH: .:opendbc_repo
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install offline HTTP test dependencies
+        run: python -m pip install pytest pytest-asyncio aiohttp numpy pycapnp PyYAML requests msgpack
+      - name: Check consent, local-only request and summary export using localhost fixtures
+        run: |
+          export CARROT_DATA_DIR="$(mktemp -d)"
+          python -m pytest -c /dev/null --noconftest -o addopts='' -q \
+            openpilot/selfdrive/carrot/server/tests/test_steering_summary_http.py \
+            openpilot/selfdrive/carrot/server/tests/test_settings_schema.py
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Rebuild and check generated Web assets
+        working-directory: openpilot/selfdrive/carrot/web
+        run: |
+          npm ci
+          npm run build
+          git diff --exit-code -- generated/asset-manifest.json js/generated/tools.js
+          npm run test:settings
