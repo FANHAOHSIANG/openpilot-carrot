@@ -45,5 +45,19 @@ class TestService(unittest.IsolatedAsyncioTestCase):
       self.assertGreater(r['distance'], 7000)
       self.assertEqual(r['steps'][-1]['at'],len(r['path'])-1)
       self.assertEqual(r['steps'][-1]['action'], '抵達目的地')
+      from . import traffic
+      import json
+      import time
+      # Synthetic congestion measured along a real Taiwan route.
+      line = {'type':'LineString','coordinates':r['path']}
+      grid = traffic.build(json.dumps([dict(SectionID='sim',Geometry=line)]).encode())
+      s.traffic.sources=(('Freeway',grid,{'sim':(12,time.time()-5)}),)
+      report=traffic.estimate(r['path'],r['steps'],s.traffic.sources,time.time())
+      self.assertGreater(report['coverage'],90)
+      self.assertGreater(report['extra'],60)
+      choices=await s.handle({},dict(op='choices',start=start,end=end,traffic=True))
+      fast=next(row for row in choices['choices'] if row['style']=='fast')
+      self.assertGreater(fast['duration'],fast['baseline'])
+      print('Hsinchu synthetic traffic',report['coverage'],'percent, delay',report['extra'],'seconds')
     finally:
       await s.shutdown(None)

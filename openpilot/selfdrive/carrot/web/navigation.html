@@ -42,7 +42,7 @@ ul{padding:0}.map-frame{position:relative;aspect-ratio:1;background:#10151c}#map
    const r=await fetch(api,data?{method:'POST',headers:{'X-SR-Traffic':'112','Content-Type':'application/json'},body:JSON.stringify(data)}:{cache:'no-store'});
    if(!r.ok)throw Error();
    const v=await r.json();
-   $('sr112').textContent=({tdx:'TDX',off:'純離線',public:'高公局公開資料'})[v.mode]+' · '+({idle:'等待使用',live:'路況資料可用',loading:'更新中',stale:'已過期',unavailable:'暫無資料'})[v.state]+(v.tdx==='failed'?' · TDX 連線失敗':'');
+   $('sr112').textContent=({tdx:'TDX',off:'純離線',public:'高公局公開資料'})[v.mode]+' · '+({idle:'等待使用',live:'路況資料可用',loading:'更新中',stale:'已過期',unavailable:'暫無資料'})[v.state]+(v.tdx==='failed'?' · TDX 連線失敗':'')+(v.profile_count?' · 已彙整 '+v.profile_count+' 組分時路況':'');
    if(!cfg.dataset.ready){$('srMode').value=v.mode;cfg.dataset.ready='1'}
   }catch(e){$('sr112').textContent='無法讀取或寫入路況設定'}
  }

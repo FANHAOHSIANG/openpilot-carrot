@@ -7,6 +7,7 @@ import math
 from pathlib import Path
 import re
 import time
+import sqlite3
 import xml.etree.ElementTree as ET
 
 import aiohttp
@@ -173,11 +174,11 @@ def estimate(path, steps, sources, now):
           runs[-1][3] += delay
           runs[-1][4] += size*base
         else:
-          runs.append([key,start,start+size,delay,size*base,measured])
+          runs.append([key,start,start+size,delay,size*base,measured,speed])
   covered = extra = 0.
   until = now+TTL
   bands, feeds = [], set()
-  for (name,_),start,end,delay,normal,measured in runs:
+  for (name,_),start,end,delay,normal,measured,speed in runs:
     if end-start < 90:
       continue
     until = min(until,measured+TTL)
@@ -186,7 +187,7 @@ def estimate(path, steps, sources, now):
     ratio = normal/max(.001, normal+delay)
     level = 3 if ratio < .35 else 2 if ratio < .6 else 1 if ratio < .85 else 0
     feeds.add(name)
-    bands.append([round(start),round(end),level,round(delay,1)])
+    bands.append([round(start),round(end),level,round(delay,1),round(speed,1)])
   if not bands or len(bands)>1600:
     return None
   return dict(bands=bands, extra=round(extra), metres=round(distances[-1]), sources=sorted(feeds),
@@ -207,6 +208,26 @@ async def download(http, url, token=None, form=None):
     return bytes(body)
 
 
+def accumulate(path, sources):
+  # Only public section speeds. No selected route, personal fixes or vehicle identifiers.
+  path.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
+  with contextlib.closing(sqlite3.connect(path,timeout=1.)) as db, db:
+    db.execute('CREATE TABLE IF NOT EXISTS profile (network TEXT, sid TEXT, slot INTEGER, n INTEGER, pace REAL, stamp INTEGER, PRIMARY KEY(network,sid,slot))')
+    rows = []
+    now = time.time()
+    for name,_,values in sources:
+      for sid,(speed,ts) in values.items():
+        if 0 <= now-ts < TTL:
+          dt = time.gmtime(ts+8*3600)
+          rows.append((name,sid,dt.tm_hour+24*(dt.tm_wday>=5),3.6/max(3.,speed),int(ts)))
+    db.executemany('''INSERT INTO profile VALUES(?,?,?,1,?,?)
+      ON CONFLICT(network,sid,slot) DO UPDATE SET
+      pace=(profile.pace*min(profile.n,29)+excluded.pace)/(min(profile.n,29)+1),
+      n=min(profile.n+1,30),stamp=excluded.stamp WHERE excluded.stamp>profile.stamp''', rows)
+    db.execute('DELETE FROM profile WHERE stamp<?',(int(now)-30*86400,))
+    return db.execute('SELECT COUNT(*) FROM profile').fetchone()[0]
+
+
 class Traffic:
   def __init__(self,path=CONFIG):
     self.path = path
@@ -224,12 +245,13 @@ class Traffic:
     self.retry = self.expiry = 0.
     self.state = 'idle'
     self.tdx = 'idle'
+    self.saved = self.profile_count = 0
 
   def status(self):
     now = time.time()
     fresh = [name for name,_,data in self.sources if any(0 <= now-t < TTL for _,t in data.values())]
     return dict(mode=self.config.get('mode'),state='live' if fresh else self.state if self.state != 'live' else 'stale',
-                sources=fresh,tdx=self.tdx)
+                sources=fresh,tdx=self.tdx,profile_count=self.profile_count)
 
   def configure(self, data):
     mode = data.get('mode')
@@ -287,6 +309,10 @@ class Traffic:
       self.sources = tuple(sources)
       self.state = 'live' if sources else 'unavailable'
       self.version += 1
+      if sources and time.monotonic()>=self.saved:
+        self.saved = time.monotonic()+900
+        with contextlib.suppress(OSError,sqlite3.Error):
+          self.profile_count = await asyncio.to_thread(accumulate,self.path.with_name('traffic-hours.db'),self.sources)
     finally:
       self.retry = time.monotonic()+60
 
@@ -339,7 +365,7 @@ class OnRoute:
       self.data = result
       self.report_id += 1
 
-  def tick(self, plan, reply, http):
+  def tick(self, plan, reply, http, snapshot):
     self.cache.start(http)
     now = time.monotonic()
     if self.version != self.cache.version:
@@ -353,6 +379,12 @@ class OnRoute:
     if self.data and self.data['until'] <= time.time():
       self.data = None
       self.report_id += 1
+    if self.data:
+      ni = snapshot['navInstructionCarrot']
+      pos = plan.metres[-1]-ni['distanceRemaining']
+      delay = sum(extra*min(1.,max(0.,(b-pos)/(b-a))) for a,b,_,extra,_ in self.data['bands'])
+      ni['timeRemaining'] += delay
+      snapshot['naviV2']['route']['remainingTimeSec'] = round(ni['timeRemaining'])
     if self.sent != self.report_id or now-self.last >= 30:
       reply['traffic'] = self.data
       reply['roadState'] = self.cache.status()

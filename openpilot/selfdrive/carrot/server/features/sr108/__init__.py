@@ -216,7 +216,7 @@ class Service:
               self.feed.data['paired'] = True
               result['check'] = self.check.status(plan)
               if overlay:
-                overlay.tick(plan,result,request.app.get('http'))
+                overlay.tick(plan,result,request.app.get('http'),self.feed.data)
             if (result.get('error') and result['error'] != 'occupied') or result.get('state') in ('end', 'arrived', 'amap', 'closed'):
               self.feed.release(owner)
               plan = None

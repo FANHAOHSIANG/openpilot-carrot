@@ -65,6 +65,7 @@ class RoadTest(unittest.IsolatedAsyncioTestCase):
         await obj.task
         self.assertEqual(fetch.await_count,5)
         self.assertEqual(obj.status()['sources'],['Freeway','Highway'])
+        self.assertEqual(obj.profile_count,2)
         obj.start(True)
         self.assertEqual(fetch.await_count,5)
         await obj.refresh(True)
