@@ -162,3 +162,9 @@ jobs:
             opendbc_repo/opendbc/safety/tests/test_hyundai_canfd_alt_buttons.py \
             openpilot/selfdrive/controls/tests/test_controlsd_publish.py \
             openpilot/selfdrive/selfdrived/tests/test_vehicle_faults.py
+      - name: Exercise recorded CAN batch boundaries and radar scan freshness
+        run: |
+          python tools/signal_validation/run.py \
+            opendbc_repo/opendbc/car/hyundai/tests/test_radar.py \
+            openpilot/selfdrive/carrot/tests/test_radarcan_process.py \
+            openpilot/selfdrive/carrot/tests/test_radar_can_batch.py
