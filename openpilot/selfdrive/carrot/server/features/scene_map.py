@@ -92,7 +92,11 @@ class PoseReader:
     from .sr108.scene116 import instruments
     from openpilot.selfdrive.carrot.exit_pre import ExitPre
     from openpilot.selfdrive.carrot.carrot_navi_control import parse_carrot_navi_control
+    from .sr108 import ROOT
+    from .sr108.ramp116 import ExitReview, CONFIG
     exit_seen = ExitPre()
+    review = ExitReview(ROOT)
+    config, refresh = {}, 0.
     try:
       from openpilot.cereal import messaging
       from openpilot.selfdrive.navigation.helpers import gps_course, latest_gps_source
@@ -106,6 +110,7 @@ class PoseReader:
           self.pose = self.measured = self.meters = None
         heading = Heading()
         exit_seen.reset()
+        review.reset()
         time.sleep(.5)
         continue
       sm.update(0)
@@ -121,6 +126,7 @@ class PoseReader:
         now = time.monotonic()
         data = instruments(sm, now)
         meters = now, data
+        navi = None
         if (sm.valid['carrotNavi'] and sm.alive['carrotNavi'] and
             not sm['carrotNavi'].guidanceCurrent.meta.present and sm['carrotNavi'].guidanceNext.meta.present):
           try:
@@ -132,7 +138,25 @@ class PoseReader:
             exit_seen.reset()
         else:
           exit_seen.reset()
-      except (AttributeError, KeyError, TypeError, ValueError):
+        if exit_seen.distance and now >= refresh:
+          refresh = now + 5.
+          config = {}
+          try:
+            from openpilot.common.params import Params
+            params = Params()
+            if params.get_int('AutoNaviSpeedCtrlMode') > 0:
+              config = {key: params.get_int(key) for key in CONFIG}
+          except (ImportError, ValueError, RuntimeError, TypeError, OSError):
+            pass
+        # A fresh lower native target takes priority even when another gate vetoes it.
+        policy = navi.speed if navi else None
+        native_lower = (policy and policy.pre_adjust_kph and policy.pre_adjust_kph < sm['carState'].vEgo*3.6)
+        report = review.sample(exit_seen, measured, sm['carState'], now, {} if native_lower else config)
+        if report:
+          data['rampPreview'] = report
+      except (AttributeError, KeyError, TypeError, ValueError, RuntimeError, OSError):
+        exit_seen.reset()
+        review.reset()
         meters = None
       with self.lock:
         self.pose, self.measured, self.meters = pose, measured, meters

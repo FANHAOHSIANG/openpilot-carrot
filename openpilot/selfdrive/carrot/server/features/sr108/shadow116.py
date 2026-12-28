@@ -64,6 +64,7 @@ class Shadow116:
     self.profile = plan.get('profile', [])
     self.indices = [p[0] for p in self.profile]
     self.latest = None
+    self.arcs = {}
     self.curve = RouteCurveSpeed()
     raw = [(q['longitude'],q['latitude']) for q in self.plan.points]
     geometry = curve_geometry(raw, self.plan.steps) if len(raw)==len(plan['path']) else raw
@@ -113,8 +114,13 @@ class Shadow116:
       if result.reason == 'matched' and 0 < result.speed_kph < 250:
         out['curve'] = round(result.speed_kph, 1)
     if out['pre'] is not None and out['atc'] is not None:
-      # Approximate the approach with the ATC law, capped by the mainline limit.
-      out['preApproach'] = min(limit, out['atc'])
+      from .ramp116 import bends, preview
+      if j not in self.arcs:
+        self.arcs[j] = bends(p.geometry, step, p.steps[j+1]['at']) if j+1 < len(p.steps) else []
+      review = preview(dist, limit, post, self.arcs[j], config, fix.speed*3.6)
+      if review:
+        out['rampPreview'] = review
+        out['preApproach'] = review['cap']
     return out
 
   def observe_curve(self, fix, now, config, model, car):
