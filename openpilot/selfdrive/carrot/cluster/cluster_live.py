@@ -494,6 +494,7 @@ class OpenpilotLiveSource:
             c4_received=(self._service_receive_time("carState") or 0.) if appearance.flow or appearance.cruise else 0.,
             c4_fresh_until=self._c4_flow_deadline(car_state, now) if appearance.flow or appearance.cruise else 0.,
             onroad=onroad,
+            corner_blocked=self._corner_blocked(now) if onroad else (False, False),
             steering_sample=cluster_steering_sample(self.sm, time.monotonic_ns()) if onroad else ("--", 0),
             ego_brake_lights=(bool(safe_get(car_state, "brakeLights", False))
                               if self._service_alive("carState") and self._service_valid("carState") else None),
@@ -1219,6 +1220,24 @@ class OpenpilotLiveSource:
         except Exception:
             return default
         return value if value >= 0 else default
+
+    def _corner_blocked(self, now: float) -> tuple[bool, bool]:
+        if str(safe_get(self._service_data("carState"), "gearShifter", "")) != "drive":
+            return False, False
+        for name in ("carState", "radarState", "modelV2"):
+            received = self._service_receive_time(name)
+            # The generic _service_time fallback treats a missing stamp as now.
+            # A lane warning needs positive evidence of both source and receipt time.
+            try:
+                stamp = float(self.sm.logMonoTime[name]) / 1_000_000_000.0
+                valid = self.sm.valid[name]
+            except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
+                return False, False
+            if not (valid and self._service_alive(name) and received is not None and stamp > 0
+                    and 0 <= now - received < .35 and 0 <= now - stamp < .35):
+                return False, False
+        meta = safe_get(self._service_data("modelV2"), "meta")
+        return bool(safe_get(meta, "cornerBlockedLeft", False)), bool(safe_get(meta, "cornerBlockedRight", False))
 
     def _service_data(self, service: str) -> Any | None:
         try:

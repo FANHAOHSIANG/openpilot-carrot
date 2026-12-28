@@ -129,6 +129,8 @@ class SnapshotBuilder:
     from openpilot.selfdrive.carrot.mac_scene import SceneReceiver
     self.mac_scene = SceneReceiver()
     self.mac_display = False
+    self.jetson_display = False
+    self.eyes = None
 
   def close(self):
     if self.camera is not None:
@@ -147,6 +149,7 @@ class SnapshotBuilder:
     except (KeyError, TypeError, ValueError):
       host_display = False
     self.mac_display = host_display and host_label(link.get('peer')) == 'MAC'
+    self.jetson_display = host_display and host_label(link.get('peer')) == 'jetSON'
     # A host panel can start rendering without a camera preview. Only its
     # fresh output heartbeat starts this worker; no panel means no allocation.
     enabled = ((host_display or self.params.get_int('ClusterHud') == 1) and
@@ -158,6 +161,18 @@ class SnapshotBuilder:
       self.camera.close()
       self.camera = None
     return self.camera.latest if self.camera is not None else {}
+
+  def _drive_eyes(self, now):
+    # The Jetson USB display consumes the expression only, never a driver camera frame.
+    if not (self.jetson_display and self.params.get_bool('IsOnroad') and self.sm.alive['carState']
+            and self.sm.valid['carState'] and 0 <= now - self.sm.recv_time['carState'] < .5
+            and str(self.sm['carState'].gearShifter) == 'drive'):
+      self.eyes = None
+      return None
+    if self.eyes is None:
+      from openpilot.selfdrive.carrot.cluster.usb_dm import EyeSource
+      self.eyes = EyeSource()
+    return self.eyes.sample()
 
   def packet(self):
     from openpilot.cereal import log
@@ -214,6 +229,9 @@ class SnapshotBuilder:
       if geometry.get('road'):
         record['formosa_v2'] = geometry
     self.mac_scene.update(record, self.mac_display and self.params.get_bool('IsOnroad'), time.monotonic())
+    eyes = self._drive_eyes(time.monotonic())
+    if eyes:
+      record['dm_eyes'] = eyes
     return encode_snapshot(record)
 
 
@@ -223,6 +241,10 @@ def encode_snapshot(record):
     # Older HUD bundles know the driver-indicator origin and turning reason.
     record = dict(record, indicator_display=dict(indicator, origin='manual'))
   data = json.dumps(record, separators=(',', ':')).encode()
+  if len(data) > 96 * 1024 and 'dm_eyes' in record:
+    record = record.copy()
+    del record['dm_eyes']
+    data = json.dumps(record, separators=(',', ':')).encode()
   if len(data) > 96 * 1024 and 'formosa_v2' in record:
     record = record.copy()
     del record['formosa_v2']

@@ -48,9 +48,6 @@ def renderer_for(base, *, live=False):
             super()._close_resources()
 
         def _modern(self, state):
-            # Keep Long Test's custom palettes and flow effects on the original renderer.
-            if state.c4_appearance != cr.DEFAULT or getattr(state.alert, "size", 0):
-                return False
             return (self._faces and len(self._faces) == 2 and state.onroad and state.gear_text in ("D", *"12345678")
                     and self.screen_mode in (cr.CLUSTER_SCREEN_MODE_DEFAULT, cr.CLUSTER_SCREEN_MODE_TRIP_REPORT,
                                              cr.CLUSTER_SCREEN_MODE_NAV_MODEL))
@@ -288,7 +285,7 @@ def renderer_for(base, *, live=False):
                 self._type(f"{actual_fps:.1f} Hz", 862, 413, 22, align=1.)
 
         def _draw_trip_report_panel_contents(self, state):
-            if not self._modern(state) or self.language == cr.CLUSTER_LANGUAGE_ZH_TW:
+            if not self._modern(state):
                 return super()._draw_trip_report_panel_contents(state)
             report = state.trip_report or cr.TripReportState()
             x = self._information_panel_x(cr.TRIP_REPORT_PANEL_X)

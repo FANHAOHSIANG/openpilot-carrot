@@ -16,7 +16,7 @@ from cluster_live import standby_state
 from cluster_models import ClusterAlert
 from cluster_renderer import ClusterUiRenderer
 from cluster_system_monitor import SystemStats
-from modern_usb import renderer_for
+from c4_hud_usb import renderer_for
 from openpilot.selfdrive.carrot import signal_mode
 
 
@@ -64,6 +64,46 @@ def render_offline():
                 assert r.render_to_png_bytes(replace(state, alert=ClusterAlert("注意", "", size=2))).startswith(b"\x89PNG")
         finally:
             r.close()
+
+
+def test_traditional_chinese_report_stays_on_localized_renderer():
+    r = renderer_for(ClusterUiRenderer)(language="zh-TW")
+    r._faces = {800: object(), 900: object()}
+    state = drive()
+    with patch.object(ClusterUiRenderer, "_draw_trip_report_panel_contents", autospec=True) as report:
+        r._draw_trip_report_panel_contents(state)
+        report.assert_called_once_with(r, state)
+
+
+def test_corner_wire_flags_are_display_only_and_expire():
+    from openpilot.cereal import log
+    from cluster_live import OpenpilotLiveSource
+    from cluster_models import LaneMarking
+    import cluster_scene as scene
+
+    class Stream(dict):
+        pass
+
+    frame = log.Event.new_message()
+    frame.init("modelV2")
+    frame.modelV2.meta.cornerBlockedLeft = True
+    frame.modelV2.meta.cornerBlockedRight = True
+    with log.Event.from_bytes(frame.to_bytes()) as event:
+        source = object.__new__(OpenpilotLiveSource)
+        stream = source.sm = Stream(carState=type("State", (), {"gearShifter": "drive"})(),
+                                    modelV2=event.modelV2, radarState=object())
+        stream.alive, stream.valid = dict.fromkeys(stream, True), dict.fromkeys(stream, True)
+        stream.recv_time = dict.fromkeys(stream, 1.)
+        stream.logMonoTime = dict.fromkeys(stream, 1_000_000_000)
+        flags = source._corner_blocked(1.1)
+        assert flags == (True, True)
+        assert source._corner_blocked(1.36) == (False, False)
+    state = replace(drive(), left_blindspot=True, corner_blocked=flags)
+    offsets = scene._blocked_offsets(state, *state.corner_blocked)
+    bsd = scene.bsd_lane_marking_offsets(state)
+    assert scene.lane_marking_color_for_state(LaneMarking(-.5), bsd, offsets) == scene.RED
+    assert scene.lane_marking_color_for_state(LaneMarking(.5), bsd, offsets) == (255, 134, 28)
+    assert scene.cluster_scene_state_key(state) != scene.cluster_scene_state_key(replace(state, corner_blocked=(False, False)))
 
 
 if __name__ == "__main__":
