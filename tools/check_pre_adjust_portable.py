@@ -49,7 +49,8 @@ def main():
   tree.body = [node for node in tree.body if not isinstance(node, (ast.Import, ast.ImportFrom, ast.If))]
   module = types.ModuleType('openpilot.selfdrive.carrot.carrot_serv')
   module.__dict__.update(dict(collections=collections, json=json, math=math, os=os, time=time, np=np, datetime=datetime.datetime,
-                             CV=CV, GPSSources=GPSSources, log=log, Params=unavailable_params,
+                             # The AST loader strips hardware imports. Use the real desktop clock policy.
+                             PC=True, TICI=False, CV=CV, GPSSources=GPSSources, log=log, Params=unavailable_params,
                              ROAD_TIMEOUT=ROAD_TIMEOUT, navi_motorway=navi_motorway,
                              read_ramp_status=lambda: None, read_turn_status=lambda: None,
                              messaging=types.SimpleNamespace(new_message=new_message),

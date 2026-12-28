@@ -27,7 +27,11 @@ def produce():
     stored=service._mem_store.copy()
   p=object.__new__(protocol.SnapshotBuilder)
   p.sm=NS(update=lambda _:None,updated={},recv_time={},logMonoTime={},valid={'carState':False},alive={'carState':False})
-  p.params=NS(get=lambda key:stored[key].encode() if key in stored else None)
+  flags={'IsOffroad':True,'IsOnroad':False}
+  p.params=NS(get=lambda key:stored[key].encode() if key in stored else None,get_bool=flags.__getitem__)
+  p.mac_display=True
+  scenes=[]
+  p.mac_scene=NS(update=lambda record,active,now:scenes.append(active))
   p.cached={};p.settings={};p.next_send=0.;p.next_params=0.
   p.host_release=None;p.nav_map=None;p.network=NS(address=lambda:'')
   p.camera_previews=lambda:{}
@@ -37,6 +41,7 @@ def produce():
     packet=p.packet()
   record=json.loads(packet)
   assert record['events']=={} and record['cameras']=={}
+  assert record['mac_settings_parked'] is True and scenes==[False]
   for k,v in saved.items():assert base64.b64decode(record['params'][k]).decode()==str(v),k
   assert p.next_params==11.,'parameter polling frequency changed'
   assert p.next_send==10.1,'snapshot cadence changed'
