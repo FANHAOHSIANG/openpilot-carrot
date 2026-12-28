@@ -88,6 +88,14 @@ const IMPACT_EN: ImpactWords = ImpactWords {
     disabled: "openpilot disabled",
 };
 
+const IMPACT_ZH_CHT: ImpactWords = ImpactWords {
+    title: "偵測到疑似撞擊",
+    countdown: ("", " 秒後重新啟動至行車記錄器模式"),
+    cancel: "輕觸任意位置取消",
+    rebooting: "正在重新啟動至行車記錄器模式",
+    disabled: "openpilot 已停用",
+};
+
 const IMPACT_KO: ImpactWords = ImpactWords {
     title: "충격 의심 감지",
     countdown: ("Dashcam 모드: ", "초 후 재부팅"),
@@ -123,7 +131,11 @@ impl Language {
     }
 
     pub(super) fn impact(self) -> &'static ImpactWords {
-        if self.code() == "ko" { &IMPACT_KO } else { &IMPACT_EN }
+        match self.code() {
+            "ko" => &IMPACT_KO,
+            "zh-CHT" => &IMPACT_ZH_CHT,
+            _ => &IMPACT_EN,
+        }
     }
 
     /// 기존 UI 가 로마자까지 모두 굵은 한글 글꼴로 적는 언어. `system/ui/lib/multilang.py`

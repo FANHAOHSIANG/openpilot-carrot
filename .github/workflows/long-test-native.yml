@@ -46,7 +46,11 @@ jobs:
         run: |
           rustup toolchain install
           cargo test --locked --features openapi
+          bash deploy/build-native.sh --candidate
+          export CARROT_WEB_NATIVE_DIR="$PWD/out/native"
+          source "$CARROT_WEB_NATIVE_DIR/venv/bin/activate"
           cargo build --locked -p cereal-bridge --bin carrot-collector
+          cargo test --locked -p carrot-web --features candidate --bin carrot-web
       - name: Test the vision workspace
         if: matrix.part == 'vision'
         working-directory: openpilot/selfdrive/carrot/vision
