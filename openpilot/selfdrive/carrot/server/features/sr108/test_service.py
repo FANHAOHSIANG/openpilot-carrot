@@ -38,6 +38,12 @@ class TestService(unittest.IsolatedAsyncioTestCase):
     try:
       results = await s.handle({}, dict(op='search', start=start, query='高鐵新竹站'))
       self.assertTrue(results['places'])
+      for query in ('300新竹市東區光復路二段101號', '臺北市信義區信義路５段７號', '新竹縣竹北市高鐵七路6號'):
+        match = await s.handle({}, dict(op='search', start=start, query=query))
+        self.assertEqual(match['places'][0]['accuracy'], 'rooftop')
+      near = await s.handle({}, dict(op='search', start=start, query='新竹市光復路二段9999號'))
+      self.assertEqual(near['places'][0]['accuracy'], 'approximate')
+      self.assertNotIn('9999', near['places'][0]['place_name'])
       choices = await s.handle({}, dict(op='choices', start=start, end=end, traffic=True))
       self.assertTrue(choices['choices'])
       self.assertNotIn('_path',choices['choices'][0])

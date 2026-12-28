@@ -8,7 +8,15 @@ import time
 from pathlib import Path
 
 DEMAND = Path('/dev/shm/carrot-cockpit-viewer')
+SPACE = DEMAND.with_name('carrot-sr-space-viewer')
 IDLE = 4.
+
+
+def space_wanted(params):
+  try:
+    return 0 <= time.monotonic() - float(SPACE.read_text()) < IDLE and wanted(params)
+  except (OSError, ValueError):
+    return False
 
 
 def allowed(params):
@@ -18,11 +26,17 @@ def allowed(params):
 
 class Vision:
   def __init__(self):
-    self.next_check = self.retry = 0.
+    self.next_check = self.next_space = self.retry = 0.
     self.child = self.start = None
 
-  def watch(self, params):
+  def watch(self, params, *, space=False):
     now = time.monotonic()
+    if space and now >= self.next_space and allowed(params):
+      self.next_space = now + 1.
+      try:
+        SPACE.write_text(str(now))
+      except OSError:
+        pass
     if now < self.next_check:
       return
     self.next_check = now + 1.
@@ -90,7 +104,7 @@ def main():
   detector = scene.RoadDetector(threads=1)
   budget = scene.SceneCpuBudget(cores)
   sm = messaging.SubMaster(['liveCalibration', 'deviceState', 'roadCameraState', 'wideRoadCameraState', 'carState', 'livePose'])
-  parking, occupancy = ParkingWatch(), SceneOccupancy()
+  parking, occupancy = ParkingWatch(), SceneOccupancy(idle_cores=cores)
   lenses = [scene.Lens(name, VisionIpcClient('camerad', stream, True), signals=True)
             for name, stream in (('road', VisionStreamType.VISION_STREAM_ROAD), ('wide', VisionStreamType.VISION_STREAM_WIDE_ROAD))]
   for lens in lenses:
@@ -99,8 +113,10 @@ def main():
     time.sleep(.2)
     sm.update(0)
     now = time.monotonic()
+    occupancy.poll(now, viewer=space_wanted(params))
     if not sm.valid['deviceState'] or not budget.available(sm['deviceState'].cpuUsagePercent, sm.logMonoTime['deviceState'] * 1e-9, now):
       continue
+    occupancy.admitted = budget.spare(sm['deviceState'].cpuUsagePercent, sm.logMonoTime['deviceState'] * 1e-9, now)
     parking.tick(sm, now)
     # Acquire both images before inference. combine() rejects pairs over 80 ms apart.
     frames = [(lens, lens.capture(sm, occupancy)) for lens in lenses]

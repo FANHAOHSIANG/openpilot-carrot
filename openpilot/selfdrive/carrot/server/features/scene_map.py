@@ -62,7 +62,7 @@ class PoseReader:
     self.lock = threading.Lock()
     self.wanted = 0.0
     self.thread = None
-    self.pose = self.measured = None
+    self.pose = self.measured = self.meters = None
 
   def read(self):
     with self.lock:
@@ -82,18 +82,25 @@ class PoseReader:
           return dict(data, ageMs=round(age * 1000))
     return None
 
+  def sr_instruments(self):
+    with self.lock:
+      if self.meters and 0 <= time.monotonic() - self.meters[0] < .28:
+        return self.meters[1]
+    return {}
+
   def _run(self):
+    from .sr108.scene116 import instruments
     try:
       from openpilot.cereal import messaging
       from openpilot.selfdrive.navigation.helpers import gps_course, latest_gps_source
-      sm = messaging.SubMaster(list(SERVICES))
+      sm = messaging.SubMaster([*SERVICES, 'selfdriveState', 'carControl', 'navInstructionCarrot', 'navInstruction', 'carrotNavi'])
     except Exception:
       return  # not on a device
     heading = Heading()
     while True:
       if time.monotonic() - self.wanted > DEMAND:
         with self.lock:
-          self.pose = self.measured = None
+          self.pose = self.measured = self.meters = None
         heading = Heading()
         time.sleep(.5)
         continue
@@ -106,8 +113,13 @@ class PoseReader:
         measured = measured_fix(sm, time.monotonic())
       except (AttributeError, KeyError, TypeError, ValueError):
         measured = None
+      try:
+        now = time.monotonic()
+        meters = now, instruments(sm, now)
+      except (AttributeError, KeyError, TypeError, ValueError):
+        meters = None
       with self.lock:
-        self.pose, self.measured = pose, measured
+        self.pose, self.measured, self.meters = pose, measured, meters
       time.sleep(.1)
 
 
@@ -193,6 +205,8 @@ def register(app, directory=None, reader=None):
   reader = reader or PoseReader()
   if hasattr(reader, 'sr_fix'):
     app['sr_measured_fix'] = reader.sr_fix
+  if hasattr(reader, 'sr_instruments'):
+    app['sr_instruments'] = reader.sr_instruments
   tiles = SceneTiles(directory if directory is not None else Path(CARROT_DATA_DIR) / 'maps')
 
   async def pose(_request):

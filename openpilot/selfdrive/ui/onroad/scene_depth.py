@@ -17,6 +17,7 @@ class Surface:
   expires: float = 0.
   motion: tuple | None = None
   stamp: float = 0.
+  ground: tuple = ()
 
   def display(self, now):
     # Model the short ego arc only. Dynamic agents never become static landmarks.
@@ -40,10 +41,10 @@ class Surface:
       return tuple(p for row in points if (p := move(*row))[0] >= 2)
 
     bands = tuple((*start, *move(*row[3:])) for row in self.bands if (start := move(*row[:3]))[0] >= 2)
-    return Surface(self.frame, self.boot_eof, visible(self.cells), visible(self.points), bands, self.expires)
+    return Surface(self.frame, self.boot_eof, visible(self.cells), visible(self.points), bands, self.expires, ground=visible(self.ground))
 
 
-def reconstruct(occupied, visible_free, inverse, height, roi):
+def reconstruct(occupied, visible_free, inverse, height, roi, *, ground=None):
   """One bounded pass over the existing optical-Z bins. Do not average across depth edges."""
   if occupied.shape != (1, 43, 36, 64) or visible_free.shape != occupied.shape:
     raise ValueError('Unexpected occupancy output dimensions')
@@ -62,6 +63,15 @@ def reconstruct(occupied, visible_free, inverse, height, roi):
   row, col = np.nonzero(valid & (confidence >= .22))
   depth = grid[:, row, col].argmax(0) + 2.5
   xyz, inside = project(row, col, depth)
+  if ground is not None:
+    # Only sampled first returns close to ground with visible space BEFORE
+    # the surface. Unknown areas, behind objects and between rays stay blank.
+    index = (depth-2.5).astype(int)
+    clear = (index >= 1) & (free[np.maximum(0, index-1), row, col] >= .70)
+    observed = xyz[inside & clear & (np.abs(xyz[:, 2]) <= .30) & (np.abs(xyz[:, 1]) <= 8)]
+    if len(observed):
+      _, keep = np.unique(np.floor(observed[:, :2]), axis=0, return_index=True)
+      ground.extend(observed[keep[:96]].round(3).tolist())
   xyz = xyz[inside]
   raised = xyz[xyz[:, 2] >= .5]
   cells = []

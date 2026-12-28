@@ -250,6 +250,13 @@ class Service:
             # Only the paired channel may ask for a raw fix. Share the cockpit's on-demand reader.
             read = request.app.get('sr_measured_fix')
             result = {'fix': read() if read else None}
+            if req.get('instruments') is True:
+              from .scene116 import snapshot
+              # Never let optional camera support interrupt the GPS channel.
+              try:
+                result['display'] = snapshot(request.app, req)
+              except Exception:
+                result['display'] = {'status': 'unavailable'}
           elif req['op'] == 'display113' and channel and plan is None:
             result = await asyncio.to_thread(self.display_prefs, req)
           elif req['op'] == 'traffic_settings' and channel and plan is None:

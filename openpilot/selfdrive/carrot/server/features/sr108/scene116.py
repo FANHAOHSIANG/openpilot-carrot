@@ -1,0 +1,89 @@
+"""Paired, display-only SR observations. No JPEG, control input or publisher."""
+import json
+import math
+import time
+
+
+def instruments(sm, now):
+  def current(key, age=.5):
+    if sm.valid.get(key) and 0 <= now-sm.logMonoTime[key]*1e-9 < age:
+      return sm[key]
+    return None
+
+  data = {}
+  car = current('carState')
+  if car and car.canValid and not car.canTimeout:
+    if 0 < car.vCruise < 255:
+      data['set'] = round(car.vCruise)
+    sd = current('selfdriveState')
+    if sd is not None:
+      level = getattr(sd.personality, 'raw', None)
+      if level in (0, 1, 2, 3):
+        data['gap'] = level+1
+    cc = current('carControl')
+    data['active'] = bool(car.cruiseState.enabled or (cc and cc.longActive))
+  # Match Tony's source selection. Never promote the initial carrotMan 30,
+  # a camera alert or the set speed to a road sign.
+  selected = current('navInstructionCarrot', 2.)
+  native = current('navInstruction', 2.)
+  navi = current('carrotNavi', 2.)
+  source = getattr(selected, 'carrotSourceMonoTime', 0)
+  kind = str(selected.carrotSource) if source and 0 <= now-source*1e-9 < 2 else ''
+  if kind == 'native':
+    native = selected
+  if kind == 'external' or native is None:
+    if navi and navi.schemaVersion == 1 and navi.connected and navi.sessionId:
+      speed = navi.speed
+      stamp = speed.meta.receivedMonoTimeNanos
+      if (speed.meta.present and speed.roadLimitValid and 10 <= speed.roadLimitKph <= 200 and
+          stamp and 0 <= now-stamp*1e-9 < 2):
+        data['limit'] = speed.roadLimitKph
+  if kind != 'external' and native and 9.99 <= native.speedLimit*3.6 <= 200.01:
+    data['limit'] = round(native.speedLimit*3.6)
+  return data
+
+
+def observations(now, space):
+  from openpilot.selfdrive.ui.onroad.scene_objects import cockpit_classifications
+  from openpilot.selfdrive.ui.onroad.scene_occupancy import read_surface
+  rows, ttl, heads, lamps, lenses = cockpit_classifications(now, with_lenses=True)
+  data = dict(objects=rows, ttl=ttl, lamps=heads, lampMs=lamps, lenses=lenses)
+  if space:
+    surface = read_surface(now)
+    seen = surface.display(now)
+    # Don't display an uncompensated surface after moving more than four metres.
+    deadline = surface.expires
+    if surface.motion:
+      speed, yaw = surface.motion
+      if speed:
+        deadline = min(deadline, surface.stamp+4/speed)
+      if yaw:
+        deadline = min(deadline, surface.stamp+.2/abs(yaw))
+    else:
+      deadline = min(deadline, surface.stamp+.15)
+    if seen.frame >= 0 and deadline > now:
+      def xy(points):
+        return [[round(d, 2), round(y, 2)] for d, y, _ in points if math.isfinite(d+y) and 2 <= d <= 46 and abs(y) <= 18]
+      data.update(spaceMs=int(1000*(deadline-now)), cells=xy(seen.cells), ground=xy(seen.ground))
+  json.dumps(data, allow_nan=False)
+  return data
+
+
+def snapshot(app, req):
+  result = {}
+  reader = app.get('sr_instruments')
+  if reader:
+    result['meters'] = reader()
+  if req.get('scene') is not True:
+    return result
+  from ..cockpit_vision import allowed
+  params, viewer = app.get('params'), app.get('cockpit_vision')
+  if viewer is None or not allowed(params):
+    return dict(result, status='disabled')
+  space = req.get('space') is True
+  viewer.watch(params, space=space)
+  try:
+    data = observations(time.monotonic(), space)
+    return dict(result, status='ok', **data)
+  except (ImportError, OSError, ValueError, TypeError, AttributeError, KeyError, ArithmeticError):
+    return dict(result, status='unavailable')

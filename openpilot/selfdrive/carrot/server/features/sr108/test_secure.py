@@ -26,6 +26,7 @@ class Secure(unittest.IsolatedAsyncioTestCase):
       app = web.Application()
       measured = Mock(return_value={'receiver': 'gpsLocation', 'ageMs': 180})
       app['sr_measured_fix'] = measured
+      app['sr_instruments'] = lambda: dict(gap=3, set=98)
       with patch.object(secure, 'KEY_FILE', key_path):
         register(app, Path(tmp))
       async with TestClient(TestServer(app)) as client:
@@ -50,6 +51,10 @@ class Secure(unittest.IsolatedAsyncioTestCase):
         sample_reply = await exchange(ws, prefix, 1, dict(id=1, op='gps116'))
         self.assertEqual(sample_reply['fix'], measured.return_value)
         measured.assert_called_once_with()
+        self.assertNotIn('display', sample_reply)
+        richer = await exchange(ws, prefix, 2, dict(id=2, op='gps116', instruments=True, scene=True, space=True))
+        self.assertEqual(richer['display'], dict(meters=dict(gap=3, set=98), status='disabled'))
+        self.assertEqual(richer['fix'], measured.return_value)
         await ws.close()
 
         status = dict(id=1, op='status')

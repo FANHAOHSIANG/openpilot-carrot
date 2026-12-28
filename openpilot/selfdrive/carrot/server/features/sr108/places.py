@@ -113,6 +113,12 @@ class Places:
     exact = [r for r in found if r['match_confidence'] == 'exact']
     if number and exact:
       return self.best(exact, near, limit)
+    if number and not found and re.search(r'[路街道段巷弄]$', street):
+      # Keep the city/district constraint. Offer a street centre only as an
+      # explicit approximation, never under the missing house number.
+      for row in self.addresses(city, district, street, None):
+        row.update(accuracy='approximate', match_confidence='street')
+        found.append(row)
     if not number:
       found += self.crossings(query, city, district)
       found += self.named(query)

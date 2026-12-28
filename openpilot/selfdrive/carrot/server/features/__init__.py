@@ -77,7 +77,8 @@ def register_all(app: web.Application) -> None:
   web_sound.register(app)
 
   # Keep the existing SR, settings and navigation routes. The cockpit has its own entry points.
-  from . import cab, clips, cockpit_navigation, driving_screen, parking_scene, scene_map, vehicle_info, vehicle_settings
+  from . import cab, clips, cockpit_navigation, driving_screen, environment_model, parking_scene, scene_map, vehicle_info, vehicle_settings
+  environment_model.register(app)
   vehicle_info.register(app)
   cab.register(app)
   clips.register(app)

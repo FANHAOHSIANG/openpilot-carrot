@@ -47,7 +47,8 @@ def read_surface(now):
       if not (0 <= speed <= 80 and abs(yaw) <= 2):
         return Surface()
       motion = speed, yaw
-    return Surface(frame, eof, cells, points, bands, now+MAX_AGE-max(ages), motion, stamp)
+    ground = tuple(tuple(p) for p in packet.get('ground', [])[:96] if inside(*p) and abs(p[2]) <= .3)
+    return Surface(frame, eof, cells, points, bands, now+MAX_AGE-max(ages), motion, stamp, ground)
   except (OSError, KeyError, TypeError, ValueError, AttributeError, OverflowError):
     return Surface()
 
@@ -104,11 +105,13 @@ class SceneOccupancy:
         PACKET.unlink(missing_ok=True)
         self.published = False
 
-  def poll(self, now):
+  def poll(self, now, *, viewer=None):
     if now >= self.next_settings:
-      from openpilot.selfdrive.carrot.server.services.web_settings import read_web_settings
+      if viewer is None:
+        from openpilot.selfdrive.carrot.server.services.web_settings import read_web_settings
+        viewer = read_web_settings().get('vision_environment_occupancy') is True
       self.next_settings = now + 1.
-      self.enabled = read_web_settings().get('vision_environment_occupancy') is True
+      self.enabled = viewer is True
       if not self.enabled:
         self.invalidate()
     if self.job is None:
@@ -178,14 +181,15 @@ class SceneOccupancy:
     batch = np.ascontiguousarray(rgb.transpose(2,0,1)[None])
     occupied, visible_free = self.session.run(['occupied', 'visible_free'], {'rgb': batch})
     from openpilot.selfdrive.ui.onroad.scene_depth import reconstruct
-    cells, points, bands = reconstruct(occupied, visible_free, inverse, height, roi)
+    ground = []
+    cells, points, bands = reconstruct(occupied, visible_free, inverse, height, roi, ground=ground)
     # The detector may be processing another lens. Publish at inference completion.
     with self.lock:
       if (self.enabled and self.admitted and generation == self.generation and 0 <= camera_clock()-boot_eof*1e-9 < MAX_AGE
           and 0 <= time.monotonic()-stamp < MAX_AGE):
         tmp = PACKET.with_suffix('.tmp')
         tmp.write_text(json.dumps({'stamp': stamp, 'bootEof': boot_eof, 'frame': frame_id,
-                                   'cells': cells, 'points': points, 'bands': bands, 'motion': motion}, separators=(',', ':'), allow_nan=False))
+                                   'cells': cells, 'points': points, 'bands': bands, 'motion': motion, 'ground': ground}, separators=(',', ':'), allow_nan=False))
         tmp.replace(PACKET)
         self.published = True
         return True
