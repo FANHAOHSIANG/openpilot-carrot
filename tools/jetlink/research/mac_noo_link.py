@@ -20,6 +20,7 @@ import time
 import numpy as np
 
 import mac_noo_v8 as m
+import mac_noo_sr108 as sr
 from mac_noo_v8 import px
 from jetlink import protocol as P
 from jetlink.client import JetlinkClient
@@ -238,7 +239,10 @@ class AppLink(Transport):
     self.sock.close()
 
 
-def replay(sock, spec, *, models=False):
+def replay(sock, spec, *, models=False, sr108=None):
+  if models and sr108 is not None:
+    raise ValueError('SR108 has no matching camera stream')
+  samples = sr.events(sr108) if sr108 is not None else None
   client = JetlinkClient(AppLink(sock), deadline=15., name='noo-offline')
   client.spec = spec
   nav = m.Navigation()
@@ -250,32 +254,37 @@ def replay(sock, spec, *, models=False):
     client.t.send(kind, seq, (data,))
     return json.loads(bytes(client._expect(kind + 1, seq, 620. if kind == HELLO else 15.).payload))
 
-  frames = 81 if models else 9
-  routes = 0
+  frames = len(samples) if samples else 81 if models else 9
+  routes = eligible = greetings = 0
   for i in range(frames):
-    reset = i in (0, frames - 1)
+    reset = (i == 0 or samples[i][1] != samples[i-1][1]) if samples else i in (0, frames - 1)
     if reset:
+      greetings += 1
       hello = rpc(HELLO, encode(offer()))
       if hello != {'protocol': 3, CAP: {'protocol': 2, 'replay_only': True, **offer()['client']}}:
         raise LinkError('Replay profile not acknowledged')
       if rpc(ENGINE, encode(identity(spec))) != {'mode': 'heads' if models else 'wire', **identity(spec)}:
         raise LinkError('Wrong inference mode')
       nav = m.Navigation()
-    if models:
-      route, cmd = (1, 10) if 40 <= i < 60 else (2, 15) if 60 <= i < 76 else (0, 0)
-      expired = i == 75
+    if samples:
+      packed = sr.packet(nav, spec, i, samples[i], sr108)
     else:
-      route, cmd = [(0, 0), (1, 10), (1, 10), (3, 15), (3, 15), (0, 0), (4, 10), (5, 15), (0, 0)][i]
-      expired = i == 4
-    packed = m.packet(nav, spec, i, route, cmd, expired=expired)
+      if models:
+        route, cmd = (1, 10) if 40 <= i < 60 else (2, 15) if 60 <= i < 76 else (0, 0)
+        expired = i == 75
+      else:
+        route, cmd = [(0, 0), (1, 10), (1, 10), (3, 15), (3, 15), (0, 0), (4, 10), (5, 15), (0, 0)][i]
+        expired = i == 4
+      packed = m.packet(nav, spec, i, route, cmd, expired=expired)
+      if nav.route != ((route, cmd) if route and not expired else None):
+        raise ValueError('Unexpected route freshness')
     wire = packed[spec.packed_nelem:]
     if not wire[px.ROUTE].any():
       # Navigation.pack may retain a direction in the no-map case.
       wire[px.COMMAND] = 0
-    if nav.route != ((route, cmd) if route and not expired else None):
-      raise ValueError('Unexpected route freshness')
-    routes += int(nav.route is not None)
-    image[0, 0] = i
+    routes += int(wire[px.ROUTE].any())
+    eligible += int(nav.route is not None)
+    image[0, 0] = i & 255
     now = time.perf_counter()
     seq = client._next_seq()
     flags = int(P.Flag.RESET_QUEUES) if reset else 0
@@ -300,14 +309,15 @@ def replay(sock, spec, *, models=False):
     raise LinkError('Incomplete replay')
   report = dict(frames=frames, map_frames=routes, no_map_frames=frames-routes, outer_protocol=3, inner_protocol=2,
                 heads_executed=models, turn_calls=state['turn'], curb_calls=state['curb'], usb_tested=False,
-                replay_only=True, ready_for_driving=False, reconnect_checked=True, measured_frames=len(times))
+                replay_only=True, ready_for_driving=False, reconnect_checked=greetings > 1, measured_frames=len(times),
+                navigation_source='sr108' if samples else 'synthetic', eligible_turn_frames=eligible, synthetic_camera=True)
   if times:
     report.update(median_ms=float(np.median(times)), p95_ms=float(np.percentile(times, 95)),
                   max_ms=max(times), late_frames=sum(t >= 50. for t in times))
   return report
 
 
-def loopback(spec, *graphs):
+def loopback(spec, *graphs, sr108=None):
   with ThreadPoolExecutor(1) as pool, local_pair() as pair:
     client, server = pair
     def task():
@@ -317,7 +327,7 @@ def loopback(spec, *graphs):
     try:
       if exact(client, 4) != b'PX42':
         raise LinkError('Worker unavailable')
-      return replay(client, spec, models=bool(graphs))
+      return replay(client, spec, models=bool(graphs), sr108=sr108)
     finally:
       client.close()
       worker.result(timeout=15)
@@ -332,7 +342,7 @@ def local_pair():
     yield a, b
 
 
-def external(relay, model, folder):
+def external(relay, model, folder, sr108=None):
   args = [sys.executable, str(Path(__file__).resolve()), '--worker']
   if folder:
     m.read_heads(folder)
@@ -345,7 +355,7 @@ def external(relay, model, folder):
     process = subprocess.Popen([relay, launcher], stdin=child)
     child.close()
     try:
-      result = replay(sock, m.pinned_spec(), models=folder is not None)
+      result = replay(sock, m.pinned_spec(), models=folder is not None, sr108=sr108)
       sock.sendall(HEADER.pack(0, 0, 0))
       if process.wait(timeout=10):
         raise LinkError('Relay did not exit cleanly')
@@ -363,8 +373,11 @@ def main():
   group.add_argument('--relay', type=Path)
   parser.add_argument('--model', type=Path)
   parser.add_argument('--bundle', type=Path)
+  parser.add_argument('--sr108', type=Path, help='Use paired SR108 maps and commands for receipt checks only')
   parser.add_argument('--report', type=Path)
   args = parser.parse_args()
+  if args.sr108 and (args.bundle or args.worker):
+    parser.error('SR108 is for wire checks only')
   if (args.model is None) != (args.bundle is None):
     parser.error('Expected both model and bundle')
   if args.worker:
@@ -378,11 +391,11 @@ def main():
         work(m.pinned_spec())
     return
   if args.relay:
-    result = external(args.relay, args.model, args.bundle)
+    result = external(args.relay, args.model, args.bundle, sr108=args.sr108)
   elif args.bundle:
     result = m.run(args.model, args.bundle, execute=loopback)
   else:
-    result = loopback(m.pinned_spec())
+    result = loopback(m.pinned_spec(), sr108=args.sr108)
   result.update(swift_relay=bool(args.relay), synthetic_inputs=True, stock_sha256=px.MODEL_SHA,
                 px_sha256=px.WEIGHTS_SHA, machine=m.machine_report())
   if args.bundle:

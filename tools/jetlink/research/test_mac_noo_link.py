@@ -189,3 +189,64 @@ def test_numeric_reply_matches_direct_policy_across_route_changes():
   finally:
     reference.close()
     host.close()
+
+
+def export_samples(folder, steps):
+  rows = []
+  for i, (generation, status, cmd, distance) in enumerate(steps):
+    row = dict(status=status, generation=generation)
+    if status != 'stopped':
+      row.update(t=i/10, frame=i, command=cmd, map_valid=status == 'paired')
+    rows.append(row)
+    if status == 'paired':
+      pixels = np.zeros((1, 1, 256, 256), np.float32)
+      pixels[:, :, i, ::2] = 188
+      nav = np.zeros((1, 47), np.float32)
+      if cmd is not None:
+        nav[0, cmd] = 1.
+      nav[0, -1] = distance
+      np.savez_compressed(folder / f'frame-{i:06d}.npz', nav_map=pixels, navigation=nav, k_navigation=nav+1)
+  (folder / 'instructions.jsonl').write_text(''.join(json.dumps(r)+'\n' for r in rows))
+  return rows
+
+
+def test_sr108_paired_replan_and_clear(tmp_path):
+  g = 0xffff0000feed1234
+  export_samples(tmp_path, [(1, 'paired', 20, .5), (1, 'paired', 24, 0), (1, 'paired', 10, 2.),
+                            (1, 'paired', 10, 1.), (1, 'off_route', None, 0), (1, 'command_only', 15, .4),
+                            (g, 'paired', 15, .4), (g, 'fix', None, 0), (g, 'paired', None, 0),
+                            (g, 'arrived', None, 0), (g, 'stopped', None, 0)])
+  result = link.loopback(m.pinned_spec(), sr108=tmp_path)
+  assert result['frames'] == 11 and result['map_frames'] == 6 and result['no_map_frames'] == 5
+  assert result['eligible_turn_frames'] == 2 and result['navigation_source'] == 'sr108'
+  assert result['reconnect_checked'] and not result['heads_executed'] and result['synthetic_camera']
+  assert not result['ready_for_driving'] and str(tmp_path) not in json.dumps(result)
+  with pytest.raises(ValueError, match='camera'):
+    link.loopback(*graphs(), sr108=tmp_path)
+
+
+@pytest.mark.parametrize('bad', ['frame', 'command', 'time', 'generation', 'status', 'arrived', 'map_valid', 'missing', 'object',
+                                  'pixels', 'stopped', 'nan', 'distance'])
+def test_sr108_corrupt_or_stale(tmp_path, bad):
+  rows = export_samples(tmp_path, [(2, 'paired', 10, .8), (2, 'paired', 15, .5)])
+  frame = tmp_path / 'frame-000001.npz'
+  if bad == 'missing':
+    frame.unlink()
+  elif bad in ('object', 'pixels', 'nan', 'distance'):
+    with np.load(frame) as data:
+      nav, pixels = data['navigation'], data['nav_map']
+    if bad == 'object':
+      pixels = np.array([{}], dtype=object)
+    elif bad == 'pixels':
+      pixels[0, 0, 2, 0] = 1.5
+    else:
+      nav[0, -1] = np.nan if bad == 'nan' else 31
+    np.savez_compressed(frame, nav_map=pixels, navigation=nav)
+  elif bad in ('arrived', 'stopped'):
+    rows[0].update(status=bad, map_valid=False)
+  else:
+    rows[1].update(dict(frame={'frame': 0}, command={'command': 10}, time={'t': 0}, generation={'generation': 1},
+                        status={'status': 'unknown'}, map_valid={'map_valid': False})[bad])
+  (tmp_path / 'instructions.jsonl').write_text(''.join(json.dumps(r)+'\n' for r in rows))
+  with pytest.raises(ValueError):
+    link.loopback(m.pinned_spec(), sr108=tmp_path)
