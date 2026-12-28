@@ -94,6 +94,65 @@ class Scene(unittest.TestCase):
     self.assertFalse(scene_depth.Surface(1, 1, ground=tuple(ground), expires=8.).display(9.).ground)
 
 
+class CockpitSignals(unittest.TestCase):
+  def test_gate_and_simultaneous_colours(self):
+    # Pixel-level unit fixtures only. No source images are stored in the repo.
+    image = np.zeros((100, 160, 3), np.uint8)
+    image[20:26, 35:41, 2] = 210
+    image[34:63, 35:40, 2] = 230
+    gate = (.15, .1, .17, .6)
+    self.assertIsNone(worker.lamp_box(image, gate))
+    image[34:63] = 0
+    self.assertEqual(worker.lamp_box(image, gate), gate)
+    housing = (.15, .1, .5, .3)
+    self.assertFalse(worker.mixed_lamp(image, housing))
+    image[19:28, 78:87, 1] = 230
+    self.assertTrue(worker.mixed_lamp(image, housing))
+    detector = worker.CockpitDetector(NS(detect=lambda _: [('car', gate), ('traffic light', housing)]))
+    frame = NS(name='road', image=image, stamp=time.monotonic())
+    self.assertEqual(detector.detect_frame(frame), [('car', gate)])
+    self.assertTrue(frame.mixed_lamp)
+    self.assertIsNone(detector.anchor)
+
+  def test_template_needs_new_pixels_and_matching_clocks(self):
+    image = np.zeros((100, 160, 3), np.uint8)
+    image[9:23, 24:68] = 55
+    image[12:19, 57:64, 1] = 240
+    house = ('traffic light', (.15, .09, .275, .14))
+    detector = worker.CockpitDetector(Mock())
+    detector.spare = True
+    def expose(lens, frame, stamp, boot, data, found):
+      detector.detector.detect.side_effect = [[house]] if found else [[], []]
+      row = NS(name=lens, image=data.copy(), frame=frame, stamp=stamp, boot_eof=round(boot*1e9))
+      with patch.object(worker.time, 'monotonic', return_value=stamp+.01):
+        return detector.detect_frame(row)
+    self.assertTrue(expose('road', 1, 10, 10, image, True))
+    self.assertFalse(expose('wide', 2, 10.05, 10.05, image, False))
+    self.assertTrue(expose('road', 3, 10.2, 10.2, image, False))
+    # A template match cannot renew the original 320 ms lifetime.
+    self.assertFalse(expose('road', 4, 10.33, 10.33, image, False))
+    expose('road', 5, 11, 11, image, True)
+    self.assertFalse(expose('road', 6, 11.1, 12.1, image, False))
+    expose('road', 7, 13, 13, image, True)
+    self.assertFalse(expose('road', 8, 13.1, 13.1, np.zeros_like(image), False))
+    self.assertFalse(expose('road', 9, 13.2, 13.2, image, False))
+
+  def test_mixed_uses_capture_time_and_pair_window(self):
+    now = 31.
+    def frame(name, stamp, mixed):
+      return NS(name=name, frame=1, stamp=stamp, boot_eof=round(stamp*1e9), ego=(0.,0.), mixed_lamp=mixed,
+                signals=() if mixed else [(20., .2, 4., True, 'green', .8)]), [], {}
+    road, wide = frame('road', now, False), frame('wide', now-.03, True)
+    self.assertNotIn('mixedLamp', scene.combine([road, frame('wide', now-.10, True)]))
+    with TemporaryDirectory() as d, patch.object(scene, 'PACKET', Path(d)/'packet.json'), patch.object(scene, 'camera_clock', return_value=now):
+      worker.publish(scene.PACKET, scene.combine([road, wide]))
+      data = observations(now+.12, False)
+      self.assertFalse(data['lamps'])
+      self.assertTrue(190 <= data['mixedMs'] <= 201)
+      self.assertFalse(observations(now+.36, False).get('mixedMs'))
+      self.assertFalse(observations(now+.7, False).get('mixedMs'))
+
+
 class Cache(unittest.IsolatedAsyncioTestCase):
   async def test_only_local_head_for_active_viewer(self):
     with TemporaryDirectory() as tmp:

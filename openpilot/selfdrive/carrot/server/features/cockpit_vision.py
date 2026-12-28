@@ -83,25 +83,158 @@ def publish(path, row):
   tmp.replace(path)
 
 
+def mixed_lamp(image, box):
+  """Multiple coloured apertures in one housing are not a lane-specific green."""
+  import cv2
+  import numpy as np
+
+  x, y, w, h = box
+  ih, iw = image.shape[:2]
+  if not (0 < x < x+w < 1 and 0 < y < y+h < 1):
+    return False
+  left, top, right, bottom = round(x*iw), round(y*ih), round((x+w)*iw), round((y+h)*ih)
+  dw, dh = right-left, bottom-top
+  if dw < dh or dh < 5:
+    return False
+  hue, sat, val = cv2.split(cv2.cvtColor(image[top:bottom, left:right], cv2.COLOR_BGR2HSV))
+  lit = (sat > 85) & (val >= 120)
+
+  def centers(mask):
+    _, _, stats, coords = cv2.connectedComponentsWithStats((lit & mask).astype(np.uint8))
+    return [(u, v) for (_, _, width, height, area), (u, v) in zip(stats[1:], coords[1:], strict=True)
+            if min(width, height) >= 2 and max(4, dw*dh*.009) <= area <= dw*dh*.33]
+
+  red = centers((hue <= 8) | (hue >= 170))
+  green = centers((hue >= 42) & (hue <= 95))
+  return any(abs(a-x) > .23*dw and abs(b-y) < .38*dh for a, b in red for x, y in green)
+
+
+def lamp_box(image, box):
+  """Reject illuminated strips and refine an over-wide margin on a night housing."""
+  import cv2
+  import numpy as np
+  from openpilot.selfdrive.ui.onroad.scene_signals import red_halo
+
+  x, y, w, h = box
+  if not (0 < x < x+w < 1 and 0 < y < y+h < 1):
+    return None
+  ih, iw = image.shape[:2]
+  left, top, right, bottom = round(x*iw), round(y*ih), round((x+w)*iw), round((y+h)*ih)
+  dw, dh = right-left, bottom-top
+  if min(dw, dh) < 5:
+    return None
+  if dh > 1.6*dw:
+    # At a gate a small round indicator above a long vertical LED bar
+    # can look like the first lamp of a vertical traffic signal.
+    hue, sat, val = cv2.split(cv2.cvtColor(image[top:bottom, left:right], cv2.COLOR_BGR2HSV))
+    mask = ((hue <= 8) | (hue >= 170)) & (sat >= 65) & (val > 105)
+    _, _, components, _ = cv2.connectedComponentsWithStats(mask.astype(np.uint8))
+    for _, _, width, height, area in components[1:]:
+      if height > .35*dh and height > 2.8*width and area > .38*height*width:
+        return None
+  elif 1.5*dh <= dw <= 2.3*dh and dh >= 12:
+    # Reflectors can pad the left of a clipped, white-centred red lamp.
+    # Never trim a second bright core or coloured red/green aperture.
+    # Keep the existing single-core, dark-tail and red-annulus checks.
+    hue, sat, val = cv2.split(cv2.cvtColor(image[top:bottom, left:right], cv2.COLOR_BGR2HSV))
+    trim = round(dw*.12)
+    edge = (val[:, :trim] >= 105) & (sat[:, :trim] >= 65)
+    tones = hue[:, :trim]
+    lit = edge & ((tones <= 8) | (tones >= 170) | ((tones >= 42) & (tones <= 95)))
+    if (val[:, :trim].max() < 200 and not lit.any() and red_halo(hue, sat, val) is None and
+        red_halo(hue[:, trim:], sat[:, trim:], val[:, trim:]) is not None):
+      return ((left+trim)/iw, top/ih, (dw-trim)/iw, dh/ih)
+  return box
+
+
 class CockpitDetector:
   """One optional pass for horizontal lights. Only the ROAD lens sees this crop."""
   def __init__(self, detector):
     self.detector = detector
     self.spare = False
+    self.anchor = None
+
+  def _reobserve(self, frame, boxes):
+    # Only an actual ROAD detection may start or renew a search. A WIDE
+    # exposure cannot supply the pixels, timebase or colour for this lens.
+    from openpilot.selfdrive.ui.onroad.scene_signals import refreshed_boxes, signal_housings
+
+    def lit(image, box):
+      return any(lamp[0] != 'unknown' for _, lamp in signal_housings(image, [box]))
+
+    lights = [box for kind, box in boxes if kind == 'traffic light']
+    anchor = self.anchor
+    self.anchor = None
+    if len(lights) > 1:
+      return boxes
+    if lights:
+      x, y, w, h = lights[0]
+      ih, iw = frame.image.shape[:2]
+      if not (0 < x < x+w < 1 and 0 < y < y+h < .58 and 1.45*h*ih <= w*iw <= 5*h*ih):
+        return boxes
+      if lit(frame.image, lights[0]):
+        self.anchor = (frame.frame, frame.stamp, frame.boot_eof, frame.image.copy(), lights)
+        return boxes
+    if anchor is None:
+      return boxes
+    number, stamp, eof, previous, reference = anchor
+    dt = frame.stamp-stamp
+    if not (frame.frame > number and 0 < dt <= .32 and 0 < frame.boot_eof-eof <= 320_000_000 and
+            abs(dt-(frame.boot_eof-eof)*1e-9) < .06):
+      return boxes
+    # Re-use the existing unique, high-contrast template match. Re-sample
+    # the lit component in this exposure and let SignalHeads check consensus.
+    matches = refreshed_boxes(previous, frame.image, reference)
+    if len(matches) != 1 or lamp_box(frame.image, matches[0]) is None:
+      return boxes
+    if mixed_lamp(frame.image, matches[0]):
+      frame.mixed_lamp = True
+      return [(kind, box) for kind, box in boxes if kind != 'traffic light']
+    if not lit(frame.image, matches[0]):
+      return boxes
+    a, b, w, h = matches[0]
+    if lights:
+      x, y, dw, dh = lights[0]
+      # A tight detector crop can cut off the lamp. Only refine a box that
+      # overlaps the same housing. Never merge neighbouring signal heads.
+      overlap = max(0, min(a+w, x+dw)-max(a, x))*max(0, min(b+h, y+dh)-max(b, y))
+      if overlap < .65*max(w*h, dw*dh):
+        return boxes
+    self.anchor = anchor
+    return [(k, box) for k, box in boxes if k != 'traffic light'] + [('traffic light', matches[0])]
 
   def detect_frame(self, frame):
-    import cv2
     image = frame.image
     boxes = self.detector.detect(image)
     # Give the other lens priority when the main pass is slow. No crop-only
     # vehicle detections or colour guesses enter the scene.
-    if (frame.name != 'road' or not self.spare or any(k == 'traffic light' for k, _ in boxes)
-        or not 0 <= time.monotonic() - frame.stamp < .145):
-      return boxes
+    spare = self.spare and 0 <= time.monotonic() - frame.stamp < .145
+    if frame.name == 'road' and spare and not any(k == 'traffic light' for k, _ in boxes):
+      self._horizontal_crop(image, boxes)
+    frame.mixed_lamp = False
+    checked = []
+    for kind, box in boxes:
+      if kind == 'traffic light':
+        if mixed_lamp(image, box):
+          frame.mixed_lamp = True
+          continue
+        box = lamp_box(image, box)
+        if box is None:
+          continue
+      checked.append((kind, box))
+    if frame.name != 'road':
+      return checked
+    if frame.mixed_lamp or not spare or not 0 <= time.monotonic() - frame.stamp < .2:
+      self.anchor = None
+      return checked
+    return self._reobserve(frame, checked)
+
+  def _horizontal_crop(self, image, boxes):
+    import cv2
     h, w = image.shape[:2]
     x0, y1 = round(.247 * w), round(.472 * h)
     if x0 < 32 or y1 < 48:
-      return boxes
+      return
     crop = cv2.rotate(image[:y1, x0:w-x0], cv2.ROTATE_90_CLOCKWISE)
     for kind, (x, y, width, height) in self.detector.detect(crop):
       if kind != 'traffic light' or not (0 < x < x+width < 1 and 0 < y < y+height < 1):
@@ -112,7 +245,6 @@ class CockpitDetector:
       bw, bh = height*span, width*y1
       if bh >= 5 and 1.45*bh <= bw <= 5*bh:
         boxes.append((kind, (float((x0+y*span)/w), float((1-x-width)*y1/h), float(bw/w), float(bh/h))))
-    return boxes
 
 
 def main():

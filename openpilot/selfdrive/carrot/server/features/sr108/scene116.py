@@ -46,8 +46,9 @@ def instruments(sm, now):
 def observations(now, space):
   from openpilot.selfdrive.ui.onroad.scene_objects import cockpit_classifications
   from openpilot.selfdrive.ui.onroad.scene_occupancy import read_surface
-  rows, ttl, heads, lamps, lenses = cockpit_classifications(now, with_lenses=True)
-  data = dict(objects=rows, ttl=ttl, lamps=heads, lampMs=lamps, lenses=lenses)
+  warnings = {}
+  rows, ttl, heads, lamps, lenses = cockpit_classifications(now, with_lenses=True, warnings=warnings)
+  data = dict(objects=rows, ttl=ttl, lamps=heads, lampMs=lamps, lenses=lenses, **warnings)
   if space:
     surface = read_surface(now)
     seen = surface.display(now)

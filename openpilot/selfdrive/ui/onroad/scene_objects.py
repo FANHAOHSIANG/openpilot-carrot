@@ -251,13 +251,19 @@ def signal_hint(sm, now, started_frame=None):
   return (horizontal, color, {'red': 1/6, 'green': 5/6}.get(color, .5)), int(ttl*1000)
 
 
-def cockpit_classifications(now, *, with_stamp=False, with_lenses=False):
+def cockpit_classifications(now, *, with_stamp=False, with_lenses=False, warnings=None):
   """Return the same exposure as the C4 chase view, with its remaining lifetime."""
   try:
     with PACKET.open('rb') as file:
       packet = json.loads(file.read(32768))
     boot = camera_clock()
-    heads = signal_sources(packet, now, boot)
+    # Keep the cockpit warning separate from all located heads. The oldest
+    # paired exposure sets the deadline, including across suspend.
+    mixed = packet.get('mixedLamp') is True and fresh_packet(packet, now, boot)
+    if mixed and warnings is not None:
+      age = max(now - packet['eof']*1e-9, boot - packet['bootEof']*1e-9)
+      warnings['mixedMs'] = max(0, int((.35-age)*1000))
+    heads = {} if mixed else signal_sources(packet, now, boot)
     heads = {lens: row for lens, row in heads.items() if 0 <= now-row[0] < .55}
     lights = list(visible_signals(heads, now))
     deadlines = []
@@ -268,7 +274,7 @@ def cockpit_classifications(now, *, with_stamp=False, with_lenses=False):
       if stamp+limit > now:
         deadlines.append(stamp+limit)
     light_ttl = int((min(deadlines)-now)*1000) if lights and deadlines else 0
-    if not lights and (hint := unlocated_signal(packet, now, boot)):
+    if not mixed and not lights and (hint := unlocated_signal(packet, now, boot)):
       lights = [hint]
       light_ttl = int((.65 - max(now - packet['eof']*1e-9, boot - packet['bootEof']*1e-9))*1000)
     packet = visible_packet(packet, now, boot)
@@ -582,6 +588,8 @@ def combine(observations):
   oldest = min((o[0] for o in current), key=lambda f: f.boot_eof)
   packet = {'frame': oldest.frame, 'eof': round(oldest.stamp*1e9), 'bootEof': oldest.boot_eof,
             'sources': {f.name: [f.frame, f.boot_eof] for f, _, _ in current}, 'objects': objects[:24], 'unplaced': unplaced}
+  if any(getattr(f, 'mixed_lamp', False) for f, _, _ in current):
+    packet['mixedLamp'] = True
   if depth_pairs:
     packet['depthPairs'] = depth_pairs
   signs = next((s for f, _, _ in current if (s := getattr(f, 'stop_signs', ()))), ())
