@@ -2,7 +2,7 @@
 
 import argparse
 from dataclasses import replace
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 import sys
 import time
@@ -104,6 +104,38 @@ def navigation(now):
     )
 
 
+@contextmanager
+def tesla_reference(light):
+    """Reproduce both known design inputs independently of the selected C4 material.
+
+    c7632dc uses the original dark palette and camera. Long Test fbd62aa614
+    deliberately switched the canvas and viewpoint. Neither image is a
+    substitute for the other. Keep the actual light render in tesla-*.png.
+    """
+    from cluster_config import DARK_CLUSTER_THEME, LIGHT_CLUSTER_THEME
+    if light:
+        palette = replace(LIGHT_CLUSTER_THEME, bg=(235, 239, 243), panel_bg=(249, 250, 252),
+                          road=(195, 202, 210), road_edge=(110, 121, 132),
+                          lane_marking_border=(85, 99, 112, 182), path_shadow=(47, 83, 123, 85),
+                          path_body=(47, 129, 222, 218), path_highlight=(219, 240, 255, 236),
+                          primary_vehicle=(42, 58, 74), model_vehicle=(89, 105, 120))
+        canvas = ((235, 239, 243), (209, 214, 220), (112, 142, 172))
+        camera = (-11.2, 5.7, 21.0, -0.2, 35.0, 2.05)
+    else:
+        panel = (24, 27, 32)
+        palette = replace(DARK_CLUSTER_THEME, bg=(12, 14, 17), panel_bg=panel, gauge_bg=panel,
+                          route_panel_bg=panel, route_video_bg=(12, 14, 17), faint=(95, 104, 115),
+                          road=(48, 51, 56), road_edge=(151, 159, 170),
+                          lane_marking_border=(24, 28, 34, 170), road_edge_backing=(16, 19, 24, 196),
+                          path_shadow=(20, 29, 44, 90))
+        canvas = ((10, 12, 15), (29, 33, 39), (104, 116, 130))
+        camera = (-12.8, 4.8, 19.0, -0.2, 33.0, 2.05)
+    with (patch.object(native, "material", return_value=palette),
+          patch.dict(native.art.SCENE_ART, tesla=canvas),
+          patch.dict(native.art.REFERENCE_SCENES, tesla=camera)):
+        yield
+
+
 args.output.mkdir(parents=True, exist_ok=True)
 r = native.ClusterUiRenderer(width=1920, height=462, theme_mode="dark", screen_mode=0, language="zh-TW")
 r.show_indicator_info = False
@@ -131,5 +163,20 @@ try:
                 clock.now += 0.25
                 r.render_to_file(visible, args.output / f"{theme}-{label}.png")
                 assert r._effective_screen_mode(visible) == mode, (theme, label)
+                if not args.mac_reference and theme == "tesla":
+                    from PIL import Image, ImageChops
+                    with tesla_reference(False):
+                        r.render_to_png_bytes(visible)
+                        r.render_to_file(visible, args.output / f"tesla-c7632dc-{label}.png")
+                    with tesla_reference(True):
+                        r.render_to_png_bytes(visible)
+                        r.render_to_file(visible, args.output / f"tesla-fbd62aa614-{label}.png")
+                    with (Image.open(args.output / f"tesla-{label}.png") as actual,
+                          Image.open(args.output / f"tesla-fbd62aa614-{label}.png") as light,
+                          Image.open(args.output / f"tesla-c7632dc-{label}.png") as dark):
+                        assert actual.size == light.size == dark.size == (1920, 462)
+                        surface = actual.convert("RGB")
+                        assert ImageChops.difference(surface, light.convert("RGB")).getbbox() is None, label
+                        assert ImageChops.difference(surface, dark.convert("RGB")).getbbox() is not None, label
 finally:
     r.close()

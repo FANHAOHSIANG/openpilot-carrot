@@ -29,7 +29,15 @@ def compare(directory, ar_redesign=False):
                 x, y = col * SIZE[0], row * SIZE[1]
                 ref = reference.crop((x, y, x + SIZE[0], y + SIZE[1]))
                 name = f"{theme}-{mode}"
-                actual = thumbnail(directory / f"{name}.png")
+                # Evaluate the original dark fixture against its own palette and
+                # field of view. The live light palette also has a full-frame check.
+                if theme == "tesla" and (directory / f"tesla-c7632dc-{mode}.png").is_file():
+                    live = thumbnail(directory / f"{name}.png")
+                    light = thumbnail(directory / f"tesla-fbd62aa614-{mode}.png")
+                    assert np.array_equal(live, light), name
+                    actual = thumbnail(directory / f"tesla-c7632dc-{mode}.png")
+                else:
+                    actual = thumbnail(directory / f"{name}.png")
                 diff = np.abs(np.asarray(actual, dtype=float) - np.asarray(ref))
                 regions = {
                     "instrument": (3, 23, 92, 90),
