@@ -951,3 +951,14 @@ def test_carrot_cruise_mode(params):
   for key in ('descr', 'edescr', 'cdescr'):
     assert [line[:2] for line in item[key].splitlines()[1:5]] == ['0:', '1:', '2:', '3:']
     assert 'Jetson' in item[key] and 'Parallax' in item[key] and 'Carrot' in item[key]
+
+
+def test_catalog_has_unique_object_keys():
+  # Python silently takes the last value. Rust's derived decoder rejects a
+  # duplicated setting field and then the whole settings page is unavailable.
+  def unique(pairs):
+    obj = dict(pairs)
+    assert len(obj) == len(pairs), obj.get('name', 'catalog')
+    return obj
+
+  json.loads(SETTINGS_PATH.read_text(encoding='utf-8'), object_pairs_hook=unique)
