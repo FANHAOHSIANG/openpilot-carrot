@@ -23,6 +23,39 @@ def approach(distance, target, decel, end):
   return round(3.6 * math.sqrt(v*v + 2*decel*left), 1)
 
 
+def curve_geometry(points, manoeuvres):
+  """Subdivide consistent map arcs, never the original route used for guidance."""
+  if not 5 <= len(points) <= 4096:
+    return points
+  scale = 111320*math.cos(math.radians(points[0][1]))
+  edges = [((b[0]-a[0])*scale, (b[1]-a[1])*110900) for a, b in zip(points, points[1:])]
+  lengths = [math.hypot(*e) for e in edges]
+  def angle(u, v):
+    return math.atan2(u[0]*v[1]-u[1]*v[0], u[0]*v[0]+u[1]*v[1])
+  turns = [angle(a,b) for a,b in zip(edges, edges[1:])]
+  protected = {s['at']+k for s in manoeuvres for k in (-1,0,1)}
+  path = [points[0]]
+  for i in range(1,len(points)-1):
+    a, b, c = points[i-1:i+2]
+    change = turns[i-1]
+    # No interpolation across missing samples, steps, S-bends or sharp corners.
+    if (i in protected or not 2 <= i <= len(points)-3 or
+        not 0.02 <= abs(change) <= .40 or
+        not all(4 <= x <= 60 for x in lengths[i-2:i+2]) or
+        not all(.15 < x/change < 5 for x in (turns[i-2],turns[i]))):
+      path.append(b)
+      continue
+    left, right = lengths[i-1:i+1]
+    # Quadratic tangent blend: displacement at the vertex <= 0.65 metres.
+    d = min(.44*left, .44*right, 1.30/math.sin(abs(change)/2))
+    for j in range(5):
+      t = j/4
+      u, v = (1-t)**2*d/left, t*t*d/right
+      path.append(tuple(y+u*(x-y)+v*(z-y) for x,y,z in zip(a,b,c,strict=True)))
+  path.append(points[-1])
+  return path if len(path) <= 4096 else points
+
+
 class Shadow116:
   def __init__(self, plan, generation):
     from openpilot.selfdrive.carrot.route_curve import RouteCurveSpeed
@@ -32,7 +65,9 @@ class Shadow116:
     self.indices = [p[0] for p in self.profile]
     self.latest = None
     self.curve = RouteCurveSpeed()
-    self.curve.set_route([(q['longitude'], q['latitude']) for q in self.plan.points], ('nav', generation))
+    raw = [(q['longitude'],q['latitude']) for q in self.plan.points]
+    geometry = curve_geometry(raw, self.plan.steps) if len(raw)==len(plan['path']) else raw
+    self.curve.set_route(geometry, ('nav', generation))
 
   def edge(self, index):
     k = bisect_right(self.indices, index) - 1
@@ -77,6 +112,9 @@ class Shadow116:
       out['curveReason'] = result.reason
       if result.reason == 'matched' and 0 < result.speed_kph < 250:
         out['curve'] = round(result.speed_kph, 1)
+    if out['pre'] is not None and out['atc'] is not None:
+      # Approximate the approach with the ATC law, capped by the mainline limit.
+      out['preApproach'] = min(limit, out['atc'])
     return out
 
   def observe_curve(self, fix, now, config, model, car):

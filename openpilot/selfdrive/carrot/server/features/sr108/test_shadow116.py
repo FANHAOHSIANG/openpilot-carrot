@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, patch
 
 from . import data, search
 from .live import Fix
-from .shadow116 import Shadow116, compressed_edges
+from .shadow116 import Shadow116, compressed_edges, curve_geometry
 from .test_noo import fixture
 
 
@@ -37,11 +37,23 @@ class TestRoadReview(unittest.TestCase):
     a = s.evaluate(0, 0, self.fix, 5., self.config)
     self.assertEqual(a['pre'], 40)
     self.assertGreater(a['atc'], 40)
+    self.assertEqual(a['preApproach'], min(110, a['atc']))
+    self.assertNotIn('preApproach', s.evaluate(0, 0, self.fix, 5., {}))
     self.assertIsNone(a['curve'])
     self.assertIsNone(s.evaluate(2, 0, self.fix, 5., self.config)['pre'])
     self.assertIsNone(s.evaluate(0, 0, self.fix, 5., {})['atc'])
     self.assertEqual(s.edge(4), [None,'',''])
     self.assertEqual(s.plan.geometry['profile'], self.plan['profile'])
+
+  def test_arc_preserves_steps_and_curvature_reversals(self):
+    raw = [(121 + .0001*i, 24 + .000005*i*i) for i in range(5)]
+    arc = curve_geometry(raw, [])
+    self.assertEqual(len(arc), len(raw) + 4)
+    self.assertEqual((arc[0], arc[-1]), (raw[0], raw[-1]))
+    self.assertEqual(curve_geometry(raw, [{'at': 2}]), raw)
+    for tail in [(121.002, 24.001), (121.0004, 24.00001), raw[-2]]:
+      changed = raw[:-1] + [tail]
+      self.assertEqual(curve_geometry(changed, []), changed)
 
   def test_gap_and_non_exit(self):
     for first, last, kind in [(85, 40, 'off ramp'), (110, None, 'off ramp'), (90, 100, 'off ramp'), (110, 40, 'turn')]:

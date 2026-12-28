@@ -42,6 +42,16 @@ class Scene(unittest.TestCase):
     n.speed.meta.receivedMonoTimeNanos = 0
     self.assertFalse(instruments(Samples(carrotNavi=n), 100.1))
 
+  def test_selected_speed_source(self):
+    sm = Samples(carrotMan=NS(desiredSource='road'))
+    self.assertEqual(instruments(sm, 100.1), {'selected': 'road'})
+    sm['carrotMan'].desiredSource = 'pre'
+    self.assertEqual(instruments(sm, 100.1), {'selected': 'pre'})
+    self.assertFalse(instruments(sm, 100.4))
+    self.assertFalse(instruments(sm, 99.9))
+    sm.valid['carrotMan'] = False
+    self.assertFalse(instruments(sm, 100.1))
+
   def test_activation(self):
     app = dict(params=NS(get_bool={'IsOnroad','CarrotVisionEnabled'}.__contains__), cockpit_vision=Mock())
     self.assertEqual(snapshot(app, {}), {})
@@ -98,6 +108,23 @@ class Scene(unittest.TestCase):
 
 
 class CockpitSignals(unittest.TestCase):
+  def test_dark_proposal_is_not_a_lamp(self):
+    image = np.zeros((330, 526, 3), np.uint8)
+    image[18:30, 195:207, 2] = 245
+    detector = worker.CockpitDetector(Mock())
+    self.assertFalse(detector._dark_halo_candidate(image))
+    image[21:27, 198:204] = 255
+    self.assertTrue(detector._dark_halo_candidate(image))
+    self.assertFalse(detector._dark_halo_candidate(np.full_like(image, 230)))
+    detector.spare = True
+    detector.detector.detect.return_value = []
+    for delay, passes in ((.02, 3), (.11, 2), (.18, 1)):
+      detector.detector.reset_mock()
+      row = NS(name='road', image=image, frame=1, stamp=2., boot_eof=2_000_000_000)
+      with patch.object(worker.time, 'monotonic', return_value=2. + delay):
+        self.assertFalse(detector.detect_frame(row))
+        self.assertEqual(detector.detector.detect.call_count, passes)
+
   def test_gate_and_simultaneous_colours(self):
     # Pixel-level unit fixtures only. No source images are stored in the repo.
     image = np.zeros((100, 160, 3), np.uint8)

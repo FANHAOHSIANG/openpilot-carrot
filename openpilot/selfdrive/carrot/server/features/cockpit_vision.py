@@ -183,14 +183,21 @@ class CockpitDetector:
     # Re-use the existing unique, high-contrast template match. Re-sample
     # the lit component in this exposure and let SignalHeads check consensus.
     matches = refreshed_boxes(previous, frame.image, reference)
-    if len(matches) != 1 or lamp_box(frame.image, matches[0]) is None:
+    if len(matches) != 1:
       return boxes
-    if mixed_lamp(frame.image, matches[0]):
+    match = matches[0]
+    # A rising horizontal housing can reach the image boundary before the
+    # luminous disc does. Use only complete pixels inside the current frame.
+    if match[1] == 0 and match[3]*previous.shape[0] >= 12:
+      pad = 1./previous.shape[0]
+      match = (match[0], pad, match[2], match[3]-pad)
+    if mixed_lamp(frame.image, match):
       frame.mixed_lamp = True
       return [(kind, box) for kind, box in boxes if kind != 'traffic light']
-    if not lit(frame.image, matches[0]):
+    match = lamp_box(frame.image, match)
+    if match is None:
       return boxes
-    a, b, w, h = matches[0]
+    a, b, w, h = match
     if lights:
       x, y, dw, dh = lights[0]
       # A tight detector crop can cut off the lamp. Only refine a box that
@@ -198,8 +205,12 @@ class CockpitDetector:
       overlap = max(0, min(a+w, x+dw)-max(a, x))*max(0, min(b+h, y+dh)-max(b, y))
       if overlap < .65*max(w*h, dw*dh):
         return boxes
+    # A unique geometric match can survive a dark exposure. It never
+    # renews the anchor clock, and it cannot supply a colour by itself.
     self.anchors[frame.name] = anchor
-    return [(k, box) for k, box in boxes if k != 'traffic light'] + [('traffic light', matches[0])]
+    if not lit(frame.image, match):
+      return boxes
+    return [(k, box) for k, box in boxes if k != 'traffic light'] + [('traffic light', match)]
 
   def detect_frame(self, frame):
     image = frame.image
@@ -209,6 +220,9 @@ class CockpitDetector:
     spare = self.spare and 0 <= time.monotonic() - frame.stamp < .145
     if frame.name == 'road' and spare and not any(k == 'traffic light' for k, _ in boxes):
       self._horizontal_crop(image, boxes)
+      if (not any(k == 'traffic light' for k, _ in boxes) and 0 <= time.monotonic()-frame.stamp < .085
+          and self._dark_halo_candidate(image)):
+        self._horizontal_crop(image, boxes, detail=True)
     frame.mixed_lamp = False
     checked = []
     for kind, box in boxes:
@@ -227,10 +241,21 @@ class CockpitDetector:
       return checked
     return self._reobserve(frame, checked)
 
-  def _horizontal_crop(self, image, boxes):
+  @staticmethod
+  def _dark_halo_candidate(image):
+    # Cheap proposal only. Require an actual detector box, colour sampling
+    # and temporal confirmation downstream. Do not promote a taillight.
+    h, w = image.shape[:2]
+    patch = image[:h//3:2, round(.28*w):round(.72*w):2]
+    if not patch.size or patch[::6, ::6].mean() >= 50:
+      return False
+    b, g, r = (patch[..., i] for i in range(3))
+    return bool(((r > 165) & (g < 100) & (b < 135)).sum() >= 4 and ((r > 215) & (g > 200)).sum() >= 3)
+
+  def _horizontal_crop(self, image, boxes, detail=False):
     import cv2
     h, w = image.shape[:2]
-    x0, y1 = round(.247 * w), round(.472 * h)
+    x0, y1 = (round(.28*w), round(.33*h)) if detail else (round(.247*w), round(.472*h))
     if x0 < 32 or y1 < 48:
       return
     crop = cv2.rotate(image[:y1, x0:w-x0], cv2.ROTATE_90_CLOCKWISE)

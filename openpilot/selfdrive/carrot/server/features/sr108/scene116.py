@@ -11,6 +11,12 @@ def instruments(sm, now):
     return None
 
   data = {}
+  # The offline observer pauses for external navigation. Report the actual
+  # winner independently, without copying free-form diagnostic strings.
+  man = current('carrotMan', .35)
+  if man and man.desiredSource:
+    source = str(man.desiredSource)
+    data['selected'] = source if source in ('pre', 'road', 'route', 'vturn', 'atc', 'atc2', 'turn', 'cam', 'bump') else 'other'
   car = current('carState')
   if car and car.canValid and not car.canTimeout:
     if 0 < car.vCruise < 255:

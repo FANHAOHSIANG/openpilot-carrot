@@ -93,7 +93,7 @@ class PoseReader:
     try:
       from openpilot.cereal import messaging
       from openpilot.selfdrive.navigation.helpers import gps_course, latest_gps_source
-      sm = messaging.SubMaster([*SERVICES, 'selfdriveState', 'carControl', 'navInstructionCarrot', 'navInstruction', 'carrotNavi'])
+      sm = messaging.SubMaster([*SERVICES, 'selfdriveState', 'carControl', 'navInstructionCarrot', 'navInstruction', 'carrotNavi', 'carrotMan'])
     except Exception:
       return  # not on a device
     heading = Heading()

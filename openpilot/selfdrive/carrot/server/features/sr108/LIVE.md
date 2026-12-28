@@ -17,3 +17,9 @@ Stop with Ctrl+C. No Mac or AMap key is needed. A live GPS fix, active carrotMan
 - `expired` means the progress lease expired. Resume with a fresh navigation session if needed.
 
 The local token caches geometry across ticks. It does not authenticate the Android sender. GPS comparisons cannot distinguish all parallel roads, stacked roads or spoofed destinations. Timing and distance thresholds are diagnostic only. Replays and synthetic inference cannot validate vehicle behavior.
+
+## SR116 speed source and offline estimates
+
+The instrument feed reads the winning speed source from a valid, recent carrotMan message. It can still report this source while external navigation suspends offline evaluation. Selection describes the speed planner's output, not a brake command. A missing source must stay unknown.
+
+Only the read-only curve comparison subdivides a run of gentle same-direction bends. Turn vertices, sparse edges, gaps, sign reversals and endpoints are preserved. The original path, matching and guidance are unchanged. For a mapped exit with verified road classes and limits, pre is the ramp limit. When ATC parameters permit, preApproach is an estimate using the ATC approach law capped by the mainline limit. Neither field indicates selection of PRE or identifies the exit the driver will actually take.
