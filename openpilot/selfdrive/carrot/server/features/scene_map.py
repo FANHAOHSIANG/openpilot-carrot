@@ -30,13 +30,39 @@ RESERVE = 1024**3
 DEMAND = 3.0               # s after the last viewer
 
 
+def measured_fix(sm, now):
+  """A measured receiver sample for the paired SR display. Never return a coasted pose."""
+  candidates = []
+  for source in ('gpsLocation', 'gpsLocationExternal'):
+    if not sm.valid[source]:
+      continue
+    gps = sm[source]
+    stamp = sm.logMonoTime[source] * 1e-9
+    age = now - stamp
+    if not (gps.hasFix and 0 <= age < 2 and 0 <= now - sm.recv_time[source] < 2 and
+            21 <= gps.latitude <= 27 and 118 <= gps.longitude <= 123 and
+            0 < gps.horizontalAccuracy <= 15 and 0 <= gps.speed < 90 and
+            0 <= gps.bearingDeg < 360 and gps.unixTimestampMillis > 0):
+      continue
+    bearing = gps.bearingAccuracyDeg
+    course = math.isfinite(bearing) and 0 < bearing <= 25 and gps.speed >= 1.3
+    data = dict(latitude=gps.latitude, longitude=gps.longitude, speed=gps.speed, bearingDeg=gps.bearingDeg,
+                bearingAccuracyDeg=bearing if course else 180, horizontalAccuracy=gps.horizontalAccuracy,
+                unixTimestampMillis=gps.unixTimestampMillis, hasFix=True, receiver=source)
+    candidates.append((gps.horizontalAccuracy + 6 * age + (12 if not course else 0), stamp, data))
+  if candidates:
+    _, stamp, data = min(candidates, key=lambda item: item[0])
+    return stamp, data
+  return None
+
+
 class PoseReader:
   """One subscriber however many screens watch, idle while none does."""
   def __init__(self):
     self.lock = threading.Lock()
     self.wanted = 0.0
     self.thread = None
-    self.pose = None
+    self.pose = self.measured = None
 
   def read(self):
     with self.lock:
@@ -45,6 +71,16 @@ class PoseReader:
         self.thread = threading.Thread(target=self._run, name='scene-map-pose', daemon=True)
         self.thread.start()
       return self.pose
+
+  def sr_fix(self):
+    self.read()
+    with self.lock:
+      if self.measured is not None:
+        stamp, data = self.measured
+        age = time.monotonic() - stamp
+        if 0 <= age < 2:
+          return dict(data, ageMs=round(age * 1000))
+    return None
 
   def _run(self):
     try:
@@ -56,7 +92,9 @@ class PoseReader:
     heading = Heading()
     while True:
       if time.monotonic() - self.wanted > DEMAND:
-        self.pose, heading = None, Heading()
+        with self.lock:
+          self.pose = self.measured = None
+        heading = Heading()
         time.sleep(.5)
         continue
       sm.update(0)
@@ -64,8 +102,12 @@ class PoseReader:
         pose = sample(sm, heading, latest_gps_source, gps_course)
       except Exception:
         pose = None
+      try:
+        measured = measured_fix(sm, time.monotonic())
+      except (AttributeError, KeyError, TypeError, ValueError):
+        measured = None
       with self.lock:
-        self.pose = pose
+        self.pose, self.measured = pose, measured
       time.sleep(.1)
 
 
@@ -149,6 +191,8 @@ def near(pose, x, y):
 
 def register(app, directory=None, reader=None):
   reader = reader or PoseReader()
+  if hasattr(reader, 'sr_fix'):
+    app['sr_measured_fix'] = reader.sr_fix
   tiles = SceneTiles(directory if directory is not None else Path(CARROT_DATA_DIR) / 'maps')
 
   async def pose(_request):

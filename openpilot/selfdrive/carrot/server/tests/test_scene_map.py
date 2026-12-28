@@ -177,3 +177,27 @@ def test_the_position_stays_while_creeping_and_without_reception(monkeypatch):
   heading.blind = scene_pose.BLIND + 1  # not for ever
   clock[0] += .1
   assert scene_map.sample(sm, heading, lambda _: None, lambda _: None) is None
+
+
+def test_sr_receiver_quality_expiry_and_no_dead_reckoning(monkeypatch):
+  class Messages(dict):
+    valid = {'gpsLocation': True, 'gpsLocationExternal': True}
+    recv_time = {'gpsLocation': 9.9, 'gpsLocationExternal': 9.8}
+    logMonoTime = {'gpsLocation': 9900000000, 'gpsLocationExternal': 9800000000}
+
+  gps = dict(latitude=25., longitude=121., speed=18., bearingDeg=55., bearingAccuracyDeg=4.,
+             horizontalAccuracy=4., unixTimestampMillis=1234567890000, hasFix=True)
+  sm = Messages(gpsLocation=SimpleNamespace(**gps), gpsLocationExternal=SimpleNamespace(**gps))
+  reader = scene_map.PoseReader()
+  reader.thread = object()  # No background subscriber in a deterministic test.
+  reader.measured = scene_map.measured_fix(sm, 10.)
+  monkeypatch.setattr(scene_map.time, 'monotonic', lambda: 10.1)
+  assert reader.sr_fix()['receiver'] == 'gpsLocation'
+  assert reader.sr_fix()['ageMs'] == 200
+  sm['gpsLocation'].horizontalAccuracy = 40.
+  assert scene_map.measured_fix(sm, 10.)[1]['receiver'] == 'gpsLocationExternal'
+  sm['gpsLocationExternal'].hasFix = False
+  assert scene_map.measured_fix(sm, 10.) is None
+  reader.pose = {'estimated': True}
+  monkeypatch.setattr(scene_map.time, 'monotonic', lambda: 12.)
+  assert reader.sr_fix() is None

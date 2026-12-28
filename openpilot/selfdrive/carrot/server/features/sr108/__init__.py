@@ -246,6 +246,10 @@ class Service:
             if (result.get('error') and result['error'] != 'occupied') or result.get('state') in ('end', 'arrived', 'amap', 'closed'):
               self.feed.release(owner)
               plan = None
+          elif req['op'] == 'gps116' and channel and plan is None:
+            # Only the paired channel may ask for a raw fix. Share the cockpit's on-demand reader.
+            read = request.app.get('sr_measured_fix')
+            result = {'fix': read() if read else None}
           elif req['op'] == 'display113' and channel and plan is None:
             result = await asyncio.to_thread(self.display_prefs, req)
           elif req['op'] == 'traffic_settings' and channel and plan is None:

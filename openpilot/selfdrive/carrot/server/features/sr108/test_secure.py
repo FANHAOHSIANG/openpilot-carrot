@@ -24,6 +24,8 @@ class Secure(unittest.IsolatedAsyncioTestCase):
       key = bytes.fromhex(rotate(key_path))
       self.assertEqual(key_path.stat().st_mode & 0o777, 0o600)
       app = web.Application()
+      measured = Mock(return_value={'receiver': 'gpsLocation', 'ageMs': 180})
+      app['sr_measured_fix'] = measured
       with patch.object(secure, 'KEY_FILE', key_path):
         register(app, Path(tmp))
       async with TestClient(TestServer(app)) as client:
@@ -43,6 +45,12 @@ class Secure(unittest.IsolatedAsyncioTestCase):
           await ws.send_str(pack(prefix, n, req))
           raw = base64.b64decode(await ws.receive_str())
           return json.loads(secure.crypt(key, (prefix+'s/'+str(n)).encode(), raw, False))
+
+        ws, prefix = await open_session()
+        sample_reply = await exchange(ws, prefix, 1, dict(id=1, op='gps116'))
+        self.assertEqual(sample_reply['fix'], measured.return_value)
+        measured.assert_called_once_with()
+        await ws.close()
 
         status = dict(id=1, op='status')
         ws, prefix = await open_session()
