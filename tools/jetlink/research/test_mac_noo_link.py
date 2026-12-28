@@ -31,6 +31,25 @@ def test_wire_diagnostic_cannot_mark_ready():
   assert result['reconnect_checked'] and result['inner_protocol'] == 2 and result['outer_protocol'] == 3
 
 
+def test_private_worker_preflight_is_discarded():
+  session = link.LocalSession(*graphs())
+  try:
+    session.warm_worker()
+    assert session.warm_counts == (41, 41, 6)
+    assert session.previous is None and not session.greeted and not session.selected
+    assert session.policy.last_route is None
+    assert all(not session.policy.turn.host_input(k).any() for k in m.HISTORY)
+    with pytest.raises(link.LinkError):
+      session.warm_worker()
+    start(session)
+    assert json.loads(session.handle(link.STATE, 3, b'')) == dict(frames=0, turn=0, curb=0, ready_for_driving=False)
+    reply = session.handle(link.INFER, 4, request(session.spec, route=0))
+    assert not np.frombuffer(reply, '<f4', offset=P.INFER_RESP_SIZE)[px.PREFIX:].any()
+    assert json.loads(session.handle(link.STATE, 5, b'')) == dict(frames=1, turn=1, curb=0, ready_for_driving=False)
+  finally:
+    session.close()
+
+
 def test_end_to_end_with_fixture_graphs():
   previous = px.CAPABILITY, px.WIRE, px.V8
   spec, stock, turn, curb = graphs()

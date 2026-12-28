@@ -30,6 +30,7 @@ CAP = 'carrot_mac_noo_v8_replay_v1'
 HEADER = struct.Struct('<III')
 HELLO, ENGINE, INFER, STATE = P.Msg.HELLO_REQ, P.Msg.ENGINE_REQ, P.Msg.INFER_REQ, P.Msg.STATE_REQ
 LIMITS = {HELLO: 65536, ENGINE: 65536, INFER: 4 << 20, STATE: 0}
+WARMUP_FRAMES = 41
 
 
 def exact(sock, size):
@@ -95,6 +96,7 @@ class LocalSession:
       self.queues = m.make_queues(spec, self.inputs)
       self.policy = m.MacNOO(spec, engine, turn, curb)
     self.total = self.last_seq = 0
+    self.warm_counts = (0, 0, 0)
     self.reset()
 
   def reset(self):
@@ -108,6 +110,28 @@ class LocalSession:
     self.reset()
     if self.policy:
       self.policy.close()
+
+  def warm_worker(self):
+    """Prepare the local worker before PX42, then discard every synthetic prediction."""
+    if self.total or self.last_seq or self.greeted:
+      raise LinkError('Preflight must precede HELLO')
+    if self.policy is None:
+      return
+    spec, nav = self.spec, m.Navigation()
+    image = np.zeros(spec.warped_shape, np.uint8)
+    try:
+      for i in range(WARMUP_FRAMES):
+        packed = m.packet(nav, spec, i, 1 if i >= 35 else 0, 10 if i >= 35 else 0)
+        header = P.pack_infer_req(i, int(P.Flag.RESET_QUEUES) if i == 0 else 0)
+        response = self.infer(b''.join((header, image, *px.compact_noo(memoryview(packed).cast('B'), spec))))
+        row = np.frombuffer(response, '<f4', offset=P.INFER_RESP_SIZE)
+        if i == WARMUP_FRAMES - 1 and row[px.PREFIX] != 2:
+          raise LinkError('No forecast during preflight')
+      self.warm_counts = self.total, self.policy.turn.calls, self.policy.curb.calls
+      if self.warm_counts != (WARMUP_FRAMES, WARMUP_FRAMES, WARMUP_FRAMES - 35):
+        raise LinkError('Incomplete worker preflight')
+    finally:
+      self.reset()
 
   def handle(self, kind, seq, payload):
     try:
@@ -131,8 +155,9 @@ class LocalSession:
       if not self.selected:
         raise LinkError('Engine request required')
       if kind == STATE:
-        return encode(dict(frames=self.total, turn=self.policy.turn.calls if self.policy else 0,
-                           curb=self.policy.curb.calls if self.policy else 0, ready_for_driving=False))
+        frames, turn, curb = self.warm_counts
+        return encode(dict(frames=self.total - frames, turn=self.policy.turn.calls - turn if self.policy else 0,
+                           curb=self.policy.curb.calls - curb if self.policy else 0, ready_for_driving=False))
       return self.infer(payload)
     except Exception:
       self.reset()
@@ -166,11 +191,13 @@ class LocalSession:
     return P.pack_infer_resp(frame, P.Status.OK, 0, queued, elapsed) + reply.astype('<f4', copy=False).tobytes()
 
 
-def serve(sock, session):
+def serve(sock, session, *, preflight=False):
   try:
     if sock.family != socket.AF_UNIX or sock.type != socket.SOCK_STREAM:
       raise LinkError('Local stream required')
     sock.settimeout(60.)
+    if preflight:
+      session.warm_worker()
     sock.sendall(b'PX42')  # Process readiness only. NOO has its own HELLO.
     while True:
       kind, seq, size = HEADER.unpack(exact(sock, HEADER.size))
@@ -356,6 +383,7 @@ def external(relay, model, folder, sr108=None):
     child.close()
     try:
       result = replay(sock, m.pinned_spec(), models=folder is not None, sr108=sr108)
+      result['worker_warmup_frames'] = WARMUP_FRAMES if folder else 0
       sock.sendall(HEADER.pack(0, 0, 0))
       if process.wait(timeout=10):
         raise LinkError('Relay did not exit cleanly')
@@ -383,7 +411,7 @@ def main():
   if args.worker:
     with socket.socket(fileno=0) as sock:
       def work(spec, *graphs):
-        serve(sock, LocalSession(spec, *graphs))
+        serve(sock, LocalSession(spec, *graphs), preflight=True)
         return {}
       if args.bundle:
         m.run(args.model, args.bundle, execute=work)
