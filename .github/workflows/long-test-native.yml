@@ -31,13 +31,15 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends capnproto clang ffmpeg libegl1 libegl-mesa0 libgl1-mesa-dri libgles2 dbus-daemon
+          sudo apt-get install -y --no-install-recommends capnproto clang ffmpeg libegl1 libegl-mesa0 libgl1-mesa-dri libgles2 dbus-daemon python3-aiohttp python3-pytest
       - name: Build the renderer against Long Test schemas
         if: matrix.part == 'onroad'
         working-directory: openpilot/selfdrive/ui/onroad_native
         run: |
           rustup toolchain install
           cargo test --workspace --locked --offline
+          cd ../../../..
+          PYTHONPATH=. /usr/bin/python3 -m pytest -c /dev/null -q --noconftest openpilot/selfdrive/ui/tests/test_{native_host,renderer_select,onroad_build}.py openpilot/common/tests/test_display_scheduling.py
       - name: Test Web and compile the cereal reader
         if: matrix.part == 'webapp'
         working-directory: openpilot/selfdrive/carrot/webapp

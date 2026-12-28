@@ -66,7 +66,7 @@ const WORDS: [[&str; COUNT]; 25] = [
     ["TAKE CONTROL IMMEDIATELY", "SOFORT DIE KONTROLLE ÜBERNEHMEN", "REPRENEZ IMMÉDIATEMENT LE CONTRÔLE", "ASSUMA O CONTROLE IMEDIATAMENTE", "TOME EL CONTROL INMEDIATAMENTE", "HEMEN KONTROLÜ DEVRALIN", "КЕРМУЙТЕ НЕГАЙНО", "เข้าควบคุมทันที", "請立刻接手控制", "请立即接管控制", "즉시 수동 조작하세요", "すぐに手動介入してください"],
     ["System Unresponsive", "System reagiert nicht", "Système non réactif", "Sistema sem resposta", "Sistema sin respuesta", "Sistem Yanıt Vermiyor", "Система не реагує", "ระบบไม่ตอบสนอง", "系統無回應", "系统无响应", "시스템 응답 없음", "システムが応答しません"],
     ["Reboot Device", "Gerät neu starten", "Redémarrer l'appareil", "Reiniciar Dispositivo", "Reiniciar dispositivo", "Cihazı Yeniden Başlat", "Перезавантажте пристрій", "รีบูตอุปกรณ์", "重新啟動裝置", "重启设备", "장치 재시작", "デバイスを再起動"],
-    ["Car in Blindspot", "Car in Blindspot", "Car in Blindspot", "Car in Blindspot", "Car in Blindspot", "Car in Blindspot", "Car in Blindspot", "Car in Blindspot", "Car in Blindspot", "盲区检测到车辆", "사각지대에 차량이 감지되니 대기하세요", "Car in Blindspot"],
+    ["Car in Blindspot", "Car in Blindspot", "Car in Blindspot", "Car in Blindspot", "Car in Blindspot", "Car in Blindspot", "Car in Blindspot", "Car in Blindspot", "盲點有車輛", "盲区检测到车辆", "사각지대에 차량이 감지되니 대기하세요", "Car in Blindspot"],
 ];
 
 /// 충격 안내. 한국어 말고는 아직 번역이 없어 영어로 나온다.
