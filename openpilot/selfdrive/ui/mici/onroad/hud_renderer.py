@@ -15,11 +15,12 @@ from openpilot.selfdrive.carrot.deceleration_source import (
 # from openpilot.selfdrive.ui.mici.onroad.torque_bar import TorqueBar # 아이콘에 토크 적용: 토크바 미사용
 from openpilot.selfdrive.ui.mici.onroad import blend_colors
 from openpilot.selfdrive.ui.steering_source import steering_badge
+from openpilot.common.jetlink_display import localize_jetlink_display
+from openpilot.system.ui.lib.multilang import multilang
 from openpilot.selfdrive.ui.ui_state import ui_state, UIStatus
 from openpilot.system.hardware.usbgpu import usbgpu_badge_state
 from openpilot.system.ui.lib.application import gui_app, FontWeight
-from openpilot.common.jetlink_display import localize_jetlink_display
-from openpilot.system.ui.lib.multilang import multilang, tr
+from openpilot.system.ui.lib.multilang import tr
 from openpilot.selfdrive.car.parallax_auto import OFF
 from openpilot.selfdrive.carrot.cruise_display import carrot_cruise_color
 from openpilot.system.ui.lib.text_measure import measure_text_cached

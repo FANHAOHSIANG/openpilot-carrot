@@ -30,6 +30,7 @@ def produce():
   flags={'IsOffroad':True,'IsOnroad':False}
   p.params=NS(get=lambda key:stored[key].encode() if key in stored else None,get_bool=flags.__getitem__)
   p.mac_display=True
+  p.jetson_display=False
   scenes=[]
   p.mac_scene=NS(update=lambda record,active,now:scenes.append(active))
   p.cached={};p.settings={};p.next_send=0.;p.next_params=0.

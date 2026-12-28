@@ -77,7 +77,7 @@ def test_snapshot_sends_fresh_instrument_sign_after_updating_submaster(monkeypat
   builder.sm = sm
   flags = {'IsOnroad': True, 'IsOffroad': False}
   builder.params = SimpleNamespace(get_bool=flags.__getitem__)
-  builder.mac_display = False
+  builder.mac_display = builder.jetson_display = False
   scenes = []
   builder.mac_scene = SimpleNamespace(update=lambda record, active, now: scenes.append(active))
   builder.cached = {}
@@ -127,3 +127,50 @@ def test_warp_threshold_keys_use_only_existing_display_params():
   assert p.HUD_MESSAGE == 0x4000
   assert p.HUD_CAPABILITY == 'carrot_hud_v1'
   assert p.MAX_HUD_BYTES == 512 * 1024
+
+
+def test_eyes_only_for_connected_jetson_panel_in_fresh_drive(monkeypatch):
+  from openpilot.selfdrive.carrot.cluster import usb_dm
+
+  class Stream(dict):
+    pass
+
+  marker = (.3, "DM FACE", 0, 0, .9, .9)
+  calls = []
+  def source():
+    calls.append("created")
+    return SimpleNamespace(sample=lambda: marker)
+
+  monkeypatch.setattr(usb_dm, 'EyeSource', source)
+  builder = object.__new__(p.SnapshotBuilder)
+  sm = builder.sm = Stream(carState=SimpleNamespace(gearShifter='drive'))
+  sm.valid, sm.alive, sm.recv_time = {'carState': True}, {'carState': True}, {'carState': 10.}
+  flags = {'IsOnroad': True}
+  builder.params = SimpleNamespace(get_bool=flags.__getitem__)
+  builder.jetson_display = False
+  assert builder._drive_eyes(10.) is None
+  builder.jetson_display = True
+  for gear in ('park', 'reverse', 'neutral'):
+    sm['carState'].gearShifter = gear
+    assert builder._drive_eyes(10.) is None
+  sm['carState'].gearShifter = 'drive'
+  for field, key in ((sm.alive, 'carState'), (sm.valid, 'carState'), (flags, 'IsOnroad')):
+    field[key] = False
+    assert builder._drive_eyes(10.) is None
+    field[key] = True
+  assert builder._drive_eyes(9.) is None and builder._drive_eyes(10.5) is None
+  assert calls == []
+  assert builder._drive_eyes(10.1) == builder._drive_eyes(10.2) == marker
+  assert calls == ['created']
+  builder.jetson_display = False
+  assert builder._drive_eyes(10.3) is None and builder.eyes is None
+
+
+def test_optional_eyes_never_evict_mac_or_navigation_data():
+  record = {'formosa_v2': {'road': [1]}, 'mac_scene_v1': [2], 'steering_source': 'PX',
+            'nav_map_preview': 'test', 'events': {'navRoute': ''}}
+  record['events']['navRoute'] = 'a' * (96 * 1024 - len(p.encode_snapshot(record)))
+  expected = p.encode_snapshot(record)
+  packet = dict(record, dm_eyes=[.3, 'DM FACE', 0, 0, .9, .9])
+  assert p.encode_snapshot(packet) == expected and len(expected) == 96 * 1024
+  assert 'dm_eyes' in packet
