@@ -15,6 +15,8 @@ from .offline_route import OfflineRouter, STYLES, turn_text
 from .places import Places
 from .guidance import Feed, Plan
 from . import secure
+from openpilot.selfdrive.carrot import sr_pair
+import json
 from .automatic import AutoCheck
 from .traffic import Traffic, OnRoute, apply_choices
 
@@ -79,13 +81,37 @@ class Service:
     self.waiter = None
     self.idle = None
 
+  def display_prefs(self, req):
+    # Only called over the authenticated channel. Never persist trip or GNSS data.
+    path = self.key_path.with_name('sr113-display.json')
+    flags = ('light','overhead','show3d','showCars','showPrediction','lite','stable','road106','lanes113')
+    def clean(obj):
+      if not isinstance(obj,dict):
+        raise ValueError()
+      prefs = {k:obj[k] for k in flags if type(obj.get(k)) is bool}
+      zoom = obj.get('zoom')
+      if type(zoom) in (int,float) and .65 <= zoom <= 2.4:
+        prefs['zoom'] = zoom
+      return prefs
+    if 'prefs' in req:
+      prefs = clean(req['prefs'])
+      if not prefs:
+        raise ValueError()
+      sr_pair.replace(path,json.dumps(prefs).encode())
+    else:
+      try:
+        prefs = clean(json.loads(path.read_bytes()))
+      except (OSError,ValueError):
+        prefs = {}
+    return {'prefs':prefs}
+
   def rest(self):
     if not self.lock.locked():
       self.router.close()
 
   async def handle(self, app, req):
     op = req['op']
-    if op in ('status','choices','route') and req.get('traffic') is True:
+    if op in ('choices','route') and req.get('traffic') is True:
       self.traffic.start(app.get('http'))
     if op == 'status':
       return dict(await asyncio.to_thread(self.data.status), roadState=self.traffic.status())
@@ -220,6 +246,8 @@ class Service:
             if (result.get('error') and result['error'] != 'occupied') or result.get('state') in ('end', 'arrived', 'amap', 'closed'):
               self.feed.release(owner)
               plan = None
+          elif req['op'] == 'display113' and channel and plan is None:
+            result = await asyncio.to_thread(self.display_prefs, req)
           elif req['op'] == 'traffic_settings' and channel and plan is None:
             self.traffic.configure(req)
             self.traffic.start(request.app.get('http'))

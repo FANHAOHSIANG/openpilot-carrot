@@ -247,10 +247,14 @@ class Traffic:
     self.tdx = 'idle'
     self.saved = self.profile_count = 0
 
+  def interval(self):
+    # SR112 installations keep 60s until the owner selects economy.
+    return 120 if self.config.get('mode') == 'tdx' and self.config.get('interval') == 120 else 60
+
   def status(self):
     now = time.time()
     fresh = [name for name,_,data in self.sources if any(0 <= now-t < TTL for _,t in data.values())]
-    return dict(mode=self.config.get('mode'),state='live' if fresh else self.state if self.state != 'live' else 'stale',
+    return dict(interval=self.interval(), mode=self.config.get('mode'),state='live' if fresh else self.state if self.state != 'live' else 'stale',
                 sources=fresh,tdx=self.tdx,profile_count=self.profile_count)
 
   def configure(self, data):
@@ -259,6 +263,12 @@ class Traffic:
       raise ValueError()
     config = {'mode':mode}
     if mode=='tdx':
+      interval = data.get('interval', 60)
+      if type(interval) is not int or interval not in (60, 120):
+        raise ValueError()
+      config['interval'] = interval
+      if data.get('reuse') is True and self.config.get('mode') == 'tdx':
+        data = self.config
       for key in ('client_id','client_secret'):
         value = data.get(key,'')
         if not isinstance(value,str) or not 1 <= len(value.strip()) <= 256 or not value.strip().isascii():
@@ -280,12 +290,29 @@ class Traffic:
     self.token = doc['access_token']
     return self.token
 
+  async def geometry(self, http, url, name, token):
+    # Only cache validated public geometry. Credentials, destinations and live speeds never enter this file.
+    path = self.path.with_name('section-' + name + '.cache')
+    if token:
+      try:
+        st = path.stat()
+        age = time.time() - st.st_mtime
+        if 0 <= age < 86400 and st.st_size <= 32*1024*1024:
+          return time.monotonic()-age, await asyncio.to_thread(lambda: build(path.read_bytes()))
+      except (OSError, ValueError, TypeError, KeyError, AttributeError, ET.ParseError):
+        pass
+    raw = await download(http, url, token)
+    grid = await asyncio.to_thread(build, raw)
+    if token:
+      with contextlib.suppress(OSError):
+        await asyncio.to_thread(sr_pair.replace, path, raw)
+    return time.monotonic(), grid
+
   async def source(self,http,name,token=None):
     urls = [TDX+k+'/'+name+'?$format=JSON' for k in ('SectionShape','Live')] if token else [
       PUBLIC+'SectionShape.xml',PUBLIC+'LiveTraffic.xml']
     if name not in self.grids or time.monotonic()-self.grids[name][0]>=86400:
-      grid = await asyncio.to_thread(build,await download(http,urls[0],token))
-      self.grids[name] = time.monotonic(),grid
+      self.grids[name] = await self.geometry(http,urls[0],name,token)
     values = await asyncio.to_thread(speeds,await download(http,urls[1],token),time.time())
     if not values:
       raise ValueError('no fresh data')
@@ -314,7 +341,7 @@ class Traffic:
         with contextlib.suppress(OSError,sqlite3.Error):
           self.profile_count = await asyncio.to_thread(accumulate,self.path.with_name('traffic-hours.db'),self.sources)
     finally:
-      self.retry = time.monotonic()+60
+      self.retry = time.monotonic()+self.interval()
 
   def start(self,http):
     if http and self.config['mode']!='off' and time.monotonic()>=self.retry and (not self.task or self.task.done()):
