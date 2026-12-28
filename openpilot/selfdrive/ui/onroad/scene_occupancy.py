@@ -22,10 +22,10 @@ def camera_clock():
   return time.monotonic()
 
 
-def read_surface(now):
+def read_surface(now, *, source=None):
   from openpilot.selfdrive.ui.onroad.scene_depth import BAND_LIMIT, POINT_LIMIT, Surface
   try:
-    with PACKET.open('rb') as f:
+    with (PACKET if source is None else source).open('rb') as f:
       packet = json.loads(f.read(16384))
     stamp, eof, frame = packet['stamp'], packet['bootEof'], packet.get('frame', -1)
     if type(frame) is not int or type(eof) is not int:
@@ -153,7 +153,7 @@ class SceneOccupancy:
     self.next_frame = stamp + (2.5 if self.idle_cores else .45)
     self.job = self.pool.submit(self.infer, bgr, inverse, height, roi, stamp, boot_eof, self.generation, frame_id, motion)
 
-  def infer(self, bgr, inverse, height, roi, stamp, boot_eof, generation, frame_id=-1, motion=None):
+  def predict(self, bgr, boot_eof):
     if self.session is None:
       if self.idle_cores:
         idle_depth_worker(self.idle_cores)
@@ -174,12 +174,18 @@ class SceneOccupancy:
       options.add_session_config_entry('session.intra_op.allow_spinning', '0')
       self.session = ort.InferenceSession(str(MODEL), sess_options=options, providers=['CPUExecutionProvider'])
     if not 0 <= camera_clock()-boot_eof*1e-9 < MAX_AGE:
-      return False
+      return None
     rgb = bgr[:, :, ::-1].astype(np.float32) / 255.
     rgb -= np.array([.485, .456, .406], dtype=np.float32)
     rgb /= np.array([.229, .224, .225], dtype=np.float32)
     batch = np.ascontiguousarray(rgb.transpose(2,0,1)[None])
-    occupied, visible_free = self.session.run(['occupied', 'visible_free'], {'rgb': batch})
+    return self.session.run(['occupied', 'visible_free'], {'rgb': batch})
+
+  def infer(self, bgr, inverse, height, roi, stamp, boot_eof, generation, frame_id=-1, motion=None):
+    grids = self.predict(bgr, boot_eof)
+    if grids is None:
+      return False
+    occupied, visible_free = grids
     from openpilot.selfdrive.ui.onroad.scene_depth import reconstruct
     ground = []
     cells, points, bands = reconstruct(occupied, visible_free, inverse, height, roi, ground=ground)

@@ -152,19 +152,17 @@ class CockpitDetector:
   def __init__(self, detector):
     self.detector = detector
     self.spare = False
-    self.anchor = None
+    self.anchors = {}
 
   def _reobserve(self, frame, boxes):
-    # Only an actual ROAD detection may start or renew a search. A WIDE
-    # exposure cannot supply the pixels, timebase or colour for this lens.
+    # Never transfer image pixels or a lamp colour across different lenses.
     from openpilot.selfdrive.ui.onroad.scene_signals import refreshed_boxes, signal_housings
 
     def lit(image, box):
       return any(lamp[0] != 'unknown' for _, lamp in signal_housings(image, [box]))
 
     lights = [box for kind, box in boxes if kind == 'traffic light']
-    anchor = self.anchor
-    self.anchor = None
+    anchor = self.anchors.pop(frame.name, None)
     if len(lights) > 1:
       return boxes
     if lights:
@@ -173,13 +171,13 @@ class CockpitDetector:
       if not (0 < x < x+w < 1 and 0 < y < y+h < .58 and 1.45*h*ih <= w*iw <= 5*h*ih):
         return boxes
       if lit(frame.image, lights[0]):
-        self.anchor = (frame.frame, frame.stamp, frame.boot_eof, frame.image.copy(), lights)
+        self.anchors[frame.name] = (frame.frame, frame.stamp, frame.boot_eof, frame.image.copy(), lights)
         return boxes
     if anchor is None:
       return boxes
     number, stamp, eof, previous, reference = anchor
     dt = frame.stamp-stamp
-    if not (frame.frame > number and 0 < dt <= .32 and 0 < frame.boot_eof-eof <= 320_000_000 and
+    if not (previous.shape == frame.image.shape and frame.frame > number and 0 < dt <= .32 and 0 < frame.boot_eof-eof <= 320_000_000 and
             abs(dt-(frame.boot_eof-eof)*1e-9) < .06):
       return boxes
     # Re-use the existing unique, high-contrast template match. Re-sample
@@ -200,7 +198,7 @@ class CockpitDetector:
       overlap = max(0, min(a+w, x+dw)-max(a, x))*max(0, min(b+h, y+dh)-max(b, y))
       if overlap < .65*max(w*h, dw*dh):
         return boxes
-    self.anchor = anchor
+    self.anchors[frame.name] = anchor
     return [(k, box) for k, box in boxes if k != 'traffic light'] + [('traffic light', matches[0])]
 
   def detect_frame(self, frame):
@@ -222,10 +220,10 @@ class CockpitDetector:
         if box is None:
           continue
       checked.append((kind, box))
-    if frame.name != 'road':
+    if frame.name not in ('road', 'wide'):
       return checked
     if frame.mixed_lamp or not spare or not 0 <= time.monotonic() - frame.stamp < .2:
-      self.anchor = None
+      self.anchors.pop(frame.name, None)
       return checked
     return self._reobserve(frame, checked)
 
@@ -261,14 +259,17 @@ def main():
   from msgq.visionipc import VisionIpcClient, VisionStreamType
   from openpilot.cereal import messaging
   from openpilot.selfdrive.ui.onroad import scene_objects as scene, scene_yolo_preview as preview
-  from openpilot.selfdrive.ui.onroad.scene_occupancy import SceneOccupancy, camera_clock
+  from openpilot.selfdrive.ui.onroad.scene_occupancy import camera_clock
   from openpilot.selfdrive.ui.onroad.scene_parking import ParkingWatch
+  from .sr108.wide116 import CockpitSpace
+  from .sr108.tracks116 import DisplayTracks
 
   cv2.setNumThreads(1)
   detector = CockpitDetector(scene.RoadDetector(threads=1))
   budget = scene.SceneCpuBudget(cores)
   sm = messaging.SubMaster(['liveCalibration', 'deviceState', 'roadCameraState', 'wideRoadCameraState', 'carState', 'livePose'])
-  parking, occupancy = ParkingWatch(), SceneOccupancy(idle_cores=cores)
+  parking, occupancy = ParkingWatch(), CockpitSpace(idle_cores=cores)
+  tracks = DisplayTracks()
   lenses = [scene.Lens(name, VisionIpcClient('camerad', stream, True), signals=True)
             for name, stream in (('road', VisionStreamType.VISION_STREAM_ROAD), ('wide', VisionStreamType.VISION_STREAM_WIDE_ROAD))]
   for lens in lenses:
@@ -279,9 +280,11 @@ def main():
     now = time.monotonic()
     occupancy.poll(now, viewer=space_wanted(params))
     if not sm.valid['deviceState'] or not budget.available(sm['deviceState'].cpuUsagePercent, sm.logMonoTime['deviceState'] * 1e-9, now):
+      occupancy.spare = False
       continue
     occupancy.admitted = budget.spare(sm['deviceState'].cpuUsagePercent, sm.logMonoTime['deviceState'] * 1e-9, now)
     detector.spare = occupancy.admitted and sum(100-sm['deviceState'].cpuUsagePercent[i] for i in cores) > 110
+    occupancy.spare = detector.spare and space_wanted(params)
     parking.tick(sm, now)
     # Acquire both images before inference. combine() rejects pairs over 80 ms apart.
     frames = [(lens, lens.capture(sm, occupancy)) for lens in lenses]
@@ -298,8 +301,11 @@ def main():
     budget.completed('cpu', now, finished)
     if observations and wanted(params):
       packet = scene.combine(observations)
+      tracks.annotate(packet, [f for f, _, _ in observations])
       if scene.fresh_packet(packet, finished, camera_clock()):
         publish(scene.PACKET, packet)
+    else:
+      tracks.reset()
 
 
 if __name__ == '__main__':

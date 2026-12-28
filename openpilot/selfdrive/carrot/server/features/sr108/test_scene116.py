@@ -12,7 +12,10 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
 from openpilot.selfdrive.ui.onroad import scene_depth, scene_objects as scene, scene_occupancy as occ
-from .. import cockpit_vision as worker, environment_model
+if __package__ == 'sr108':  # Standalone SR replay, without the vehicle server
+  import cockpit_vision as worker, environment_model
+else:
+  from .. import cockpit_vision as worker, environment_model
 from .scene116 import instruments, observations, snapshot
 
 
@@ -112,7 +115,7 @@ class CockpitSignals(unittest.TestCase):
     frame = NS(name='road', image=image, stamp=time.monotonic())
     self.assertEqual(detector.detect_frame(frame), [('car', gate)])
     self.assertTrue(frame.mixed_lamp)
-    self.assertIsNone(detector.anchor)
+    self.assertNotIn('road', detector.anchors)
 
   def test_template_needs_new_pixels_and_matching_clocks(self):
     image = np.zeros((100, 160, 3), np.uint8)
@@ -136,6 +139,10 @@ class CockpitSignals(unittest.TestCase):
     expose('road', 7, 13, 13, image, True)
     self.assertFalse(expose('road', 8, 13.1, 13.1, np.zeros_like(image), False))
     self.assertFalse(expose('road', 9, 13.2, 13.2, image, False))
+    self.assertTrue(expose('wide', 10, 14, 14, image, True))
+    self.assertFalse(expose('road', 11, 14.05, 14.05, image, False))
+    self.assertTrue(expose('wide', 12, 14.2, 14.2, image, False))
+    self.assertFalse(expose('wide', 13, 14.33, 14.33, image, False))
 
   def test_mixed_uses_capture_time_and_pair_window(self):
     now = 31.

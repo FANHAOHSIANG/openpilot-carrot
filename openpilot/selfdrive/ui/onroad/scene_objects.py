@@ -259,11 +259,18 @@ def cockpit_classifications(now, *, with_stamp=False, with_lenses=False, warning
     boot = camera_clock()
     # Keep the cockpit warning separate from all located heads. The oldest
     # paired exposure sets the deadline, including across suspend.
-    mixed = packet.get('mixedLamp') is True and fresh_packet(packet, now, boot)
-    if mixed and warnings is not None:
+    fresh = fresh_packet(packet, now, boot)
+    mixed = packet.get('mixedLamp') is True and fresh
+    conflict = fresh and packet.get('srLamp') == 'conflict'
+    if fresh and warnings is not None:
       age = max(now - packet['eof']*1e-9, boot - packet['bootEof']*1e-9)
-      warnings['mixedMs'] = max(0, int((.35-age)*1000))
-    heads = {} if mixed else signal_sources(packet, now, boot)
+      if mixed:
+        warnings['mixedMs'] = max(0, int((.35-age)*1000))
+      if packet.get('srLamp') in ('paired', 'handoff', 'conflict') and age < .35:
+        warnings.update(lampTrack=packet['srLamp'], trackMs=int((.35-age)*1000))
+      if packet.get('srBikeTrails') and age < .45:
+        warnings.update(bikes=packet['srBikeTrails'][:8], bikeMs=int((.45-age)*1000))
+    heads = {} if mixed or conflict else signal_sources(packet, now, boot)
     heads = {lens: row for lens, row in heads.items() if 0 <= now-row[0] < .55}
     lights = list(visible_signals(heads, now))
     deadlines = []
@@ -274,7 +281,7 @@ def cockpit_classifications(now, *, with_stamp=False, with_lenses=False, warning
       if stamp+limit > now:
         deadlines.append(stamp+limit)
     light_ttl = int((min(deadlines)-now)*1000) if lights and deadlines else 0
-    if not mixed and not lights and (hint := unlocated_signal(packet, now, boot)):
+    if not (mixed or conflict) and not lights and (hint := unlocated_signal(packet, now, boot)):
       lights = [hint]
       light_ttl = int((.65 - max(now - packet['eof']*1e-9, boot - packet['bootEof']*1e-9))*1000)
     packet = visible_packet(packet, now, boot)
@@ -445,6 +452,9 @@ class Lens:
         occupancy.invalidate()
       elif depth_only or not getattr(occupancy, 'between_detections', False):
         occupancy.offer(buf, stamp, boot_eof, inverse, calib[-1], focal, resized_bgr, frame_id=frame, motion=ego)
+    elif self.name == 'wide' and not (signal_only or depth_only) and hasattr(occupancy, 'offer_wide'):
+      occupancy.offer_wide(buf, stamp, boot_eof, inverse, calib, focal, resized_bgr,
+                           frame_id=frame, motion=(0., 0.) if stopped else ego)
     if depth_only:
       return None
     image = resized_bgr(buf, *preview_size(*size))

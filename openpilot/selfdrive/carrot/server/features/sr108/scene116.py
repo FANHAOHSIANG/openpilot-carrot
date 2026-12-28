@@ -50,6 +50,8 @@ def observations(now, space):
   rows, ttl, heads, lamps, lenses = cockpit_classifications(now, with_lenses=True, warnings=warnings)
   data = dict(objects=rows, ttl=ttl, lamps=heads, lampMs=lamps, lenses=lenses, **warnings)
   if space:
+    from .wide116 import add_wide
+    add_wide(data, now)
     surface = read_surface(now)
     seen = surface.display(now)
     # Don't display an uncompensated surface after moving more than four metres.
@@ -77,9 +79,16 @@ def snapshot(app, req):
     result['meters'] = reader()
   if req.get('scene') is not True:
     return result
-  from ..cockpit_vision import allowed
   params, viewer = app.get('params'), app.get('cockpit_vision')
-  if viewer is None or not allowed(params):
+  # The standalone route observer has no camera worker or vehicle bindings.
+  # Preserve the instruments and skip loading the rest of the web server.
+  if viewer is None:
+    return dict(result, status='disabled')
+  if __package__ == 'sr108':
+    from cockpit_vision import allowed
+  else:
+    from ..cockpit_vision import allowed
+  if not allowed(params):
     return dict(result, status='disabled')
   space = req.get('space') is True
   viewer.watch(params, space=space)

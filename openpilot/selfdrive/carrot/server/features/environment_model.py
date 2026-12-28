@@ -10,7 +10,10 @@ from tempfile import NamedTemporaryFile
 from aiohttp import ClientError, ClientTimeout, web
 
 from openpilot.common.front_occupancy_model import MODEL, NAME, SHA256, SIZE, verify_model
-from .cockpit_vision import space_wanted
+if __package__:
+  from .cockpit_vision import space_wanted
+else:  # Isolated SR desktop runner without vehicle service imports
+  from cockpit_vision import space_wanted
 
 URL = f"https://github.com/TonyBinheWu/sunnypilot/releases/download/formosa-front-occupancy-research-v1/{NAME}"
 
