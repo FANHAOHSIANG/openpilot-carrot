@@ -83,6 +83,38 @@ def publish(path, row):
   tmp.replace(path)
 
 
+class CockpitDetector:
+  """One optional pass for horizontal lights. Only the ROAD lens sees this crop."""
+  def __init__(self, detector):
+    self.detector = detector
+    self.spare = False
+
+  def detect_frame(self, frame):
+    import cv2
+    image = frame.image
+    boxes = self.detector.detect(image)
+    # Give the other lens priority when the main pass is slow. No crop-only
+    # vehicle detections or colour guesses enter the scene.
+    if (frame.name != 'road' or not self.spare or any(k == 'traffic light' for k, _ in boxes)
+        or not 0 <= time.monotonic() - frame.stamp < .145):
+      return boxes
+    h, w = image.shape[:2]
+    x0, y1 = round(.247 * w), round(.472 * h)
+    if x0 < 32 or y1 < 48:
+      return boxes
+    crop = cv2.rotate(image[:y1, x0:w-x0], cv2.ROTATE_90_CLOCKWISE)
+    for kind, (x, y, width, height) in self.detector.detect(crop):
+      if kind != 'traffic light' or not (0 < x < x+width < 1 and 0 < y < y+height < 1):
+        continue
+      # Map the housing back to the unrotated exposure. Tony's colour sampling
+      # and temporal association run on that frame, never on the rotated crop.
+      span = w-2*x0
+      bw, bh = height*span, width*y1
+      if bh >= 5 and 1.45*bh <= bw <= 5*bh:
+        boxes.append((kind, (float((x0+y*span)/w), float((1-x-width)*y1/h), float(bw/w), float(bh/h))))
+    return boxes
+
+
 def main():
   from openpilot.common.params import Params
   params = Params()
@@ -101,7 +133,7 @@ def main():
   from openpilot.selfdrive.ui.onroad.scene_parking import ParkingWatch
 
   cv2.setNumThreads(1)
-  detector = scene.RoadDetector(threads=1)
+  detector = CockpitDetector(scene.RoadDetector(threads=1))
   budget = scene.SceneCpuBudget(cores)
   sm = messaging.SubMaster(['liveCalibration', 'deviceState', 'roadCameraState', 'wideRoadCameraState', 'carState', 'livePose'])
   parking, occupancy = ParkingWatch(), SceneOccupancy(idle_cores=cores)
@@ -117,6 +149,7 @@ def main():
     if not sm.valid['deviceState'] or not budget.available(sm['deviceState'].cpuUsagePercent, sm.logMonoTime['deviceState'] * 1e-9, now):
       continue
     occupancy.admitted = budget.spare(sm['deviceState'].cpuUsagePercent, sm.logMonoTime['deviceState'] * 1e-9, now)
+    detector.spare = occupancy.admitted and sum(100-sm['deviceState'].cpuUsagePercent[i] for i in cores) > 110
     parking.tick(sm, now)
     # Acquire both images before inference. combine() rejects pairs over 80 ms apart.
     frames = [(lens, lens.capture(sm, occupancy)) for lens in lenses]
