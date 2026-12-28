@@ -145,7 +145,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install existing offline validation dependencies
-        run: python -m pip install Cython==3.2.9 setuptools scons pytest pytest-subtests numpy pycapnp cffi setproctitle requests pycryptodome zstandard pyserial parameterized pyzmq jeepney
+        run: python -m pip install Cython==3.2.9 setuptools scons pytest pytest-subtests numpy pycapnp cffi setproctitle requests pycryptodome zstandard pyserial parameterized pyzmq jeepney tqdm scipy
       - name: Build native CAN and Panda safety test hooks (no vehicle I/O)
         shell: bash
         run: |
