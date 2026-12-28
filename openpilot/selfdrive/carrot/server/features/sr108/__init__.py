@@ -64,7 +64,9 @@ def directions(router, points, bearing, style):
         path.append(p)
   if not 2 <= len(path) <= 65000 or not all(map(valid_xy, path)) or not steps:
     raise ValueError('invalid geometry')
-  return {'path': path, 'steps': steps, 'duration': round(route['duration']), 'distance': round(route['distance']), 'style': style}
+  profile = route['legs'][0].get('annotation', {}).get('srProfile', [])
+  return {'path': path, 'steps': steps, 'duration': round(route['duration']), 'distance': round(route['distance']),
+          'style': style, 'profile': profile}
 
 
 class Service:
@@ -118,6 +120,8 @@ class Service:
     if self.lock.locked() or self.data.task and not self.data.task.done():
       return {'error': 'busy'}
     if op == 'install':
+      if self.feed.snapshot().get('state') == 'active':
+        return {'error': 'busy'}
       if req.get('confirm') is not True:
         return {'error': 'confirm'}
       self.rest()
@@ -259,6 +263,18 @@ class Service:
                 result['display'] = {'status': 'unavailable'}
           elif req['op'] == 'display113' and channel and plan is None:
             result = await asyncio.to_thread(self.display_prefs, req)
+          elif req['op'] in ('mapCheck116', 'mapUpdate116') and channel and plan is None:
+            if self.lock.locked() or (self.data.task and not self.data.task.done()) or self.feed.snapshot().get('state') == 'active':
+              result = {'error':'busy'}
+            elif req['op'] == 'mapCheck116':
+              async with self.lock:
+                result = await self.data.check(request.app['http'])
+            elif req.get('confirm') is True and self.data.offer and self.data.offer == req.get('offer'):
+              self.rest()
+              self.data.start(request.app['http'], newer=True)
+              result = {'stage':'downloading'}
+            else:
+              result = {'error':'confirm'}
           elif req['op'] == 'traffic_settings' and channel and plan is None:
             self.traffic.configure(req)
             self.traffic.start(request.app.get('http'))

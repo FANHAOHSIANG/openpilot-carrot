@@ -37,7 +37,7 @@ class AutoCheck:
       guide = self.feed.data['naviV2']['guidanceCurrent']
       if guide.get('turnType') != sample['v2_turn']:
         return {'status': 'checking'}
-    return {k: sample[k] for k in ('status', 'gap_m', 'lateral_m', 'accuracy_m', 'speed_kph') if k in sample}
+    return {k: sample[k] for k in ('status', 'gap_m', 'lateral_m', 'accuracy_m', 'speed_kph', 'n16_command', 'shadow') if k in sample}
 
   async def run(self):
     proc = None

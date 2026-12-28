@@ -73,7 +73,11 @@ def complete(response, edges, language):
     for banner in step.get('bannerInstructions', []):
       if banner['primary'].get('text') in (None, '', sentence):
         banner['primary']['text'] = turn_text(banner['primary'], language)
-  leg['annotation'] = {'maxspeed': speed_limits(edges, points)}
+  if __package__:
+    from .shadow116 import compressed_edges
+  else:  # OfflineRouter starts this script in a separate process.
+    from shadow116 import compressed_edges
+  leg['annotation'] = {'maxspeed': speed_limits(edges, points), 'srProfile': compressed_edges(edges, points)}
   return response
 
 
@@ -99,7 +103,7 @@ def compute(actor, points, bearing, language, style='fast', stops=False):
     # The route is already on the roads, so its edges only have to be walked.
     edges = json.loads(actor.trace_attributes(json.dumps({
       'shape': [{'lat': lat, 'lon': lon} for lon, lat in shape], 'costing': 'auto', 'shape_match': 'walk_or_snap',
-      'filters': {'attributes': ['edge.speed_limit', 'edge.begin_shape_index', 'edge.end_shape_index'], 'action': 'include'}})))['edges']
+      'filters': {'attributes': ['edge.speed_limit', 'edge.road_class', 'edge.use', 'edge.begin_shape_index', 'edge.end_shape_index'], 'action': 'include'}})))['edges']
   except Exception:  # noqa: BLE001 - the limits are an extra, the route is complete without them
     pass
   return complete(response, edges, language)

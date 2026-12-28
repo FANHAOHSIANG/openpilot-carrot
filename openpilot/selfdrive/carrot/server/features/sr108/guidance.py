@@ -62,6 +62,8 @@ class Plan:
     path, self.steps = plan['path'], plan['steps']
     self.token = uuid.uuid4().hex
     self.geometry = {'path': path, 'steps': self.steps}
+    if plan.get('profile'):
+      self.geometry['profile'] = plan['profile']
     self.metres = [0.]
     for a, b in zip(path, path[1:]):
       segment = math.hypot((b[0]-a[0])*111320*math.cos(math.radians(b[1])), (b[1]-a[1])*110900)

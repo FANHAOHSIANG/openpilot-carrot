@@ -119,6 +119,22 @@ class Places:
       for row in self.addresses(city, district, street, None):
         row.update(accuracy='approximate', match_confidence='street')
         found.append(row)
+    if number and not found and city and district:
+      # One spelling difference in the road name only. Keep the entire
+      # numerical suffix and actual district, and require a real house.
+      part = re.fullmatch(r'([一-鿿]{2,8}?)(大道|路|街)((?:\d+[段巷弄])*)', street)
+      if part:
+        prefix, kind, suffix = part.groups()
+        pattern = '_' * len(prefix) + kind + suffix
+        options = self.db.execute('SELECT DISTINCT key FROM street WHERE area = ? AND key LIKE ? LIMIT 400',
+                                  (city+district, pattern))
+        for (key,) in options:
+          if sum(a != b for a,b in zip(prefix, key)) != 1:
+            continue
+          for row in self.addresses(city, district, key, number):
+            if row['match_confidence'] == 'exact':
+              row.update(match_confidence='spelling', accuracy='approximate', _tier=4.)
+              found.append(row)
     if not number:
       found += self.crossings(query, city, district)
       found += self.named(query)

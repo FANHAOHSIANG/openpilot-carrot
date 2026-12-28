@@ -55,6 +55,8 @@ class Secure(unittest.IsolatedAsyncioTestCase):
         richer = await exchange(ws, prefix, 2, dict(id=2, op='gps116', instruments=True, scene=True, space=True))
         self.assertEqual(richer['display'], dict(meters=dict(gap=3, set=98), status='disabled'))
         self.assertEqual(richer['fix'], measured.return_value)
+        refused = await exchange(ws, prefix, 3, dict(id=3, op='mapUpdate116', confirm=True, offer='stale'))
+        self.assertEqual(refused['error'], 'confirm')
         await ws.close()
 
         status = dict(id=1, op='status')

@@ -66,6 +66,7 @@ class Observer:
   def clear(self):
     self.token = '-'
     self.route = None
+    self.shadow = None
     self.sequence = 0
 
   def reject(self, reason, clear=True):
@@ -95,7 +96,9 @@ class Observer:
       if (len(points) < 2 or any([p['longitude'], p['latitude']] != plan['path'][i]
                                  for i, p in ((0, points[0]), (-1, points[-1])))):
         return self.reject('geometry')
+      from .shadow116 import Shadow116
       self.route = Replay(plan, generation, self.renderer)
+      self.shadow = Shadow116(plan, generation)
       self.token = data['token']
     if self.route.generation != generation or sequence < self.sequence:
       return self.reject('stale')
@@ -162,7 +165,11 @@ def main():
     if little:
       os.sched_setaffinity(0, little)
   os.nice(15)
-  sm = messaging.SubMaster(['gpsLocation', 'gpsLocationExternal', 'carrotMan', 'carrotNavi'])
+  sm = messaging.SubMaster(['gpsLocation', 'gpsLocationExternal', 'carrotMan', 'carrotNavi', 'carState', 'modelV2'])
+  from openpilot.common.params import Params
+  params = Params()
+  config = {key: params.get_int(key) for key in ('AutoTurnControl', 'AutoTurnControlSpeedTurn', 'AutoTurnControlTurnEnd',
+            'AutoNaviSpeedDecelRate', 'AutoCurveSpeedFactor', 'MapTurnSpeedFactor', 'AutoCurveSpeedLowerLimit')}
   observer = Observer(ValhallaRenderer(ROOT))
   print(json.dumps(dict(mode='live_shadow', publishes=False)), flush=True)
   auto = os.getenv('SR_AUTOCHECK') == '1'
@@ -209,8 +216,22 @@ def main():
           last_stamp, last_progress, last_generation = stamp, current, first['generation']
         if report['status'] == 'paired':
           report['speed_kph'] = round(3.6*sample[0].speed)
+          if observer.shadow and sm.valid['carState'] and sm.alive['carState']:
+            report['shadow'] = observer.shadow.evaluate(*first['progress'], sample[0], time.monotonic(), config)
         report.update(at=started, deadline=first.get('deadline', 0), generation=first.get('generation'), sequence=first.get('sequence'))
     except (ValueError, TypeError, OSError, KeyError, IndexError, RuntimeError, http.client.HTTPException) as exc:
       report, _ = observer.reject('unavailable_' + type(exc).__name__)
     print(json.dumps(report, allow_nan=False), flush=True)
-    time.sleep(max(.1, .5 - (time.monotonic()-started)))
+    # Geometry validation requires four distinct model observations with <200 ms gaps.
+    # Keep rendering at 2 Hz. Between renders use only fresh model and car data.
+    until = max(time.monotonic() + .1, started + .5)
+    while time.monotonic() < until:
+      time.sleep(min(.055, max(0., until-time.monotonic())))
+      if not auto or not observer.shadow or time.monotonic() >= report.get('deadline', 0):
+        continue
+      reason, point = sensors(sm)
+      now = time.monotonic()
+      if reason or not good_fix(point, now) or not all(sm.valid[k] and sm.alive[k] for k in ('carState','modelV2')):
+        observer.shadow.latest = None
+        continue
+      observer.shadow.observe_curve(point, now, config, (sm.logMonoTime['modelV2']*1e-9, sm['modelV2']), sm['carState'])

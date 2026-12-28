@@ -48,6 +48,8 @@ class Space(OSError):
 
 def check_manifest(value):
   """{'built': date, 'files': {kind: {name, bytes, sha256, size}}}. bytes: as downloaded, size and sha256: unpacked."""
+  if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', value['built']):
+    raise ValueError('build date')
   datetime.fromisoformat(value['built'])
   files = {}
   for kind in FILES:
@@ -102,6 +104,75 @@ class NavigationData:
   def __init__(self, root, source=SOURCE, engine=ENGINE):
     self.root, self.source, self.engine = Path(root), source, engine
     self.stage, self.received, self.total, self.task = 'idle', 0, 0, None
+    self.offer = None
+    self.recover()
+
+  def recover(self):
+    journal = self.root / '.rollback116.json'
+    if journal.exists():
+      changed = json.loads(journal.read_text())
+      for kind, name in {**FILES, 'meta':'installed.json'}.items():
+        if kind not in changed:
+          continue
+        backup = self.root / ('.' + name + '.old116')
+        if backup.exists():
+          os.replace(backup, self.root / name)
+        elif not changed[kind]:
+          (self.root / name).unlink(missing_ok=True)
+      journal.unlink()
+
+  def commit(self, files, saved):
+    # Keep a rollback journal until the complete, verified pair and its metadata are installed.
+    paths = {k: FILES[k] for k in files}
+    paths['meta'] = 'installed.json'
+    journal = self.root / '.rollback116.json'
+    self.recover()
+    for name in paths.values():
+      (self.root / ('.' + name + '.old116')).unlink(missing_ok=True)
+    atomic_json(journal, {k:(self.root / n).exists() for k,n in paths.items()})
+    try:
+      for kind,name in paths.items():
+        original = self.root / name
+        if original.exists():
+          os.replace(original, self.root / ('.' + name + '.old116'))
+        if kind == 'meta':
+          atomic_json(original, saved)
+        else:
+          os.replace(self.root / ('.' + kind + '.new'), original)
+      journal.unlink()
+    except Exception:
+      self.recover()
+      raise
+    for name in paths.values():
+      (self.root / ('.' + name + '.old116')).unlink(missing_ok=True)
+
+  async def manifest(self, session):
+    async with session.get(f'{self.source}/navigation-{COUNTRY}.json', timeout=aiohttp.ClientTimeout(total=10)) as response:
+      response.raise_for_status()
+      buf = bytearray()
+      async for chunk in response.content.iter_chunked(16384):
+        buf.extend(chunk)
+        if len(buf) > 65536:
+          raise ValueError('manifest too large')
+    return check_manifest(json.loads(buf))
+
+  def differences(self, manifest):
+    saved = self.saved()
+    if (saved.get('built') or '') > manifest['built']:
+      raise ValueError('older data')
+    return {k:r for k,r in manifest['files'].items() if saved.get(k) != r['sha256']
+            or not (self.root / FILES[k]).is_file() or (self.root / FILES[k]).stat().st_size != r['size']
+            or k == 'places' and not usable(self.root / FILES[k])}
+
+  async def check(self, session):
+    self.offer = None
+    manifest = await self.manifest(session)
+    changed = await asyncio.to_thread(self.differences, manifest)
+    offer = hashlib.sha256(json.dumps(manifest, sort_keys=True).encode()).hexdigest()
+    if changed:
+      self.offer = offer
+    return dict(built=manifest['built'], offer=self.offer, changed=list(changed),
+                bytes=sum(row['bytes'] for row in changed.values()))
 
   def saved(self):
     try:
@@ -132,19 +203,16 @@ class NavigationData:
       self.stage = 'idle'
 
   async def install(self, session, newer=False):
-    """newer: only when the server has newer roads than the installed ones."""
+    """For an update, verify the manifest again against the confirmed offer."""
     try:
       self.root.mkdir(parents=True, exist_ok=True)
-      async with session.get(f'{self.source}/navigation-{COUNTRY}.json', timeout=aiohttp.ClientTimeout(total=30)) as response:
-        response.raise_for_status()
-        if response.content_length is not None and response.content_length > 65536:
-          raise ValueError('manifest too large')
-        manifest = check_manifest(json.loads(await response.read()))
+      manifest = await self.manifest(session)
+      if newer and self.offer != hashlib.sha256(json.dumps(manifest, sort_keys=True).encode()).hexdigest():
+        raise ValueError('map offer changed')
+      self.offer = None
       saved = self.saved()
-      files = {k: r for k, r in manifest['files'].items() if saved.get(k) != r['sha256'] or not (self.root / FILES[k]).is_file() or k == 'places' and not usable(self.root / FILES[k])}
+      files = await asyncio.to_thread(self.differences, manifest)
       engine = saved.get('engine') != self.engine['sha256'] or not (self.root / 'lib/valhalla/__init__.py').is_file()
-      if newer and saved.get('built', '') >= manifest['built']:
-        files = {}
       self.total = sum(r['bytes'] for r in files.values()) + (self.engine['bytes'] if engine else 0)
       need = sum(r['size'] for r in files.values()) + (5 * self.engine['bytes'] if engine else 0)
       if shutil.disk_usage(self.root).free < need + RESERVE:
@@ -156,9 +224,9 @@ class NavigationData:
       for kind, row in files.items():
         await self.fetch_data(session, kind, row)
         saved[kind] = row['sha256']
-        atomic_json(self.root / 'installed.json', saved)
-      saved['built'], self.stage = max(manifest['built'], saved.get('built') or ''), 'idle'
-      atomic_json(self.root / 'installed.json', saved)
+      saved['built'] = manifest['built']
+      self.commit(files, saved)
+      self.stage = 'idle'
     except Space:
       self.stage = 'space'
     except aiohttp.ClientResponseError:
@@ -230,9 +298,8 @@ class NavigationData:
       await self.receive(session, f"{self.source}/{row['name']}", row['bytes'], write)
       out.flush()
       os.fsync(out.fileno())
-    if size != row['size'] or digest.hexdigest() != row['sha256']:
+    if not unpack.eof or unpack.unused_data or size != row['size'] or digest.hexdigest() != row['sha256']:
       raise ValueError('checksum')
     self.stage = 'verifying'
     await asyncio.to_thread(check_file, kind, new)
-    os.replace(new, self.root / FILES[kind])  # a running route calculation keeps the old file until it rests
     self.stage = 'downloading'

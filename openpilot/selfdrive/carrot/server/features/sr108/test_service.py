@@ -18,7 +18,8 @@ class TestService(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(WSServerHandshakeError):
           await client.ws_connect('/ws/sr108', protocols=(PROTOCOL,), origin='https://example.org')
         ws = await client.ws_connect('/ws/sr108', protocols=(PROTOCOL,), origin='http://localhost')
-        for op, error in [('install','confirm'), ('route','coordinates'), ('drive','unknown'), ('gps116','unknown')]:
+        for op, error in [('install','confirm'), ('route','coordinates'), ('drive','unknown'), ('gps116','unknown'),
+                          ('mapUpdate116','unknown'), ('mapCheck116','unknown')]:
           await ws.send_json({'op':op, 'id':1})
           self.assertEqual((await ws.receive_json())['error'], error)
         await ws.send_json({'op':'status','id':2})
