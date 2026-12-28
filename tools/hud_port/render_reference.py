@@ -23,5 +23,20 @@ with patch.object(signal_mode, "_next_read", float("inf")):
             for _ in range(3):
                 r.render_to_png_bytes(s)
             r.render_to_file(s, out)
+
+            # The pinned pre-port code predates Long Test's steering-source badge.
+            # Add its expected no-data state independently on the same reference.
+            summary = r._draw_navi_summary_alerts
+
+            def with_source(state, screen_mode):
+                assert screen_mode == 5
+                rgb = (174, 186, 201)
+                r._rounded_rect(414., 84., 120., 34., 16., (9, 16, 25, 232), rgb, 1.5)
+                r._rounded_rect(424., 97., 8., 8., 8., rgb)
+                r._draw_text("--", 482., 101., 22., rgb, anchor="center")
+                summary(state, screen_mode)
+
+            with patch.object(r, "_draw_navi_summary_alerts", with_source):
+                r.render_to_file(s, out.with_name("pre-port-with-source.png"))
     finally:
         r.close()

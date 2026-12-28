@@ -253,3 +253,19 @@ def test_each_theme_honors_explicit_cruise_without_enabling_warp(monkeypatch, st
     # The setting must be explicit; unset, disabled or corrupt values add no flow.
     for value in (None, 0, "2", 3, True):
         assert read_appearance({"ClusterC4HudStyle": 0, "ClusterC4HudCruiseFlow": value}) == DEFAULT
+
+
+@pytest.mark.parametrize("style,mode,expected_dark", [("tesla", "dark", False), ("hyundai", "light", True),
+                                                       ("original", "light", False), ("original", "dark", True)])
+def test_cruise_strokes_use_rendered_panel_contrast(monkeypatch, style, mode, expected_dark):
+    import cluster_renderer as native
+    renderer = native.ClusterUiRenderer(width=1920, height=462, theme_mode=mode, screen_mode=0)
+    renderer._c4_style = STYLES.index(style)
+    renderer._c4_cruise.amount = .65
+    strokes = []
+    def capture(cx, phase, amount, accent, night, *args, **kwargs):
+        strokes.append(night)
+        return ()
+    monkeypatch.setattr(native, "cruise_streaks", capture)
+    renderer._draw_c4_flow(sample(12., c4_appearance=Appearance(renderer._c4_style, cruise=2)))
+    assert strokes == [expected_dark]

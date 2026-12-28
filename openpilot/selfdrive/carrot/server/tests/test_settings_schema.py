@@ -701,13 +701,18 @@ def test_external_hud_brightness_and_orientation_use_catalog_controls(settings, 
   direct = next(group for group in hud["groups"] if group["id"] == "HUD_C4_DIRECT")
   mac = next(group for group in hud["groups"] if group["id"] == "HUD_MAC")
   assert direct["params"] == ["ClusterHud", "ClusterHudLanguage", "ClusterHudIndicatorInfo", "ClusterC4HudStyle", "ClusterC4HudCruiseFlow", "ClusterC4HudWarpStyle", "ClusterC4HudWarpOnAccel", "ClusterC4HudWarpOffAccel", "ClusterC4HudWarpDwellMs"]
-  assert mac["params"] == ["ClusterMacHudEnabled", "ClusterMacHudLanguage", "ClusterMacHudStyle",
+  assert mac["params"] == ["ClusterMacHudEnabled", "ClusterMacPxApp", "ClusterMacVisionObjects",
+                           "ClusterMacVisionDual", "ClusterMacVisionOccupancy", "ClusterMacVisionGpu",
+                           "ClusterMacVisionOverlay", "ClusterMacVisionReturn", "ClusterMacHudLanguage", "ClusterMacHudStyle",
                            "ClusterMacHudPanel", "ClusterMacHudPhoto", "ClusterMacHudPhotoOpacity",
                            "ClusterHudMotionLevel", "ClusterHudMotionAccel", "ClusterMacHudWarp",
                            "ClusterMacHudWarpStyle", "ClusterMacHudWarpThresholdSource",
                            "ClusterMacHudWarpOnAccel", "ClusterMacHudWarpOffAccel", "ClusterMacHudWarpDwellMs"]
   for name, maximum, default in (
     ("ClusterHudLanguage", 3, 0), ("ClusterHudIndicatorInfo", 1, 1),
+    ("ClusterMacPxApp", 1, 0), ("ClusterMacVisionObjects", 1, 1), ("ClusterMacVisionDual", 1, 0),
+    ("ClusterMacVisionOccupancy", 1, 0), ("ClusterMacVisionGpu", 1, 1),
+    ("ClusterMacVisionOverlay", 1, 1), ("ClusterMacVisionReturn", 1, 1),
     ("ClusterMacHudEnabled", 1, 1), ("ClusterMacHudLanguage", 3, 0),
     ("ClusterMacHudStyle", 11, 0), ("ClusterMacHudWarp", 2, 0),
     ("ClusterHudMotionLevel", 3, 0), ("ClusterHudMotionAccel", 2, 0),
