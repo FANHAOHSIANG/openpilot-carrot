@@ -9,6 +9,8 @@ This page explains all **speed and deceleration settings** in the current code: 
 
 External navigation ATC and shared camera, road-limit, bump and curve settings are under **Settings → Navigation · NAVI/vNAVI → External NAVI & shared settings**. Traffic light and brake light settings remain under **Driving → Traffic & brake lights**. The first switch in **Stock Navi ATC** selects dedicated vNAVI ATC values when on and shared navigation ATC values when off.
 
+When an external navigation app sends a valid time zone, the device can update local time even if the clock is already accurate. If the app omits the zone, the device keeps its current zone. This change leaves the route speed targets and deceleration settings unchanged.
+
 ### Speed and distance units
 
 Turn off **Use Metric System (IsMetric)** in Device settings to show speed settings, presets, defaults, popular values and change history in mph. Distance settings use ft, or mi for settings with a longer distance range. Numeric entry and +/− adjustments use the displayed unit. Examples explicitly labeled km/h, cm or m in descriptions retain those reference units.

@@ -133,7 +133,17 @@ def run(out):
                 assert ImageChops.difference(original, image(capture(base))).getbbox() is None
             base_path = out / "pre-port.png"
             assert base_path.is_file(), "Run render_reference.py on the baseline first"
-            assert ImageChops.difference(original, Image.open(base_path).convert("RGB")).getbbox() is None
+            # Check both complete frames. The original reference has no steering
+            # badge, while the Long Test fixture must show its exact "--" state.
+            with patch.object(r, "_draw_steering_source") as badge:
+                legacy = image(capture(base))
+                badge.assert_called_once_with(base, 5)
+            baseline = Image.open(base_path).convert("RGB")
+            expected = Image.open(out / "pre-port-with-source.png").convert("RGB")
+            assert baseline.size == expected.size == legacy.size == original.size
+            assert ImageChops.difference(legacy, baseline).getbbox() is None
+            assert ImageChops.difference(expected, baseline).getbbox() is not None
+            assert ImageChops.difference(original, expected).getbbox() is None
 
             report["synthetic_theme_alerts"] = []
             for style, label in enumerate(STYLES):
