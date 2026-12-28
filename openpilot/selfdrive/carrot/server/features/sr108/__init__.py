@@ -16,6 +16,7 @@ from .places import Places
 from .guidance import Feed, Plan
 from . import secure
 from .automatic import AutoCheck
+from .traffic import Traffic, OnRoute, apply_choices
 
 ROOT = Path(os.environ.get('CARROT_SR108_DIR', '/data/media/0/carrot/sr108'))
 PROTOCOL = 'carrot-sr108'
@@ -68,6 +69,7 @@ class Service:
   def __init__(self, root):
     self.data = NavigationData(root)
     self.router = OfflineRouter(root)
+    self.traffic = Traffic()
     self.lock = asyncio.Lock()
     self.clients = 0
     self.feed = Feed()
@@ -83,8 +85,10 @@ class Service:
 
   async def handle(self, app, req):
     op = req['op']
+    if op in ('status','choices','route') and req.get('traffic') is True:
+      self.traffic.start(app.get('http'))
     if op == 'status':
-      return await asyncio.to_thread(self.data.status)
+      return dict(await asyncio.to_thread(self.data.status), roadState=self.traffic.status())
     if self.lock.locked() or self.data.task and not self.data.task.done():
       return {'error': 'busy'}
     if op == 'install':
@@ -113,7 +117,12 @@ class Service:
         return {'error': 'missing'}
       try:
         if op == 'choices':
-          found = await asyncio.to_thread(self.router.ask, 'choices', points=[start, end], bearing=bearing)
+          detail = req.get('traffic') is True
+          found = await asyncio.to_thread(self.router.ask, 'choices', points=[start, end], bearing=bearing, detail=detail)
+          if found and detail:
+            if not self.traffic.sources and self.traffic.task:
+              await asyncio.wait([self.traffic.task], timeout=2.)
+            found = await asyncio.to_thread(apply_choices, found, self.traffic.sources)
           return {'choices': found} if found else {'error': 'no_route'}
         if req['style'] not in STYLES:
           return {'error': 'style'}
@@ -137,6 +146,19 @@ class Service:
       raise web.HTTPRequestTimeout() from None
     finally:
       self.waiter = None
+
+  async def traffic_web(self, request):
+    if request.method == 'POST':
+      if (request.remote not in ('127.0.0.1','::1') or request.headers.get('X-SR-Traffic') != '112'
+          or request.host.split(':')[0] not in ('localhost','127.0.0.1')
+          or request.headers.get('Origin') != request.scheme+'://'+request.host):
+        raise web.HTTPForbidden()
+      try:
+        self.traffic.configure(await request.json())
+      except (ValueError,TypeError,AttributeError,OSError):
+        raise web.HTTPBadRequest() from None
+      self.traffic.start(request.app.get('http'))
+    return web.json_response(self.traffic.status(),headers={'Cache-Control':'no-store'})
 
   async def guidance(self, request):
     # Private consumer interface. Never expose another navigation session to a browser or LAN client.
@@ -163,6 +185,7 @@ class Service:
     plan = None
     generation = 0
     owner = object()
+    overlay = None
     try:
       channel = None
       if encrypted:
@@ -192,18 +215,27 @@ class Service:
             if channel and result.get('state') == 'active':
               self.feed.data['paired'] = True
               result['check'] = self.check.status(plan)
+              if overlay:
+                overlay.tick(plan,result,request.app.get('http'))
             if (result.get('error') and result['error'] != 'occupied') or result.get('state') in ('end', 'arrived', 'amap', 'closed'):
               self.feed.release(owner)
               plan = None
+          elif req['op'] == 'traffic_settings' and channel and plan is None:
+            self.traffic.configure(req)
+            self.traffic.start(request.app.get('http'))
+            result = {'roadState': self.traffic.status()}
           elif plan is not None:
             result = {'error': 'progress_only'}
           else:
+            if not channel:
+              req.pop('traffic',None)
             result = await self.handle(request.app, req)
             if 'path' in result and req.get('sync') == 1:
               self.generation += 1
               generation = self.generation
               try:
                 plan = await asyncio.to_thread(Plan, result)
+                overlay = OnRoute(self.traffic) if req.get('traffic') is True else None
                 result = dict(result, sync=1, generation=generation)
               except (ValueError, KeyError, TypeError, IndexError):
                 # Unsupported navigation metadata must not break the existing display.
@@ -226,11 +258,14 @@ class Service:
     finally:
       self.feed.release(owner)
       self.clients -= 1
+      if overlay and overlay.task:
+        overlay.task.cancel()
     return ws
 
   async def shutdown(self, app):
     if self.waiter is not None and not self.waiter.done():
       self.waiter.cancel()
+    await self.traffic.close()
     await self.check.stop()
     await self.data.cancel()
     if self.idle:
@@ -248,4 +283,6 @@ def register(app, root=ROOT):
   app.router.add_post('/api/sr108/next-plan', service.next_plan)
   app.router.add_post('/api/sr108/guidance', service.guidance)
   app.router.add_post('/api/sr111/pair', Pairing(service).handle)
+  app.router.add_get('/api/sr112/traffic', service.traffic_web)
+  app.router.add_post('/api/sr112/traffic', service.traffic_web)
   app.on_cleanup.insert(0, service.shutdown)

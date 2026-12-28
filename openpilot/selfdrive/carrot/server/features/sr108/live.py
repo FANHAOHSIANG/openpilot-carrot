@@ -207,6 +207,8 @@ def main():
             if streak < 3:
               report['status'] = 'checking'
           last_stamp, last_progress, last_generation = stamp, current, first['generation']
+        if report['status'] == 'paired':
+          report['speed_kph'] = round(3.6*sample[0].speed)
         report.update(at=started, deadline=first.get('deadline', 0), generation=first.get('generation'), sequence=first.get('sequence'))
     except (ValueError, TypeError, OSError, KeyError, IndexError, RuntimeError, http.client.HTTPException) as exc:
       report, _ = observer.reject('unavailable_' + type(exc).__name__)

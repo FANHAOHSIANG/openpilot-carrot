@@ -22,4 +22,31 @@ ul{padding:0}.map-frame{position:relative;aspect-ratio:1;background:#10151c}#map
 <form id="form" style="flex-wrap:wrap"><input id="latitude" type="number" step="any" min="-85.05112878" max="85.05112878" placeholder="緯度，例如 24.8" aria-label="緯度" required><input id="longitude" type="number" step="any" min="-180" max="180" placeholder="經度，例如 121.0" aria-label="經度" required><button id="search" type="submit">確認座標並傳送</button></form>
 <ul id="results"></ul><p id="status" role="status"></p><p id="current"></p><button id="clear">清除目的地</button>
 <p class="note" id="note">已停用付費地址搜尋。請輸入緯度、經度並核對位置。直接傳座標不呼叫地理編碼；Mapbox 路線規劃與地圖仍依各自用量計費。</p>
-</section></div></main><script src="/js/pages/navigation_map.js" defer></script></body></html>
+</section></div><section style="margin-top:18px">
+<h2>台灣路況 · Bridge SR112</h2>
+<p id="sr112">查詢中…</p>
+<p>道路速度只用於路線比較和抵達時間。啟用後由 C4 在使用導航期間更新，未涵蓋路段保留離線估算。資料來源為交通部高速公路局、TDX 公路局及高速公路局。</p>
+<p id="srHint">請在已配對的 Carrot Bridge「搜尋 → 路況設定」管理金鑰。此頁不會顯示已儲存的密鑰。</p>
+<form id="srCfg" hidden style="flex-wrap:wrap">
+<select id="srMode"><option value="public">高公局公開資料</option><option value="tdx">TDX 國道＋省道</option><option value="off">純離線</option></select>
+<input id="srId" autocomplete="off" placeholder="Client ID"><input id="srKey" type="password" autocomplete="new-password" placeholder="Client Secret">
+<button type="submit">儲存並取代舊設定</button></form>
+</section>
+<script>
+(()=>{
+ const $=id=>document.getElementById(id), api='/api/sr112/traffic',cfg=$('srCfg');
+ const local=['127.0.0.1','localhost'].includes(location.hostname);
+ cfg.style.display=local?'flex':'none';cfg.hidden=!local;
+ async function load(data){
+  try{
+   const r=await fetch(api,data?{method:'POST',headers:{'X-SR-Traffic':'112','Content-Type':'application/json'},body:JSON.stringify(data)}:{cache:'no-store'});
+   if(!r.ok)throw Error();
+   const v=await r.json();
+   $('sr112').textContent=({tdx:'TDX',off:'純離線',public:'高公局公開資料'})[v.mode]+' · '+({idle:'等待使用',live:'路況資料可用',loading:'更新中',stale:'已過期',unavailable:'暫無資料'})[v.state]+(v.tdx==='failed'?' · TDX 連線失敗':'');
+   if(!cfg.dataset.ready){$('srMode').value=v.mode;cfg.dataset.ready='1'}
+  }catch(e){$('sr112').textContent='無法讀取或寫入路況設定'}
+ }
+ cfg.onsubmit=e=>{e.preventDefault();load({mode:$('srMode').value,client_id:$('srId').value,client_secret:$('srKey').value});$('srKey').value='';$('srId').value=''};
+ load();setInterval(()=>{if(!document.hidden)load()},30000)
+})();
+</script></main><script src="/js/pages/navigation_map.js" defer></script></body></html>

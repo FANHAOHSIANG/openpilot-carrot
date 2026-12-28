@@ -176,7 +176,7 @@ def travel(actor, points, style='fast', stops=False, bearing=None):
   return json.loads(actor.route(json.dumps({'locations': places, 'costing': 'auto', 'costing_options': {'auto': STYLES[style]}, 'units': 'kilometers', 'language': 'en-US'})))['trip']
 
 
-def choices(actor, points, bearing=None):
+def choices(actor, points, bearing=None, detail=False):
   """One route of each style. The same way twice is shown once."""
   found = []
   for style in STYLES:
@@ -188,6 +188,9 @@ def choices(actor, points, bearing=None):
     shape = [p for leg in trip['legs'] for p in decode(leg['shape'])]
     found.append({'style': style, 'distance': round(length * 1000), 'duration': round(seconds), 'toll': bool(trip['summary'].get('has_toll')),
                   'roads': main_roads(maneuvers, length), 'coordinates': thin(shape)})
+    if detail and len(shape) <= 65000:
+      found[-1]['_path'] = shape
+      found[-1]['_steps'] = [{'at': m['begin_shape_index'], 'seconds':m['time']} for m in maneuvers]
   return found
 
 

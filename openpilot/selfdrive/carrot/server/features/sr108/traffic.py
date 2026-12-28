@@ -1,0 +1,360 @@
+"""Read-only Taiwan traffic overlay. Never modify control, limits or the Valhalla graph."""
+import asyncio
+import contextlib
+from datetime import datetime
+import json
+import math
+from pathlib import Path
+import re
+import time
+import xml.etree.ElementTree as ET
+
+import aiohttp
+
+from openpilot.selfdrive.carrot import sr_pair
+
+CONFIG = Path('/data/carrot/private/sr112.json')
+TDX = 'https://tdx.transportdata.tw/api/basic/v2/Road/Traffic/'
+TOKEN = 'https://tdx.transportdata.tw/auth/realms/TDXConnect/protocol/openid-connect/token'
+PUBLIC = 'https://tisvcloud.freeway.gov.tw/history/motc20/'
+TTL = 180
+CELL = 180
+
+
+def stamp(value):
+  try:
+    dt = datetime.fromisoformat(str(value).replace('Z', '+00:00'))
+    return dt.timestamp() if dt.tzinfo else 0
+  except (ValueError, OverflowError, OSError):
+    return 0
+
+
+def records(raw):
+  """Accept agency XML and both flat and nested TDX JSON."""
+  if raw.lstrip(b'\xef\xbb\xbf \r\n\t').startswith(b'<'):
+    if b'<!DOCTYPE' in raw or b'<!ENTITY' in raw:
+      raise ValueError('unexpected DTD')
+    root = ET.fromstring(raw)
+    for node in root.iter():
+      node.tag = node.tag.split('}')[-1]
+    updated = root.findtext('UpdateTime')
+    for item in root.iter():
+      if item.find('SectionID') is not None:
+        yield {child.tag: child.text for child in item}, updated
+    return
+
+  def walk(obj, updated=None):
+    if isinstance(obj, dict):
+      updated = obj.get('UpdateTime', updated)
+      if 'SectionID' in obj:
+        yield obj, updated
+      else:
+        for child in obj.values():
+          if isinstance(child, (dict, list)):
+            yield from walk(child, updated)
+    elif isinstance(obj, list):
+      for child in obj:
+        yield from walk(child, updated)
+  yield from walk(json.loads(raw))
+
+
+def lines(geometry):
+  if isinstance(geometry, dict):
+    rows = geometry.get('coordinates', [])
+    return rows if geometry.get('type') == 'MultiLineString' else [rows]
+  if not isinstance(geometry, str):
+    return []
+  return [[part.strip().split() for part in line.split(',')] for line in re.findall(r'\(([^()]+)\)', geometry)]
+
+
+def xy(lon, lat):
+  return (lon-120)*101000, (lat-24)*110900
+
+
+def build(raw):
+  grid = {}
+  for row, _ in records(raw):
+    sid = str(row['SectionID']).strip()
+    for line in lines(row.get('Geometry')):
+      last = None
+      for pair in line:
+        try:
+          lon, lat = float(pair[0]), float(pair[1])
+          if not (118 <= lon <= 123 and 21 <= lat <= 27):
+            raise ValueError()
+        except (TypeError, ValueError, IndexError, KeyError):
+          last = None
+          continue
+        point = xy(lon, lat)
+        if last:
+          x, y = last
+          dx, dy = point[0]-x, point[1]-y
+          length = math.hypot(dx, dy)
+          if .5 < length < 2500:
+            edge = (x, y, dx/length, dy/length, length, sid)
+            for i in range(math.floor((min(x,point[0])-15)/CELL), math.floor((max(x,point[0])+15)/CELL)+1):
+              for j in range(math.floor((min(y,point[1])-15)/CELL), math.floor((max(y,point[1])+15)/CELL)+1):
+                grid.setdefault((i,j), []).append(edge)
+        last = point
+  if not grid:
+    raise ValueError('no shapes')
+  return grid
+
+
+def speeds(raw, now):
+  result = {}
+  for row, updated in records(raw):
+    sid = str(row['SectionID']).strip()
+    measured = stamp(row.get('DataCollectTime') or row.get('EndTime') or updated)
+    try:
+      speed = float(row.get('TravelSpeed'))
+    except (ValueError, TypeError):
+      continue
+    if (0 < speed <= 170 and 0 <= now-measured < TTL and measured > result.get(sid,(0,0))[1]):
+      result[sid] = (speed, measured)
+  return result
+
+
+def match(sources, point, heading, now):
+  x, y = point
+  cell = math.floor(x/CELL), math.floor(y/CELL)
+  nearest = {}
+  for name, grid, values in sources:
+    for a,b,u,v,length,sid in grid.get(cell, ()):
+      if u*heading[0]+v*heading[1] < .93:
+        continue
+      along = max(0., min(length, (x-a)*u+(y-b)*v))
+      gap = math.hypot(x-a-u*along, y-b-v*along)
+      key = name, sid
+      if gap <= 14. and gap < nearest.get(key, (15.,None))[0]:
+        nearest[key] = gap, values.get(sid)
+  if not nearest:
+    return None
+  best = min(nearest, key=lambda k: nearest[k][0])
+  gap, sample = nearest[best]
+  if not sample or not 0 <= now-sample[1] < TTL or any(k != best and d[0]-gap < 4 for k,d in nearest.items()):
+    return None
+  return best, sample
+
+
+def estimate(path, steps, sources, now):
+  """Integrate only sustained, direction-matched sections. Preserve offline turn costs."""
+  if not sources:
+    return None
+  distances = [0.]
+  for a,b in zip(path,path[1:]):
+    distances.append(distances[-1]+math.hypot((a[0]-b[0])*111320*math.cos(math.radians(b[1])),(a[1]-b[1])*110900))
+  runs = []
+  for step,nxt in zip(steps,steps[1:]):
+    i,j = step['at'],nxt['at']
+    length = distances[j]-distances[i]
+    if length <= 0 or step['seconds'] <= 0:
+      continue
+    base = step['seconds']/length
+    for k in range(i,j):
+      x,y = xy(*path[k])
+      a,b = xy(*path[k+1])
+      d = math.hypot(a-x,b-y)
+      if d < .1:
+        continue
+      n = min(64, math.ceil(d/45))
+      size = (distances[k+1]-distances[k])/n
+      for m in range(n):
+        f = (m+.5)/n
+        found = match(sources,(x+(a-x)*f,y+(b-y)*f),((a-x)/d,(b-y)/d),now)
+        if not found:
+          continue
+        key, (speed, measured) = found
+        start = distances[k]+size*m
+        pace = 3.6/max(3., speed)
+        delay = max(0., pace-base)*size
+        if runs and runs[-1][0] == key and abs(start-runs[-1][2]) < .01:
+          runs[-1][2] = start+size
+          runs[-1][3] += delay
+          runs[-1][4] += size*base
+        else:
+          runs.append([key,start,start+size,delay,size*base,measured])
+  covered = extra = 0.
+  until = now+TTL
+  bands, feeds = [], set()
+  for (name,_),start,end,delay,normal,measured in runs:
+    if end-start < 90:
+      continue
+    until = min(until,measured+TTL)
+    covered += end-start
+    extra += delay
+    ratio = normal/max(.001, normal+delay)
+    level = 3 if ratio < .35 else 2 if ratio < .6 else 1 if ratio < .85 else 0
+    feeds.add(name)
+    bands.append([round(start),round(end),level,round(delay,1)])
+  if not bands or len(bands)>1600:
+    return None
+  return dict(bands=bands, extra=round(extra), metres=round(distances[-1]), sources=sorted(feeds),
+              coverage=max(1,min(100,round(100*covered/distances[-1]))), until=until)
+
+
+async def download(http, url, token=None, form=None):
+  headers = {'Authorization':'Bearer '+token} if token else {}
+  async with http.request('POST' if form else 'GET',url,data=form,headers=headers,
+                          timeout=aiohttp.ClientTimeout(total=12),allow_redirects=False) as response:
+    if response.status != 200:
+      raise ValueError('upstream unavailable')
+    body = bytearray()
+    async for part in response.content.iter_chunked(65536):
+      body.extend(part)
+      if len(body) > 32*1024*1024:
+        raise ValueError('size')
+    return bytes(body)
+
+
+class Traffic:
+  def __init__(self,path=CONFIG):
+    self.path = path
+    self.config = {'mode':'public'}
+    try:
+      self.config = json.loads(path.read_text())
+    except FileNotFoundError:
+      pass
+    except (OSError,ValueError):
+      self.config = {'mode':'off'}
+    self.sources, self.grids = (), {}
+    self.version = 0
+    self.task = None
+    self.token = None
+    self.retry = self.expiry = 0.
+    self.state = 'idle'
+    self.tdx = 'idle'
+
+  def status(self):
+    now = time.time()
+    fresh = [name for name,_,data in self.sources if any(0 <= now-t < TTL for _,t in data.values())]
+    return dict(mode=self.config.get('mode'),state='live' if fresh else self.state if self.state != 'live' else 'stale',
+                sources=fresh,tdx=self.tdx)
+
+  def configure(self, data):
+    mode = data.get('mode')
+    if mode not in ('off','public','tdx'):
+      raise ValueError()
+    config = {'mode':mode}
+    if mode=='tdx':
+      for key in ('client_id','client_secret'):
+        value = data.get(key,'')
+        if not isinstance(value,str) or not 1 <= len(value.strip()) <= 256 or not value.strip().isascii():
+          raise ValueError()
+        config[key] = value.strip()
+    sr_pair.replace(self.path,json.dumps(config).encode())
+    if self.task:
+      self.task.cancel()
+    version = self.version
+    self.__init__(self.path)
+    self.version = version+1
+
+  async def access(self,http):
+    if self.token and time.monotonic()<self.expiry:
+      return self.token
+    form = dict(grant_type='client_credentials',client_id=self.config['client_id'],client_secret=self.config['client_secret'])
+    doc = json.loads(await download(http,TOKEN,form=form))
+    self.expiry = time.monotonic()+max(0,int(doc['expires_in'])-90)
+    self.token = doc['access_token']
+    return self.token
+
+  async def source(self,http,name,token=None):
+    urls = [TDX+k+'/'+name+'?$format=JSON' for k in ('SectionShape','Live')] if token else [
+      PUBLIC+'SectionShape.xml',PUBLIC+'LiveTraffic.xml']
+    if name not in self.grids or time.monotonic()-self.grids[name][0]>=86400:
+      grid = await asyncio.to_thread(build,await download(http,urls[0],token))
+      self.grids[name] = time.monotonic(),grid
+    values = await asyncio.to_thread(speeds,await download(http,urls[1],token),time.time())
+    if not values:
+      raise ValueError('no fresh data')
+    return name,self.grids[name][1],values
+
+  async def refresh(self,http):
+    try:
+      sources = []
+      if self.config['mode']=='tdx':
+        try:
+          token = await self.access(http)
+          for dataset in ('Freeway','Highway'):
+            with contextlib.suppress(Exception):
+              sources.append(await self.source(http,dataset,token))
+          self.tdx = 'ok' if len(sources)==2 else 'partial' if sources else 'failed'
+        except Exception:
+          self.tdx = 'failed'
+      if not any(entry[0]=='Freeway' for entry in sources):
+        with contextlib.suppress(Exception):
+          sources.append(await self.source(http,'Public'))
+      self.sources = tuple(sources)
+      self.state = 'live' if sources else 'unavailable'
+      self.version += 1
+    finally:
+      self.retry = time.monotonic()+60
+
+  def start(self,http):
+    if http and self.config['mode']!='off' and time.monotonic()>=self.retry and (not self.task or self.task.done()):
+      self.state = 'loading'
+      self.task = asyncio.create_task(self.refresh(http))
+
+  async def close(self):
+    if self.task:
+      self.task.cancel()
+      with contextlib.suppress(asyncio.CancelledError):
+        await self.task
+
+def apply_choices(found, sources):
+  now = time.time()
+  for row in found:
+    shape = row.pop('_path',None)
+    steps = row.pop('_steps',None)
+    if shape and steps:
+      try:
+        report = estimate(shape,steps,sources,now)
+      except (ValueError,KeyError,TypeError,IndexError,OverflowError):
+        report = None
+      if report:
+        row['traffic'] = report
+        row['baseline'] = row['duration']
+        row['duration'] += report['extra']
+  if any('traffic' in row for row in found):
+    found.sort(key=lambda row: row['duration'])
+  return found
+
+
+class OnRoute:
+  def __init__(self, cache):
+    self.cache = cache
+    self.version = -1
+    self.task = None
+    self.sent = None
+    self.data = None
+    self.last = -1
+    self.report_id = 0
+
+  async def update(self, plan, version):
+    try:
+      result = await asyncio.to_thread(estimate,plan.geometry['path'],plan.steps,self.cache.sources,time.time())
+    except Exception:
+      result = None
+    if version == self.cache.version:
+      self.data = result
+      self.report_id += 1
+
+  def tick(self, plan, reply, http):
+    self.cache.start(http)
+    now = time.monotonic()
+    if self.version != self.cache.version:
+      self.version = self.cache.version
+      if self.task:
+        self.task.cancel()
+      self.data = None
+      self.report_id += 1
+      if self.cache.sources:
+        self.task = asyncio.create_task(self.update(plan,self.version))
+    if self.data and self.data['until'] <= time.time():
+      self.data = None
+      self.report_id += 1
+    if self.sent != self.report_id or now-self.last >= 30:
+      reply['traffic'] = self.data
+      reply['roadState'] = self.cache.status()
+      self.sent = self.report_id
+      self.last = now

@@ -38,8 +38,9 @@ class TestService(unittest.IsolatedAsyncioTestCase):
     try:
       results = await s.handle({}, dict(op='search', start=start, query='高鐵新竹站'))
       self.assertTrue(results['places'])
-      choices = await s.handle({}, dict(op='choices', start=start, end=end))
+      choices = await s.handle({}, dict(op='choices', start=start, end=end, traffic=True))
       self.assertTrue(choices['choices'])
+      self.assertNotIn('_path',choices['choices'][0])
       r = await s.handle({}, dict(op='route', start=start, end=end, style='fast'))
       self.assertGreater(r['distance'], 7000)
       self.assertEqual(r['steps'][-1]['at'],len(r['path'])-1)

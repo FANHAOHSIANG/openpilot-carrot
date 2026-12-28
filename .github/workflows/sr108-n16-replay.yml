@@ -29,7 +29,8 @@ jobs:
           python -m pip install -q cryptography pycryptodome==3.23.0 numpy aiohttp zstandard pyvalhalla==3.9.3 onnxruntime
           echo "PYTHONPATH=$PWD:$PWD/openpilot/selfdrive/carrot/server/features" >> "$GITHUB_ENV"
           bash openpilot/selfdrive/carrot/server/features/sr108/run_noo.sh --check
-          PYTHONPATH="$PWD:$PWD/openpilot/selfdrive/carrot/server/features" python -m unittest -v sr108.test_noo sr108.test_guidance sr108.test_live sr108.test_secure sr108.test_discover
+          PYTHONPATH="$PWD:$PWD/openpilot/selfdrive/carrot/server/features" python -m unittest -v sr108.test_noo sr108.test_guidance sr108.test_live sr108.test_secure sr108.test_discover sr108.test_traffic
+          PYTHONPATH="$PWD:$PWD/openpilot/selfdrive/carrot/server/features" python -m sr108.test_traffic
       - name: Exercise Taiwan routing with the paired SR108 test data
         run: |
           set -eu
