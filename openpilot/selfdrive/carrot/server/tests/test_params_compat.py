@@ -312,6 +312,12 @@ def test_old_params_backup_file_is_filtered_before_download(tmp_path):
   backup_path.write_text(json.dumps({
     "DriverMonitoringEnabled": "0",
     "DriverMonitoringSessionDisabled": "1",
+    "ForceOffroad": "1",
+    "ForceOffroadActive": "1",
+    "ForceOffroadObserver": "1",
+    "JetsonLegacyUpdatePending": "1",
+    "CarrotResearchMode": "1",
+    "ModelVSignalDecel": "1",
     "DriverMonitoringMode": "1",
   }), encoding="utf-8")
   assert params_service.read_param_backup_values(str(backup_path)) == {"DriverMonitoringMode": "1"}
@@ -324,3 +330,13 @@ def test_map_param_reader_reads_map_fps_file_while_native_registry_is_stale(tmp_
   reader = carrot_navi.ClusterNaviMapParamReader(stale_params)
 
   assert reader._read_int("ClusterNaviMapFps", 1) == 3
+
+
+@pytest.mark.parametrize("name", ["ForceOffroad", "ForceOffroadActive", "ForceOffroadObserver"])
+def test_session_flags_stay_internal_after_official_backup_filter_update(name, monkeypatch):
+  monkeypatch.setattr(params_service, "HAS_PARAMS", False)
+  monkeypatch.setattr(params_service, "_mem_store", {})
+  with pytest.raises(ValueError, match="controlled internally"):
+    params_service.set_param_value(name, True)
+  assert not params_service._mem_store
+  assert params_service.filter_param_backup_values({name: "1", "CarrotResearchMode": "1", "IsMetric": "0"}) == {"IsMetric": "0"}
