@@ -384,3 +384,28 @@ def test_live_hud_exposes_conditional_vehicle_curve_ramp_and_junction(
   assert decorated.vehicle_navi_curve_speed_kph == exp_speed
   assert decorated.vehicle_navi_curve_is_ramp == exp_ramp
   assert decorated.vehicle_navi_junction_badge == exp_badge
+
+
+def test_carrot_plus_requires_live_lateral_acceptance():
+  from types import SimpleNamespace
+  from openpilot.selfdrive.carrot.cruise_display import carrot_cruise_label, SECTION
+
+  class Stream(dict):
+    pass
+
+  assert carrot_cruise_label(SimpleNamespace()) == "Carrot"
+  sm = Stream(carState=SimpleNamespace(parallaxAutoState=SECTION),
+              carControl=SimpleNamespace(latActive=True, actuators=SimpleNamespace(parallaxActive=True)),
+              controlsState=SimpleNamespace(parallaxSteeringActive=True))
+  sm.valid, sm.alive = dict.fromkeys(sm, True), dict.fromkeys(sm, True)
+  # Long Test publishes the selection and its wire-compatibility flag together.
+  assert carrot_cruise_label(sm) == "Carrot"
+  sm["controlsState"].parallaxSteeringStatusValid = True
+  assert carrot_cruise_label(sm) == "Carrot+"
+  for obj, key in ((sm["carControl"], "latActive"), (sm["carControl"].actuators, "parallaxActive"),
+                   (sm["controlsState"], "parallaxSteeringActive"), (sm["controlsState"], "parallaxSteeringStatusValid")):
+    setattr(obj, key, False)
+    assert carrot_cruise_label(sm) == "Carrot"
+    setattr(obj, key, True)
+  sm.alive["controlsState"] = False
+  assert carrot_cruise_label(sm) == "Carrot"

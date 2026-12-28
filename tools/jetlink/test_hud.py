@@ -75,6 +75,11 @@ def test_snapshot_sends_fresh_instrument_sign_after_updating_submaster(monkeypat
   sm.recv_time = {}
   builder = object.__new__(p.SnapshotBuilder)
   builder.sm = sm
+  flags = {'IsOnroad': True, 'IsOffroad': False}
+  builder.params = SimpleNamespace(get_bool=flags.__getitem__)
+  builder.mac_display = False
+  scenes = []
+  builder.mac_scene = SimpleNamespace(update=lambda record, active, now: scenes.append(active))
   builder.cached = {}
   builder.settings = {}
   builder.host_release = builder.nav_map = None
@@ -92,7 +97,13 @@ def test_snapshot_sends_fresh_instrument_sign_after_updating_submaster(monkeypat
     clock[0] += .2
     return json.loads(builder.packet())
 
-  assert snapshot()['cluster_speed_limit_kph'] == 80
+  fresh = snapshot()
+  assert fresh['cluster_speed_limit_kph'] == 80
+  assert fresh['mac_settings_parked'] is False
+  assert fresh['steering_source'] == '--'
+  assert scenes == [False]
+  flags.update(IsOffroad=True, IsOnroad=False)
+  assert snapshot()['mac_settings_parked'] is True
   sm.updated['carState'] = False
   clock[0] += .6
   assert 'cluster_speed_limit_kph' not in snapshot()

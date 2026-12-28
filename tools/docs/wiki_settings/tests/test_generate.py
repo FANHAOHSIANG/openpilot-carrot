@@ -85,13 +85,15 @@ class WikiSettingsGeneratorTest(unittest.TestCase):
       catalog_commit=COMMIT,
       generated_at=STAMP,
     )
-    self.assertEqual(len(result.generated_settings), 266)
+    self.assertEqual(len(result.generated_settings), 273)
     # JetLink Wi-Fi is already in the baseline catalog; verify it is not dropped.
     self.assertIn("JetlinkWifiEnabled", result.index["settings"])
     self.assertIn("TeslaAutoSpeedLimit", result.index["settings"])
     self.assertIn("TeslaAutoTurnSignals", result.index["settings"])
     self.assertIn("NNFF", result.index["settings"])
-    for name in ("ClusterMacHudStyle", "ClusterMacHudPanel", "ClusterMacHudPhoto", "ClusterMacHudPhotoOpacity",
+    for name in ("ClusterMacPxApp", "ClusterMacVisionObjects", "ClusterMacVisionDual", "ClusterMacVisionOccupancy",
+                 "ClusterMacVisionGpu", "ClusterMacVisionOverlay", "ClusterMacVisionReturn",
+                 "ClusterMacHudStyle", "ClusterMacHudPanel", "ClusterMacHudPhoto", "ClusterMacHudPhotoOpacity",
                  "ClusterHudLanguage", "ClusterHudIndicatorInfo", "ClusterMacHudEnabled", "ClusterMacHudLanguage",
                  "ClusterMacHudWarp", "ClusterHudMotionLevel", "ClusterHudMotionAccel",
                  "ClusterMacHudWarpStyle", "ClusterMacHudWarpThresholdSource", "ClusterMacHudWarpOnAccel",
@@ -128,15 +130,15 @@ class WikiSettingsGeneratorTest(unittest.TestCase):
                     "CarrotYouTubeLive", "CarrotYouTubeQuality", "CarrotYouTubeTimestamp",
                     "AtcPreLaneChange", "VehicleNaviAtcPreLaneChange"):
       self.assertNotIn(retired, result.index["settings"])
-    self.assertEqual(result.index["review"], {"current": 0, "needs_review": 266})
+    self.assertEqual(result.index["review"], {"current": 0, "needs_review": 273})
     self.assertEqual(result.index["locales"], ["ko", "en", "zh"])
-    self.assertEqual(len(result.pages), (266 * 3) + 2)
+    self.assertEqual(len(result.pages), (273 * 3) + 2)
     setting_pages = {
       name: text
       for name, text in result.pages.items()
       if GENERATOR.GENERATED_PAGE_RE.fullmatch(name)
     }
-    self.assertEqual(len(setting_pages), 266 * 3)
+    self.assertEqual(len(setting_pages), 273 * 3)
     self.assertTrue(all(text.count("<!-- CARROT:SETTING:BEGIN ") == 1 for text in setting_pages.values()))
     for name, text in result.pages.items():
       if name.endswith(".md"):
