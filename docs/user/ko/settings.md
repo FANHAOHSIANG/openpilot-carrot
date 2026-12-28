@@ -297,7 +297,9 @@ VW MEB(ID.4 포함)에도 수동 조향비와 학습 비율이 적용됩니다. 
 
 `VehicleNaviRouteDrive`는 **vNAVI 경로주행** 스위치로 기본 꺼짐입니다. 켜면 순정 내비와 카플레이 TBT 안내를 경로 지도와 ATC에 사용합니다. 카메라·구간단속·방지턱 감속은 각 설정을 따릅니다. `VehicleNaviAtcSeparateSettings`가 꺼져 있으면 당근내비의 ATC 설정(`AutoTurnControl*`)을 따르고, 켜면 `VehicleNaviAtc*` 전용 값을 사용합니다. `VehicleNaviAtcHighwaySpeed`는 확인된 고속도로·자동차전용도로의 ATC 회전·분기 목표속도(`0`은 기존 적응형 로직)입니다. `UseHiPass`는 기본 꺼짐이며, 켜면 톨게이트(`TG`) 구간에서 ATC 강제 감속을 끄고 앞차·커브·운전자 속도에 맡깁니다.
 
-### 크루즈·차간 — 전체 30개, 현대·기아·제네시스 27개
+### 크루즈·차간 — 전체 31개, 현대·기아·제네시스 28개
+
+**조향 연구 요약**(`CarrotResearchMode`)은 기본으로 꺼져 있습니다. 같은 네트워크의 당근웹에서 직접 허용하고 로깅을 허용한 상태로 시동을 끈 후 기기 전원을 유지합니다. **도구 → 설정 → 조향 연구 요약 저장**에서 기존 요약 최대 8개의 비교 횟수와 오차를 합쳐 저장합니다. 이 버전은 새 표본을 수집하지 않습니다. 수집 기능이 있는 연구 버전으로 전환하기 전에 끄세요. 백업 복원이나 음성 비서로 켤 수 없습니다.
 
 아래 표의 **세부 구역 제목을 누르면** 실제 코드 기준의 계산 방식, 값의 방향과 주의사항을 설명한 페이지로 이동합니다.
 
@@ -309,7 +311,7 @@ VW MEB(ID.4 포함)에도 수동 조향비와 학습 비율이 적용됩니다. 
 | [가감속 튜닝](cruise-gap.md#longitudinal-tuning) | `LongTuningKpV`, `LongTuningKiV`, `LongTuningKf`, `LongActuatorDelay` | 레이 EV 콤마페달은 저장 게인 적용; 그 외 현기차 `100/0/100`, 토요타·렉서스 `0/0/100` 고정·숨김; VW MEB(ID.4 포함)는 저장 게인 적용 |
 | [차간거리](cruise-gap.md#following-gap) | `TFollowGap1`, `TFollowGap2`, `TFollowGap3`, `TFollowGap4`, `DynamicTFollowLC`, `SpeedTFFactor`, `TFollowDecelBoost` | 차간 단계별 시간, 정상 선택 앞차 기준 차로 변경 완화와 감속 여유(기본 0%) |
 | [추종응답성](cruise-gap.md#lead-response) | `LeadAccelResponse`, `LeadAccelResponseTF1`–`LeadAccelResponseTF4` | 모든 차간 단계의 앞차 출발·가속 추종과 접근 반응 |
-| [당근 크루즈](cruise-gap.md#carrot-cruise) | `CruiseEcoControl`, `CruiseCoastingPercent`, `CarrotCruiseMode`, `ParallaxLaneAssist`, `CarrotCruiseDecel`, `CarrotCruiseAtcDecel` | 연비 제어, 진입 기준속도를 고정하는 코스팅 여유(기본 0%: 기존 제어), 당근 크루즈 감속 특성 |
+| [당근 크루즈](cruise-gap.md#carrot-cruise) | `CruiseEcoControl`, `CruiseCoastingPercent`, `CarrotCruiseMode`, `CarrotResearchMode`, `ParallaxLaneAssist`, `CarrotCruiseDecel`, `CarrotCruiseAtcDecel` | 연비 제어, 진입 기준속도를 고정하는 코스팅 여유(기본 0%: 기존 제어), 당근 크루즈 감속 특성 |
 
 [당근크루즈모드](cruise-gap.md#carrot-cruise) 0은 기존 방식입니다. 모드 3에서는 [LFA버튼작동모드](buttons-presets.md#button-modes)를 2로 설정한 뒤 LFA를 짧게 눌렀다 떼세요. 콤마4의 회색 **Carrot**은 대기 중이라는 뜻입니다. 일반 크루즈는 별도로 켜야 하며, 당근파일럿이 가감속을 제어하고 신호 정지나 회전 안내 등 조건이 맞아 Parallax가 작동하면 녹색으로 바뀝니다.
 

@@ -1,0 +1,73 @@
+name: Long Test native display and Web
+on:
+  pull_request:
+    branches: [test/carrot-wip-upstream-20261104]
+    paths:
+      - 'openpilot/selfdrive/carrot/webapp/**'
+      - 'openpilot/selfdrive/carrot/vision/**'
+      - 'openpilot/selfdrive/ui/onroad_native/**'
+      - 'openpilot/selfdrive/ui/native_*.py'
+      - 'openpilot/selfdrive/ui/renderer_select.py'
+      - 'openpilot/selfdrive/ui/onroad_build.py'
+      - '.github/workflows/long-test-native.yml'
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [onroad, webapp, vision, browser]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CARROT_ONROAD_PC: '1'
+      CARROT_REQUIRE_GLES: '1'
+      CARROT_WEB_BUILD_ID: ${{ github.sha }}-x86_64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends capnproto clang ffmpeg libegl1 libegl-mesa0 libgl1-mesa-dri libgles2 dbus-daemon python3-aiohttp python3-pytest
+      - name: Build the renderer against Long Test schemas
+        if: matrix.part == 'onroad'
+        working-directory: openpilot/selfdrive/ui/onroad_native
+        run: |
+          rustup toolchain install
+          cargo test --workspace --locked --offline
+          cd ../../../..
+          PYTHONPATH=. /usr/bin/python3 -m pytest -c /dev/null -q --noconftest openpilot/selfdrive/ui/tests/test_{native_host,renderer_select,onroad_build}.py openpilot/common/tests/test_display_scheduling.py
+      - name: Test Web and compile the cereal reader
+        if: matrix.part == 'webapp'
+        working-directory: openpilot/selfdrive/carrot/webapp
+        run: |
+          rustup toolchain install
+          cargo test --locked --features openapi
+          bash deploy/build-native.sh --candidate
+          export CARROT_WEB_NATIVE_DIR="$PWD/out/native"
+          source "$CARROT_WEB_NATIVE_DIR/venv/bin/activate"
+          cargo build --locked -p cereal-bridge --bin carrot-collector
+          cargo test --locked -p carrot-web --features candidate --bin carrot-web
+      - name: Test the vision workspace
+        if: matrix.part == 'vision'
+        working-directory: openpilot/selfdrive/carrot/vision
+        run: |
+          rustup toolchain install
+          cargo test --locked --workspace
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        if: matrix.part == 'browser'
+        with:
+          node-version-file: openpilot/selfdrive/carrot/webapp/web/.node-version
+          package-manager-cache: false
+      - name: Build and test the browser application
+        if: matrix.part == 'browser'
+        working-directory: openpilot/selfdrive/carrot/webapp/web
+        run: |
+          (cd ../../vision && rustup toolchain install && rustup target add wasm32-unknown-unknown)
+          corepack enable pnpm
+          pnpm install --frozen-lockfile
+          pnpm run build
+          pnpm run check

@@ -376,5 +376,10 @@ if __name__ == "__main__":
     spinner.update_progress(0, 100)
     build_metadata = get_build_metadata()
     build(spinner, build_metadata.openpilot.is_dirty, minimal = AGNOS)
+    if AGNOS:
+      from openpilot.selfdrive.ui.renderer_select import native_requested
+      if native_requested():
+        from openpilot.selfdrive.ui import onroad_build
+        onroad_build.run(spinner.update)
     if legacy_external_enabled():
       build_usbgpu_model(spinner)
