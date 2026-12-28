@@ -110,7 +110,7 @@ test("settings catalog includes Traditional Chinese menu, JetLink and HUD option
   const catalog = JSON.parse(readFileSync(new URL("../../../carrot_settings.json", import.meta.url), "utf8"));
   const byName = Object.fromEntries(catalog.params.map(p => [p.name,p]));
   assert.equal(catalog.menu[0].id, "ATC");
-  assert.equal(catalog.menu[0].zh, "ATC · 自動轉向");
+  assert.equal(catalog.menu[0].zh, "導航連動 · NAVI／vNAVI");
   assert.equal(catalog.menu.find(item => item.id === "DRIVING").zh, "駕駛控制");
   assert.match(byName.JetlinkWifiEnabled.ctitle, /無線連線/);
   assert.match(byName.ModelCurveCenteringV15ClosedCourse.cdescr, /封閉場地/);

@@ -104,6 +104,7 @@ def main():
   map_failures = 0
   was_ready = False
   route_id = 0
+  next_view = 0.
   image = np.zeros((SIZE, SIZE), np.uint8)
   try:
     while True:
@@ -117,6 +118,15 @@ def main():
         next_render = 0.
       gps = position.update(sm)
       fresh_tbt = sm.valid['navInstructionCarrot'] and 0 <= now - sm.recv_time['navInstructionCarrot'] < 2.
+      if now >= next_view:
+        from openpilot.selfdrive.navigation.preview import write_navigation_view
+        # A separate UI-only route copy; route/model rendering below is intact.
+        try:
+          write_navigation_view(route, gps, route_id if tracker is not None else 0,
+                                instruction=sm['navInstructionCarrot'] if fresh_tbt else None)
+        except (OSError, ValueError, TypeError):
+          pass
+        next_view = now + 1.
       # Navigation without usable position/instruction immediately publishes black.
       if now >= demand_checked:
         demand = (params.get_bool('UsbGpuActive') or jetlink_map_demand(now=now) or

@@ -1,0 +1,95 @@
+// One read-only feed for the cockpit's 3D preview and its embedded WebGL view.
+export function createDrivingIntent(fetchStatus, now = () => performance.now()) {
+  let pending = null, last = null, started = -Infinity, lights = null, flowing = {on: false, at: -Infinity};
+  const turn = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
+  // The directions of the vehicles arrive five times a second, turn smoothly from one to the next.
+  function headings(sample, age) {
+    return (Array.isArray(sample?.data.headings) ? sample.data.headings : []).filter(row => Array.isArray(row) && row.slice(0, 3).every(Number.isFinite))
+      .slice(0, 96).map(([x, y, angle, id]) => {
+        const before = sample.before?.get(id);
+        return [x, y, before === undefined ? angle : turn(before + turn(angle - before) * Math.min(1, Math.max(0, age / 250))), id];
+      });
+  }
+  function clear() {
+    pending?.abort();
+    pending = last = lights = null;
+    started = -Infinity;
+  }
+  function update(visible) {
+    if (!visible) { clear(); return; }
+    if (pending || now() - started < 200) return;
+    const request = new AbortController(), at = now();
+    pending = request;
+    started = at;
+    const timeout = setTimeout(() => request.abort(), 750);
+    fetchStatus('/api/planner/status?display=1', {cache: 'no-store', signal: request.signal})
+      .then(response => response.ok ? response.json() : null)
+      .then(data => {
+        if (pending !== request) return;
+        const shown = last ? new Map(headings(last, now() - last.received).map(row => [row[3], row[2]])) : null;
+        last = data && !request.signal.aborted ? {data, at, received: now(), before: shown} : null;
+        if (last) lights = {data, at};
+        if (last) flowing = {on: data.rainbow === true, at: last.received};
+      }).catch(() => { if (pending === request) last = null; })
+      .finally(() => { clearTimeout(timeout); if (pending === request) pending = null; });
+  }
+  function read() {
+    if (!last) return null;
+    const age = now() - last.at;
+    if (age < 0 || age >= 500) return null;
+    const data = last.data;
+    let current=age < data.cornerTtlMs ? data : {...data, corners: [], headings: [], parkingSectors: []};
+    if(current.headings?.length)current={...current,headings:headings(last,now()-last.received)};
+    if(data.sceneObjects && !(age < data.sceneTtlMs))current={...current,sceneObjects:[]};
+    if(Array.isArray(data.radarSceneObjects)){
+      const linked=data.radarSceneObjects.filter(row=>Array.isArray(row)&&age<row[5]);
+      current={...current,sceneObjects:[...linked,...(current.sceneObjects||[])]};
+    }
+    if(data.signalHeads && !(age < data.signalTtlMs))current={...current,signalHeads:[]};
+    if(data.signalHint && !(age < data.signalHintTtlMs))current={...current,signalHint:null};
+    return current;
+  }
+  /** Whether the path flows in rainbow colors. A late answer does not change its color. */
+  const rainbow = () => flowing.on && now() - flowing.at < 3000;
+  /** The traffic lights as the device keeps them. They stay through a late answer, the ones on the road come nearer meanwhile. */
+  function signals() {
+    const age = lights ? now() - lights.at : Infinity;
+    if (!(age >= 0 && age < 2500)) return {signalHeads: [], signalHint: null, signalLamp: null};
+    const {signalHeads, signalHint, signalLamp, speedKph} = lights.data, driven = Number.isFinite(speedKph) ? speedKph / 3.6 * age / 1000 : 0;
+    return {signalHeads: (Array.isArray(signalHeads) ? signalHeads : []).filter(row => Array.isArray(row))
+      .map(row => Number.isFinite(row[0]) ? [row[0] - driven, ...row.slice(1)] : row),
+      signalHint: signalHint ?? null, signalLamp: signalLamp ?? null};
+  }
+  /** Painted parking spaces of the device, moved on with our own speed between two answers. */
+  function spaces() {
+    const age = lights ? now() - lights.at : Infinity;
+    if (!(age >= 0 && age < 2500) || !Array.isArray(lights.data.parkingSpaces)) return [];
+    const driven = Number.isFinite(lights.data.speedKph) && !lights.data.reversing ? lights.data.speedKph / 3.6 * Math.min(age, 600) / 1000 : 0;
+    return lights.data.parkingSpaces.slice(0, 24).filter(row => Array.isArray(row?.[1]) && row[1].length === 4 && row[1].every(p => Array.isArray(p) && p.every(Number.isFinite)))
+      .map(([id, corners, state, vehicle]) => ({id, state: ['marked', 'taken', 'nearest', 'free'][state] || 'marked',
+        ...(typeof vehicle?.[0] === 'string' && Number.isFinite(vehicle[1]) ? {vehicle: {kind: vehicle[0], heading: vehicle[1]}} : {}), corners: corners.map(([x, y]) => [x - driven, y])}));
+  }
+  return {update, read, clear, rainbow, signals, spaces};
+}
+
+export function intentText(data, showSignals=true) {
+  if (!data) return '';
+  const nav = data.navigation;
+  const distance = nav?.[1];
+  const turn = nav && Number.isFinite(distance) ?
+    `${nav[0]} · ${distance < 1000 ? distance + ' m' : (distance / 1000).toFixed(1) + ' km'}` : '';
+  // A single bearing has no measured depth. Show its direction in the HUD.
+  const heads = (showSignals && data.signalHeads || []).filter(row => Array.isArray(row) && ['bearing','image'].includes(row[0]));
+  const lamps = heads.map(([reference,x,,,color]) => {
+    const offset = reference === 'image' ? x-.5 : x;
+    const arrow = offset < -.08 ? '↖' : offset > .08 ? '↗' : '↑';
+    const lamp = {red:'🔴',yellow:'🟡',green:'🟢',unknown:'🚦'}[color];
+    return lamp ? arrow + lamp : '';
+  });
+  return [turn, data.lane, data.reason, lamps.filter(Boolean).join(' ')].filter(Boolean).join('\n');
+}
+
+export function intentInstruments(data, unit) {
+  const speed = value => Number.isFinite(value) ? Math.round(value * (unit === 'mph' ? .621371 : 1)) : null;
+  return {speed: speed(data?.speedKph), setSpeed: speed(data?.cruiseKph), speedLimit: speed(data?.limitKph)};
+}

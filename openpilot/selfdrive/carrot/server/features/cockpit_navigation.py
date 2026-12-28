@@ -1,0 +1,254 @@
+"""Search and destination page, and the shared nav-model preview. Places and routes come from OpenStreetMap data on the device."""
+import asyncio
+import contextlib
+import json
+import math
+from pathlib import Path
+import time
+import unicodedata
+
+from aiohttp import web
+
+from openpilot.common.params import Params
+from .navigation_plan import SAVED
+from ..config import WEB_DIR, CARROT_NAVIGATION_FAVORITES_PATH
+from ..services.navigation_favorites import FavoritesFull, NavigationFavorites, google_reference, query_reference
+from ..services.static_assets import fingerprint_static_asset
+from ..services.params import get_param_value, set_param_value
+from openpilot.selfdrive.navd.offline_route import MAX_STOPS, STATE_PATH as ROUTE_STATE, STYLES, network
+from openpilot.selfdrive.navigation import places
+from openpilot.selfdrive.navigation.preview import PREVIEW_PATH, VIEW_PATH, WEB_DEMAND_PATH, preview_fresh, preview_reason
+
+OFFLINE_TIMEOUT = 5.
+
+
+FAVORITES = web.AppKey('navigation_favorites', NavigationFavorites)
+
+
+def destination(value):
+  if not isinstance(value, dict):
+    raise ValueError('invalid destination')
+  lat, lon = float(value['latitude']), float(value['longitude'])
+  if not math.isfinite(lat) or not math.isfinite(lon) or abs(lat) > 85.05112878 or abs(lon) > 180:
+    raise ValueError('invalid coordinates')
+  return {'latitude': lat, 'longitude': lon, 'place_name': str(value.get('place_name', 'Destination'))[:256]}
+
+
+def plan_of(value):
+  """The way and the stops that belong to a destination."""
+  stops = value.get('stops') or []
+  if not isinstance(stops, list) or len(stops) > MAX_STOPS:
+    raise ValueError('invalid stops')
+  return {'route': value.get('route') if value.get('route') in STYLES else 'fast', 'stops': [destination(s) for s in stops]}
+
+
+async def page(request):
+  # The classic cockpit keeps its page
+  html = Path(WEB_DIR, 'cockpit-navigation.html' if request.query.get('classic') == '1' else 'navigator.html').read_text(encoding='utf-8')
+  for asset in ('/css/navigator.css', '/js/generated/navigator.js', '/css/navigation-guidance.css', '/js/generated/offline-map.js', '/js/pages/navigation_zh_tw.js', '/js/pages/navigation_osm.js', '/js/pages/cockpit_navigation_map.js'):
+    fingerprint = fingerprint_static_asset(WEB_DIR, asset)
+    if fingerprint:
+      html = html.replace(f'"{asset}"', f'"{asset}?v={fingerprint}"')
+  return web.Response(text=html, content_type='text/html', headers={'Cache-Control': 'no-store'})
+
+
+async def map_config(_request):
+  return web.json_response({'provider': 'openstreetmap', 'basemaps': ['openstreetmap'],
+                            'search': 'offline', 'routing': 'offline', 'model': 'mapsd',
+                            'osm_tile_url': 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'},
+                           headers={'Cache-Control': 'no-store'})
+
+
+async def route_view(_request):
+  try:
+    WEB_DEMAND_PATH.touch()
+    if VIEW_PATH.stat().st_size > 512 * 1024:
+      raise ValueError('oversized view')
+    value = json.loads(VIEW_PATH.read_text(encoding='utf-8'))
+    if not isinstance(value, dict) or not 0 <= time.time() - float(value['generated_at']) < 3.:
+      raise ValueError('stale view')
+  except (OSError, ValueError, KeyError, TypeError, OverflowError):
+    value = {'position': None, 'coordinates': [], 'route_id': 0}
+  return web.json_response(value, headers={'Cache-Control': 'no-store'})
+
+
+def position():
+  """Where the car was last seen, to put the closest places first."""
+  for params in (Params('/dev/shm/params').get, lambda key: get_param_value(key, '')):
+    try:
+      value = params('LastGPSPosition')
+      value = destination(value if isinstance(value, dict) else json.loads(value))
+      if value['latitude'] or value['longitude']:
+        return value['latitude'], value['longitude']
+    except (ValueError, KeyError, TypeError, OverflowError):
+      pass
+  return None
+
+
+def offline_search(path, query):
+  engine = places.Places(path)
+  try:
+    return engine.search(query, position())
+  finally:
+    engine.close()
+
+
+async def search(request):
+  # Explicitly reject paid permanent requests, including old cached clients.
+  if request.query.get('permanent', 'false').lower() not in ('false', '0', ''):
+    return web.json_response({'error': 'Permanent geocoding is disabled. Reload navigation.'}, status=400)
+  query = unicodedata.normalize('NFKC', request.query.get('q', '')).strip()
+  if not 2 <= len(query) <= 200:
+    return web.json_response({'error': 'Enter 2–200 characters.'}, status=400)
+  country, language = request.query.get('country', ''), request.query.get('language', '')
+  if country not in ('', 'tw') or language not in ('', 'en', 'ko', 'zh', 'zh-Hant'):
+    return web.json_response({'error': 'Invalid search region or language.'}, status=400)
+  path = places.installed()
+  if path is None:
+    return web.json_response({'error': 'Download the navigation data first.', 'code': 'no_data'}, status=409)
+  try:
+    found = await asyncio.wait_for(asyncio.to_thread(offline_search, path, query), OFFLINE_TIMEOUT)
+  except TimeoutError:
+    return web.json_response({'error': 'Search took too long. Try again.'}, status=503)
+  except (places.sqlite3.Error, places.zlib.error, places.struct.error, OSError, ValueError):
+    return web.json_response({'error': 'The navigation data is damaged. Download it again.', 'code': 'no_data'}, status=409)
+  return web.json_response({'results': found, 'source': 'offline'}, headers={'Cache-Control': 'no-store'})
+
+
+def route_state():
+  """What navd says about the route: idle, searching, ready, no_route, no_data or arrived."""
+  try:
+    return str(json.loads(ROUTE_STATE.read_text(encoding='utf-8'))['state'])[:16]
+  except (OSError, ValueError, KeyError, TypeError):
+    return 'idle'
+
+
+async def get_destination(request):
+  try:
+    value = Params('/dev/shm/params').get('NavDestinationTemporary') or get_param_value('NavDestination', '')
+    saved = json.loads(value) if value else None
+    current = {**destination(saved), **plan_of(saved)} if saved else None
+  except (ValueError, KeyError, TypeError, OverflowError):
+    current = None
+  return web.json_response({'destination': current, 'map_ready': preview_fresh() and preview_reason() == 'ready',
+                            'route_state': route_state(), 'data': {'search': places.installed() is not None, 'routes': network() is not None}},
+                           headers={'Cache-Control': 'no-store'})
+
+
+async def set_destination(request):
+  try:
+    body = await request.json()
+    value = {**destination(body), **plan_of(body)}
+  except (ValueError, KeyError, TypeError, OverflowError):
+    return web.json_response({'error': 'Invalid destination.'}, status=400)
+  activate_destination(value)
+  with contextlib.suppress(OSError):  # the list of recent places is no reason not to go
+    if body.get('remember', True):
+      request.app[SAVED].visited(destination(body))
+  return web.json_response({'destination': value}, headers={'Cache-Control': 'no-store'})
+
+
+def activate_destination(value):
+  # Kept over a stop: the guidance goes on when the car is started again. navd drops it at the destination or after twelve hours.
+  set_param_value('NavDestination', json.dumps({**value, 'formosa_offline': True, 'time': int(time.time())}, ensure_ascii=False))  # noqa: TID251 - compared after a restart
+  set_param_value('NavDestinationWaypoints', '')
+  Params('/dev/shm/params').remove('NavDestinationTemporary')
+
+
+async def favorites(request):
+  store = request.app[FAVORITES]
+  identifier = request.match_info.get('identifier')
+  try:
+    if request.path.endswith('/destination'):
+      # Cached older pages must not show "destination set" for a query shortcut.
+      return web.json_response({'error': 'Select a search result first. Reload navigation.'}, status=409)
+    if request.path.endswith('/query'):
+      saved = next((item for item in store.read() if item['id'] == identifier), None)
+      if saved is None:
+        raise KeyError(identifier)
+      if saved.get('provider') == 'google':
+        return web.json_response({'error': 'Enter an address or search text for this legacy favorite.'}, status=409)
+      # A favorite is a query shortcut, never an implicit destination command.
+      # Legacy permanent coordinates remain on disk until explicitly edited;
+      # their original address is searched again before the user selects a point.
+      return web.json_response({'query': saved.get('query') or saved['place_name'], 'requires_selection': True},
+                               headers={'Cache-Control': 'no-store'})
+    if request.method == 'GET':
+      result = {'favorites': store.read()}
+    elif request.method == 'DELETE':
+      result = {'favorites': store.delete(identifier)}
+    else:
+      try:
+        body = await request.json()
+        if not isinstance(body, dict):
+          raise ValueError('invalid favorite')
+        if body.get('provider') == 'query':
+          value = query_reference(body)
+        else:
+          # Existing records may still be renamed by an older client. Never
+          # accept a new coordinate/Google record or an address replacement.
+          previous = next((item for item in store.read() if item['id'] == identifier), None) if identifier else None
+          if previous is None:
+            raise ValueError('query favorites required')
+          if body.get('provider') == 'google':
+            value = google_reference(body)
+            if previous.get('provider') != 'google' or value['google_place_id'] != previous['google_place_id']:
+              raise ValueError('invalid legacy reference')
+          else:
+            value = destination(body)
+            if any(value[key] != previous.get(key) for key in ('latitude', 'longitude', 'place_name')):
+              raise ValueError('query favorites required')
+            name = body.get('name')
+            if not isinstance(name, str) or not 1 <= len(name.strip()) <= 80:
+              raise ValueError('invalid name')
+            value['name'] = name.strip()
+      except (ValueError, KeyError, TypeError, OverflowError):
+        return web.json_response({'error': 'Save a name and address text. Coordinate favorites are no longer created.'}, status=400)
+      result = {'favorites': store.save(value, identifier)}
+    return web.json_response(result, headers={'Cache-Control': 'no-store'})
+  except KeyError:
+    return web.json_response({'error': 'Favorite not found.'}, status=404)
+  except FavoritesFull:
+    return web.json_response({'error': 'You can save up to 100 favorites.'}, status=409)
+  except (OSError, ValueError, TypeError, OverflowError):
+    return web.json_response({'error': 'Favorites are unavailable. Please try again.'}, status=503)
+
+
+async def clear_destination(request):
+  set_param_value('NavDestination', '')
+  Params('/dev/shm/params').remove('NavDestinationTemporary')
+  set_param_value('NavDestinationWaypoints', '')
+  return web.json_response({'destination': None})
+
+
+async def preview(request):
+  try:
+    WEB_DEMAND_PATH.touch()
+  except OSError:
+    pass
+  if not preview_fresh():
+    reason = 'waiting' if get_param_value('IsOnroad', False) else 'offroad'
+    return web.Response(status=204, headers={'Cache-Control': 'no-store', 'X-Nav-Map-Status': reason})
+  return web.FileResponse(PREVIEW_PATH, headers={'Cache-Control': 'no-store', 'X-Nav-Map-Status': preview_reason()})
+
+
+def register(app):
+  from . import navigation_data, navigation_plan, offline_basemap, parking
+  offline_basemap.register(app)
+  navigation_data.register(app)
+  parking.register(app)
+  navigation_plan.register(app, destination, position)
+  app[FAVORITES] = NavigationFavorites(CARROT_NAVIGATION_FAVORITES_PATH)
+  app.router.add_get('/cockpit/navigation', page)
+  app.router.add_get('/api/navigation/config', map_config)
+  app.router.add_get('/api/navigation/route_view', route_view)
+  app.router.add_get('/api/cockpit/navigation/search', search)
+  app.router.add_get('/api/cockpit/navigation/destination', get_destination)
+  app.router.add_post('/api/cockpit/navigation/destination', set_destination)
+  app.router.add_delete('/api/cockpit/navigation/destination', clear_destination)
+  app.router.add_get('/api/navigation/favorites', favorites)
+  app.router.add_post('/api/navigation/favorites', favorites)
+  app.router.add_put('/api/navigation/favorites/{identifier}', favorites)
+  app.router.add_delete('/api/navigation/favorites/{identifier}', favorites)
+  app.router.add_post('/api/navigation/favorites/{identifier}/destination', favorites)
+  app.router.add_get('/api/navigation/favorites/{identifier}/query', favorites)

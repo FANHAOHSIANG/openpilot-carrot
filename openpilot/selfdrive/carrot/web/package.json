@@ -13,10 +13,14 @@
     "test:settings": "node --test \"tests/settings_*.test.mjs\""
   },
   "devDependencies": {
+    "bootstrap": "5.3.9",
     "esbuild": "0.28.1",
+    "sass": "1.97.3",
     "three": "0.185.0"
   },
   "dependencies": {
-    "marked": "18.0.7"
+    "@mapbox/vector-tile": "2.0.4",
+    "marked": "18.0.7",
+    "pbf": "4.0.1"
   }
 }

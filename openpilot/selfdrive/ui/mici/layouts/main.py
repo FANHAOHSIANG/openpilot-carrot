@@ -133,6 +133,11 @@ class MiciMainLayout(Scroller):
     layout_x = int(layout.rect.x)
     self._scroller.scroll_to(layout_x, smooth=True)
 
+  def driving_view_visible(self):
+    road = self._onroad_layout.rect
+    return (self._setup and road.width == gui_app.width and road.height == gui_app.height and
+            abs(road.x) < 0.5 and abs(road.y) < 0.5 and self._scroller.is_settled)
+
   def _render(self, _):
     if not self._setup:
       if self._alerts_layout.active_alerts() > 0:

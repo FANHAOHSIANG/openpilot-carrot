@@ -75,3 +75,14 @@ def register_all(app: web.Application) -> None:
   vision_test.register(app)
   vision_diag.register(app)
   web_sound.register(app)
+
+  # Keep the existing SR, settings and navigation routes. The cockpit has its own entry points.
+  from . import cab, clips, cockpit_navigation, driving_screen, parking_scene, scene_map, vehicle_info, vehicle_settings
+  vehicle_info.register(app)
+  cab.register(app)
+  clips.register(app)
+  parking_scene.register(app)
+  scene_map.register(app)
+  vehicle_settings.register(app)
+  cockpit_navigation.register(app)
+  app.router.add_get("/api/driving-screen/frame", driving_screen.driving_frame, allow_head=False)

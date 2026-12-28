@@ -52,6 +52,22 @@ def create_static_cache_middleware(web_dir: str) -> Middleware:
       await asyncio.to_thread(_refresh_requested_gzip, web_dir, path)
 
     response = await handler(request)
+    # The preview imports relative ES modules and fetches a binary mesh.
+    # Keep their stable URLs revalidatable across vehicle software updates.
+    if is_static_method and path.startswith("/previews/model-y/"):
+      response.headers["Cache-Control"] = "no-cache"
+      if path.endswith(".js"):
+        response.headers["Content-Type"] = "text/javascript"
+    # These ES modules and their matched WASM binary use stable import URLs.
+    if is_static_method and path in ('/js/shared/raylib_surfaces.mjs', '/js/shared/raylib_web.mjs', '/vendor/raylib/tiles.wasm'):
+      response.headers['Cache-Control'] = 'no-cache'
+    # Windows registry MIME mappings can identify .mjs as text/plain. Browsers
+    # reject ORT's dynamic module import in that case, even when download works.
+    if is_static_method and response.status == 200 and path.startswith(('/vendor/road-detector/ort/', '/vendor/raylib/', '/js/shared/')):
+      if path.endswith('.mjs'):
+        response.headers['Content-Type'] = 'text/javascript'
+      elif path.endswith('.wasm'):
+        response.headers['Content-Type'] = 'application/wasm'
     if is_static_request:
       versions = request.query.getall("v", [])
       is_vendor = any(path.startswith(prefix) for prefix in _VENDOR_STATIC_PREFIXES)

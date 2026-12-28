@@ -1,0 +1,224 @@
+/* Flat cockpit settings. Canonical widgets, confirmations and readback remain. */
+@font-face{font-family:Formosa;src:url('/shared-assets/fonts/Inter-Regular.ttf') format('truetype');font-weight:400;font-display:swap}
+@font-face{font-family:Formosa;src:url('/shared-assets/fonts/Inter-SemiBold.ttf') format('truetype');font-weight:600;font-display:swap}
+.cockpit-controls,.cockpit-controls button,.cockpit-controls input,.cockpit-controls select{font-family:Formosa,"Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif!important}
+html.cockpit-controls-mode body[data-cockpit-panel="setting"] #pageSetting{position:fixed!important;inset:0!important;margin:0!important;padding:0!important;width:100%!important;max-width:none!important;overflow:hidden!important}
+.cockpit-controls{position:absolute;inset:0;display:grid;grid-template-columns:208px minmax(0,1fr);min-height:0;background:var(--md-surface);color:var(--md-on-surface);font:17px/1.55 system-ui,"Noto Sans TC",sans-serif;--control-font:18px}
+.cockpit-control-nav{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:20px 12px;border-right:1px solid var(--md-outline-var)}
+.cockpit-control-brand{font-size:12px;font-weight:600;letter-spacing:.14em;color:var(--md-on-surface-var);padding:4px 14px 20px}
+.cockpit-control-nav-list{display:flex;flex-direction:column;gap:6px}.cockpit-control-nav-list button{display:flex;align-items:center;gap:14px;text-align:left;min-height:56px;padding:12px 16px;border:0;border-radius:6px;background:transparent;color:var(--md-on-surface-var);font:calc(17px * var(--carrot-text-scale,1))/1.4 system-ui}
+.cockpit-control-nav-list svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.cockpit-control-nav-list .selected{background:var(--md-surface-cont-h);color:var(--md-primary);font-weight:600}
+.cockpit-control-pane{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;padding:20px 32px 0}
+.cockpit-control-header{display:flex;align-items:center;gap:16px;flex:none;margin-bottom:18px;min-height:56px}.cockpit-control-header h2{font-size:26px;line-height:1.3;font-weight:600;margin:0;white-space:nowrap}
+.cockpit-control-menu,.cockpit-control-back,.cockpit-category-toggle{min-width:52px;min-height:52px;border:0;border-radius:6px;background:var(--md-surface-cont-h);color:var(--md-on-surface);font-size:24px;flex-shrink:0}
+.cockpit-control-back[hidden]{display:none}.cockpit-category-toggle{display:none;font:17px system-ui;padding:10px 16px}
+html.cockpit-controls-mode body[data-cockpit-panel="setting"] #btnSettingSearch{position:static!important;inset:auto!important;margin:0!important;width:52px!important;height:52px!important;min-height:52px!important;flex-shrink:0!important;background:var(--md-surface-cont-h)!important;border-radius:6px!important}
+.cockpit-control-search-slot{min-width:0;margin-left:auto;max-width:420px;flex:1}.cockpit-control-search-slot #settingInlineSearch{margin:0;padding:0}.cockpit-control-search-slot .setting-inline-search__field{border-radius:6px;min-height:52px;background:var(--md-surface-cont-h);border:1px solid transparent}.cockpit-control-search-slot input{font-size:calc(17px * var(--carrot-text-scale,1))!important}.cockpit-control-search-slot .setting-inline-search__status:empty{display:none}.cockpit-control-search-slot .setting-inline-search__status{font-size:14px;line-height:1.5}
+.cockpit-control-tabs{display:flex;gap:8px;padding:0 0 16px;margin:0;overflow-x:auto;flex:none;border-bottom:1px solid var(--md-outline-var);background:transparent;scrollbar-width:thin}.cockpit-control-tabs:empty{display:none}
+.cockpit-control-tabs button{flex:1;min-width:max-content;min-height:52px;padding:12px 20px;border:0;border-radius:6px;background:var(--md-surface-cont-h);color:var(--md-on-surface-var);white-space:nowrap;font:calc(17px * var(--carrot-text-scale,1))/1.4 system-ui}
+.cockpit-control-tabs button.selected{background:var(--md-primary);color:var(--md-on-primary);box-shadow:none;font-weight:600}
+.cockpit-control-message{font-size:16px;color:var(--md-on-surface-var)}.cockpit-control-message:empty{display:none}
+html.cockpit-controls-mode body[data-cockpit-panel="setting"] #settingScreenGroups{display:none!important}
+html.cockpit-controls-mode body[data-cockpit-panel="setting"] #settingScreenHost{position:relative!important;display:block!important;inset:auto!important;transform:none!important;min-height:0!important;height:auto!important;flex:1!important;overflow:auto!important;overscroll-behavior:contain;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;margin:0!important;padding:0 0 28px!important;scrollbar-width:thin}
+html.cockpit-controls-mode body[data-cockpit-panel="setting"] #settingScreenItems{position:relative!important;inset:auto!important;display:block!important;visibility:visible!important;transform:none!important;opacity:1!important;padding:0!important;margin:0!important;max-width:none!important;min-height:100%!important;width:100%!important;overflow:visible!important;animation:none!important;transition:none!important}
+html.cockpit-controls-mode body[data-cockpit-panel="setting"] #settingScreenItems>.row-between{display:none!important}
+html.cockpit-controls-mode body[data-cockpit-panel="setting"] #items{padding:0!important;max-width:none!important;width:100%!important;overflow:visible!important}
+html.cockpit-controls-mode body[data-cockpit-panel="setting"] .cockpit-control-row{display:block!important;padding:0!important;margin:0!important;border:0!important;border-bottom:1px solid var(--md-outline-var)!important;border-radius:0!important;background:transparent!important;animation:none!important;box-shadow:none!important}
+html.cockpit-controls-mode body[data-cockpit-panel="setting"] .cockpit-control-main{display:grid;grid-template-columns:minmax(0,1fr) minmax(210px,.85fr);gap:32px;align-items:center;padding:24px 0;min-height:104px}
+.cockpit-control-heading{display:flex;gap:12px;align-items:center;min-width:0}.cockpit-control-heading .setting-title-row{flex:1;min-width:0}.cockpit-control-heading .title{font-size:calc(var(--control-font) * var(--carrot-text-scale,1))!important;font-weight:550!important;line-height:1.5!important;white-space:normal!important;overflow:visible!important;overflow-wrap:anywhere}
+.cockpit-control-heading .setting-marquee__content{white-space:normal!important;transform:none!important;animation:none!important}
+.cockpit-control-heading .setting-marquee__content{display:inline!important;min-width:0!important;max-width:100%!important;overflow-wrap:anywhere!important;word-break:normal!important}
+.cockpit-control-tools{display:flex;gap:6px;flex-shrink:0}.cockpit-control-tools button{border:0;border-radius:6px;background:var(--md-surface-cont-h);color:var(--md-on-surface-var);padding:6px;min-width:52px;min-height:52px;font-size:24px}
+.cockpit-control-main .ctrl{justify-self:stretch;min-width:0;max-width:none;width:100%;gap:8px;flex-wrap:wrap}
+.cockpit-control-main .ctrl button,.cockpit-control-main .ctrl select{min-height:56px!important;box-shadow:none!important;border-radius:6px!important;font-size:calc(var(--control-font) * var(--carrot-text-scale,1))!important;max-width:100%}.cockpit-control-main .ctrl button{padding:12px 16px!important}
+.cockpit-control-main .ctrl button[aria-pressed="true"],.cockpit-control-main .ctrl button[aria-checked="true"]{background:var(--md-primary)!important;color:var(--md-on-primary)!important;box-shadow:none!important}
+.cockpit-control-main .ctrl:has(input[type="checkbox"]){justify-self:end;width:auto}.cockpit-control-main .ctrl select{width:100%;background:var(--md-surface-cont-h);color:var(--md-on-surface);border:1px solid var(--md-outline-var)}
+.cockpit-control-main .ctrl input[type="range"]{min-height:52px;min-width:120px;max-width:100%}.cockpit-control-main .ctrl input[type="checkbox"]{accent-color:var(--md-primary)}
+.cockpit-control-info{padding:0 0 20px!important;margin:0!important}.cockpit-control-info:not([open]){display:none!important}.cockpit-control-info>summary{font-size:17px;min-height:52px;padding:12px 0;cursor:pointer;color:var(--md-primary)}
+.cockpit-control-info .setting-copy{margin:8px 0;font-size:14px;color:var(--md-on-surface-var)}.cockpit-control-info .descr{display:block!important;font-size:calc(17px * var(--carrot-text-scale,1))!important;line-height:1.8!important;margin:12px 0!important;color:var(--md-on-surface-var);overflow-wrap:anywhere}
+.cockpit-control-info .setting-actions{display:flex;flex-wrap:wrap;gap:12px;justify-content:flex-end;padding:12px 0 0!important}.cockpit-control-info .setting-actions button{min-height:52px;border:1px solid var(--md-outline-var);border-radius:6px;background:transparent;color:inherit;font-size:17px}
+.cockpit-control-device{display:none}.cockpit-controls[data-device="true"] .cockpit-control-device{display:block;flex:none}.cockpit-control-device #deviceGroupList{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}.cockpit-control-device .groupBtn{min-height:52px;padding:12px 16px;border:1px solid var(--md-outline-var);background:var(--md-surface-cont-h);border-radius:6px;font-size:17px!important}
+.cockpit-control-pane #settingInlineSearchResults{min-height:0;overflow:auto;flex:1;overscroll-behavior:contain}.cockpit-control-pane #settingInlineSearchResults[hidden]{display:none!important}
+html.cockpit-controls-mode body[data-cockpit-panel="setting"] .cockpit-controls[data-search="true"] #settingScreenHost{display:none!important}.cockpit-controls[data-search="true"] .cockpit-control-tabs{display:none}
+.cockpit-controls button:focus-visible{outline:3px solid var(--md-primary);outline-offset:-3px}.cockpit-nav-dismiss{display:none}
+@media(max-width:1100px){.cockpit-controls{grid-template-columns:188px minmax(0,1fr)}.cockpit-control-pane{padding:16px 24px 0}.cockpit-control-header{flex-wrap:wrap;gap:12px;margin-bottom:12px}.cockpit-control-header h2{font-size:24px}.cockpit-control-search-slot{max-width:none}.cockpit-control-nav-list button{font-size:16px;padding:12px}.cockpit-control-tools{flex-direction:column}.cockpit-control-tools button{min-width:48px;min-height:48px}html.cockpit-controls-mode body[data-cockpit-panel="setting"] .cockpit-control-main{gap:20px;grid-template-columns:minmax(0,1fr) minmax(185px,.8fr)}}
+@media(max-width:820px){.cockpit-controls{grid-template-columns:minmax(0,1fr)}.cockpit-category-toggle{display:block}.cockpit-control-nav{display:none;position:absolute;inset:0 auto 0 0;width:min(300px,85%);z-index:200;background:var(--md-surface);border-right:1px solid var(--md-outline-var)}.cockpit-controls[data-nav-open="true"] .cockpit-control-nav{display:block}.cockpit-controls[data-nav-open="true"] .cockpit-nav-dismiss{display:block;position:absolute;inset:0;z-index:199;border:0;border-radius:0;background:#0006}.cockpit-control-header{gap:10px}.cockpit-control-search-slot{flex-basis:100%;order:4}.cockpit-control-menu{margin-left:auto!important}.cockpit-control-nav-list button{font-size:18px}.cockpit-control-tools{flex-direction:row}html.cockpit-controls-mode body[data-cockpit-panel="setting"] .cockpit-control-main{grid-template-columns:minmax(0,1fr) minmax(200px,.8fr);gap:20px}.cockpit-control-pane{padding:16px 20px 0}.cockpit-control-tabs{padding-bottom:12px}}
+@media(max-width:520px){.cockpit-control-pane{padding:12px 16px 0}.cockpit-control-header h2{font-size:22px}html.cockpit-controls-mode body[data-cockpit-panel="setting"] .cockpit-control-main{grid-template-columns:1fr;padding:20px 0;gap:16px}.cockpit-control-tools button{min-width:48px;min-height:48px}.cockpit-control-main .ctrl:has(input[type="checkbox"]){justify-self:start}.cockpit-control-tabs button{padding:12px 16px}}
+@media(max-height:480px) and (min-width:821px){.cockpit-control-brand{display:none}.cockpit-control-nav{padding-top:12px}.cockpit-control-pane{padding-top:12px}.cockpit-control-header{margin-bottom:12px}.cockpit-control-tools{flex-direction:row}html.cockpit-controls-mode body[data-cockpit-panel="setting"] .cockpit-control-main{padding:20px 0;grid-template-columns:minmax(0,1fr) minmax(210px,.8fr)}}
+@media(min-width:1600px) and (min-height:710px){.cockpit-controls{grid-template-columns:268px minmax(0,1fr);--control-font:23px}.cockpit-control-pane{padding:28px 48px 0}.cockpit-control-header{margin-bottom:24px}.cockpit-control-header h2{font-size:34px}.cockpit-control-nav-list button{font-size:23px;min-height:72px;padding:18px}.cockpit-control-nav-list svg{width:30px;height:30px}.cockpit-control-tabs button{font-size:22px;min-height:64px}.cockpit-control-search-slot input{font-size:22px!important}.cockpit-control-search-slot .setting-inline-search__field{min-height:64px}.cockpit-control-tools button{min-width:64px;min-height:64px;font-size:30px}.cockpit-control-main .ctrl button,.cockpit-control-main .ctrl select{min-height:68px!important}html.cockpit-controls-mode body[data-cockpit-panel="setting"] .cockpit-control-main{padding:30px 0;min-height:128px;gap:40px}}
+
+/* Keep chrome readable without letting large body text consume the workspace.
+   Include the scale token explicitly so the shared font scaler applies once. */
+.cockpit-controls{--carrot-text-scale-chrome:clamp(1,var(--carrot-text-scale,1),1.35)}
+.cockpit-control-header h2{font-size:calc(24px * var(--carrot-text-scale-chrome))}
+.cockpit-control-search-slot input{font-size:calc(17px * var(--carrot-text-scale-chrome))!important}
+.cockpit-control-nav-list button,.cockpit-control-tabs button{font-size:calc(17px * var(--carrot-text-scale-chrome))}
+.cockpit-category-toggle{font-size:calc(17px * var(--carrot-text-scale-chrome))}
+.cockpit-control-tools button{font-size:calc(24px * var(--carrot-text-scale-chrome))}
+.cockpit-control-pane .setting-context-panel{border:0;border-top:1px solid var(--md-outline-var);border-radius:0;box-shadow:none;margin-top:20px;padding:20px 0}
+.cockpit-control-pane .setting-context-panel :is(p,li,pre){font-size:calc(17px * var(--carrot-text-scale,1));line-height:1.8;overflow-wrap:anywhere}
+.cockpit-control-pane .setting-context-panel [role="tab"]{min-height:52px;font-size:calc(17px * var(--carrot-text-scale-chrome))}
+@media(min-width:1600px) and (min-height:710px){.cockpit-control-header h2{font-size:calc(34px * var(--carrot-text-scale-chrome))}.cockpit-control-search-slot input,.cockpit-control-nav-list button,.cockpit-control-tabs button{font-size:calc(22px * var(--carrot-text-scale-chrome))!important}}
+
+@media(min-width:1600px) and (min-height:420px) and (max-height:709px){
+ .cockpit-controls{grid-template-columns:248px minmax(0,1fr);--control-font:22px}
+ .cockpit-control-nav-list button,.cockpit-control-tabs button,.cockpit-control-search-slot input{font-size:calc(21px * var(--carrot-text-scale-chrome))!important;min-height:60px}
+ .cockpit-control-header h2{font-size:calc(28px * var(--carrot-text-scale-chrome))}
+ .cockpit-control-main .ctrl button,.cockpit-control-main .ctrl select{min-height:60px!important}
+}
+@media(max-height:300px) and (min-width:740px){
+ .cockpit-controls{--carrot-text-scale-chrome:clamp(1,var(--carrot-text-scale,1),1.15)}
+ .cockpit-control-pane{padding-top:8px}.cockpit-control-header{min-height:52px;margin-bottom:8px;flex-wrap:nowrap;gap:8px}.cockpit-control-header h2{display:none}
+ .cockpit-control-search-slot{flex-basis:auto;order:0}.cockpit-control-tabs{padding-bottom:8px}.cockpit-control-tabs button{min-height:48px;padding:8px 16px}
+}
+
+/* Central touchscreen Controls sheet with persistent categories and quick tiles. */
+.cockpit-controls{grid-template-columns:166px minmax(0,1fr);--control-font:18px}.cockpit-control-brand{display:none}.cockpit-control-nav{padding:18px 8px;border:0;background:transparent}.cockpit-control-nav-list{gap:3px}.cockpit-control-nav-list button{min-height:48px;padding:10px 12px;gap:10px;font-size:calc(15px * var(--carrot-text-scale-chrome));border-radius:5px}.cockpit-control-nav-list svg{width:21px;height:21px}.cockpit-control-nav-list .selected{background:var(--md-surface-cont-h);color:var(--md-on-surface)}
+.cockpit-control-pane{padding:22px 28px 0}.cockpit-control-header{margin-bottom:18px;gap:12px;min-height:48px;flex-wrap:nowrap}.cockpit-control-header h2{font-size:calc(24px * var(--carrot-text-scale-chrome));font-weight:600}.cockpit-control-search-slot{max-width:320px}.cockpit-control-search-slot .setting-inline-search__field{min-height:46px}.cockpit-control-search-slot input{font-size:calc(14px * var(--carrot-text-scale-chrome))!important}.cockpit-control-menu{min-width:44px;min-height:44px}.cockpit-control-tabs{gap:6px;padding-bottom:14px}.cockpit-control-tabs button{font-size:calc(13px * var(--carrot-text-scale-chrome));min-height:44px;padding:8px 14px;flex:0 0 auto}.cockpit-control-tabs button.selected{color:var(--md-on-surface)!important;background:var(--md-surface-cont-highest)!important}
+html.cockpit-controls-mode body[data-cockpit-panel="setting"] .cockpit-control-main{min-height:86px;padding:18px 0;gap:18px;grid-template-columns:minmax(0,1fr) minmax(160px,.8fr)}.cockpit-control-tools{gap:2px;flex-direction:row}.cockpit-control-tools button{min-width:40px;min-height:44px;padding:5px;font-size:21px}.cockpit-control-main .ctrl button,.cockpit-control-main .ctrl select{min-height:48px!important;padding:10px 13px!important}.cockpit-control-heading{gap:8px}
+.cockpit-controls[data-overview="true"]:not([data-search="true"]) .cockpit-control-tabs{display:none}html.cockpit-controls-mode body[data-cockpit-panel="setting"] .cockpit-controls[data-overview="true"]:not([data-search="true"]) #settingScreenHost{display:none!important}
+.cockpit-quick-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-content:start;gap:12px;min-height:0;overflow:auto;padding:2px 0 24px}.cockpit-quick-controls[hidden]{display:none}.cockpit-quick-control{min-width:0;min-height:138px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;border:0;border-radius:8px;background:var(--md-surface-cont-h);color:var(--md-on-surface);padding:20px 10px;font:inherit;touch-action:manipulation}.cockpit-quick-control svg{width:33px;height:33px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}.cockpit-quick-control strong{font-size:calc(18px * var(--carrot-text-scale-chrome));font-weight:550}.cockpit-quick-control small{font-size:calc(12px * var(--carrot-text-scale-chrome));color:var(--md-on-surface-var);line-height:1.5;text-align:center}.cockpit-quick-settings{grid-column:1 / -1;min-height:54px;text-align:left;border:0;border-radius:6px;padding:14px 18px;background:var(--md-surface-cont-h);color:var(--md-on-surface);font-size:calc(15px * var(--carrot-text-scale-chrome))}
+@media(max-width:820px) and (min-width:521px){.cockpit-controls{grid-template-columns:142px minmax(0,1fr)}.cockpit-control-nav{display:block;position:static;width:auto;z-index:auto;background:transparent}.cockpit-category-toggle,.cockpit-nav-dismiss{display:none!important}.cockpit-controls[data-nav-open="true"] .cockpit-nav-dismiss{display:none!important}.cockpit-control-pane{padding:16px 18px 0}.cockpit-control-header{flex-wrap:nowrap}.cockpit-control-search-slot{flex-basis:auto;order:0}.cockpit-control-nav-list button{font-size:calc(13px * var(--carrot-text-scale-chrome));padding:10px 8px;gap:8px}.cockpit-control-nav-list svg{width:19px;height:19px}.cockpit-quick-controls{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.cockpit-quick-control{min-height:108px;padding:12px 8px;gap:8px}.cockpit-quick-control small{display:none}.cockpit-quick-control strong{font-size:calc(16px * var(--carrot-text-scale-chrome))}html.cockpit-controls-mode body[data-cockpit-panel="setting"] .cockpit-control-main{grid-template-columns:1fr;gap:12px}.cockpit-control-main .ctrl{justify-self:start}}
+@media(max-height:420px){.cockpit-control-pane{padding-top:12px}.cockpit-control-header{margin-bottom:12px;min-height:44px}.cockpit-control-header h2{font-size:calc(20px * var(--carrot-text-scale-chrome))}.cockpit-control-search-slot input{font-size:calc(13px * var(--carrot-text-scale-chrome))!important}.cockpit-control-header .setting-inline-search__status{display:none}.cockpit-control-nav{padding-top:8px}.cockpit-control-nav-list button{min-height:44px}.cockpit-quick-controls{gap:8px}.cockpit-quick-control{min-height:94px;gap:8px;padding:12px 8px}.cockpit-quick-control svg{width:26px;height:26px}.cockpit-quick-control small{display:none}.cockpit-quick-control strong{font-size:calc(15px * var(--carrot-text-scale-chrome))}.cockpit-quick-settings{min-height:48px}.cockpit-control-tabs{padding-bottom:8px}}
+@media(max-width:520px){.cockpit-controls{grid-template-columns:1fr}.cockpit-control-pane{padding:12px 16px 0}.cockpit-control-header{flex-wrap:wrap}.cockpit-control-header .cockpit-category-toggle{display:block}.cockpit-control-search-slot{flex-basis:100%;order:4}.cockpit-quick-controls{grid-template-columns:repeat(2,minmax(0,1fr))}.cockpit-quick-control{min-height:116px}.cockpit-quick-control small{display:none}.cockpit-control-header h2{display:none}}
+
+.cockpit-controls{--md-surface:#f3f3f3;--md-surface-cont-h:#e6e6e8;--md-surface-cont-highest:#d8dade;--md-on-surface:#171a20;--md-on-surface-var:#63666b}
+html.cockpit-night .cockpit-controls{--md-surface:#202124;--md-surface-cont-h:#303236;--md-surface-cont-highest:#45474b;--md-on-surface:#f1f2f4;--md-on-surface-var:#b5b7bd;--md-primary:#8ab4ff}
+@media(max-height:420px) and (min-width:521px){.cockpit-quick-controls{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding-bottom:8px}.cockpit-quick-control{min-height:76px;padding:10px 6px;gap:7px}.cockpit-quick-control strong{font-size:calc(13px * var(--carrot-text-scale-chrome))}.cockpit-quick-settings{min-height:44px;font-size:calc(13px * var(--carrot-text-scale-chrome))}}
+
+@media(min-width:1000px) and (min-height:480px){.cockpit-controls{grid-template-columns:200px minmax(0,1fr);--control-font:22px}.cockpit-control-nav-list button{font-size:calc(17px * var(--carrot-text-scale-chrome));min-height:54px}.cockpit-control-header h2{font-size:calc(28px * var(--carrot-text-scale-chrome))}.cockpit-control-search-slot input{font-size:calc(18px * var(--carrot-text-scale-chrome))!important}.cockpit-quick-control{min-height:142px}.cockpit-quick-control strong{font-size:calc(21px * var(--carrot-text-scale-chrome))}.cockpit-quick-control small{font-size:calc(14px * var(--carrot-text-scale-chrome))}.cockpit-control-main .ctrl button,.cockpit-control-main .ctrl select{min-height:56px!important}}
+
+@media(max-width:520px){
+ .cockpit-control-pane{padding:10px 12px 0}.cockpit-control-header{gap:8px;margin-bottom:10px}
+ .cockpit-control-header h2{display:block;flex:1;min-width:0;white-space:normal;font-size:calc(18px * var(--carrot-text-scale-chrome))}
+ .cockpit-category-toggle{font-size:calc(14px * var(--carrot-text-scale-chrome));padding:8px 10px;min-height:48px}
+ .cockpit-control-menu,.cockpit-control-back{min-width:48px;min-height:48px}
+ html.cockpit-controls-mode body[data-cockpit-panel="setting"] .cockpit-control-main{grid-template-columns:minmax(0,1fr);gap:14px}
+ .cockpit-control-heading{display:grid;grid-template-columns:minmax(0,1fr) auto}.cockpit-control-tools button{min-width:44px;min-height:48px;font-size:calc(24px * var(--carrot-text-scale-chrome))}
+ .cockpit-control-main .ctrl:has(input[type="checkbox"]){justify-self:start}
+ .cockpit-control-main .ctrl{grid-column:1;flex-wrap:wrap}
+ .cockpit-control-tabs button{font-size:calc(14px * var(--carrot-text-scale-chrome));min-height:48px}
+}
+@media(max-width:1100px) and (max-height:440px){
+ .cockpit-controls{grid-template-columns:minmax(0,1fr)}.cockpit-control-pane{padding:8px 12px 0}.cockpit-control-header{flex-wrap:nowrap;margin-bottom:8px;gap:8px}
+ .cockpit-control-nav{display:none;position:absolute;inset:0 auto 0 0;width:min(300px,85%);z-index:200;background:var(--md-surface);border-right:1px solid var(--md-outline-var)}
+ .cockpit-controls[data-nav-open="true"] .cockpit-control-nav{display:block}
+ .cockpit-controls[data-nav-open="true"] .cockpit-nav-dismiss{display:block!important;position:absolute;inset:0;z-index:199;background:#0006}
+ .cockpit-control-header .cockpit-category-toggle{display:block!important;min-height:48px;font-size:calc(14px * var(--carrot-text-scale-chrome));padding:8px 12px}
+ .cockpit-control-header h2{font-size:calc(18px * var(--carrot-text-scale-chrome))}.cockpit-control-search-slot{flex-basis:auto;order:0}
+}
+
+.cockpit-control-retry{align-self:flex-start;min-height:48px;margin:8px 20px;padding:10px 20px;background:var(--md-surface-container);border:1px solid var(--md-outline-var);border-radius:6px}
+
+/* Phone: a quiet list of actions instead of six oversized dashboard tiles. */
+@media(max-width:600px) and (orientation:portrait){
+ .cockpit-control-pane{padding:12px 16px 0;--carrot-text-scale-controls:clamp(1,var(--carrot-text-scale,1),1.5)}
+ .cockpit-control-header{gap:8px;margin-bottom:12px}.cockpit-control-header h2{font-size:calc(20px * var(--carrot-text-scale-chrome))}
+ .cockpit-control-header .cockpit-category-toggle{font-size:0!important;min-width:44px;width:44px;min-height:44px;padding:0}
+ .cockpit-category-toggle::before{content:'☰';font-size:calc(22px * var(--carrot-text-scale-chrome))}
+ .cockpit-control-header .cockpit-control-menu,.cockpit-control-header .cockpit-control-back{min-width:44px;min-height:44px;padding:4px}
+ .cockpit-control-search-slot input{font-size:calc(16px * var(--carrot-text-scale-chrome))!important;line-height:1.4;padding-block:10px}
+ .cockpit-control-search-slot .setting-inline-search__field{min-height:48px}
+ .cockpit-quick-controls{grid-template-columns:minmax(0,1fr);gap:0;padding:0 0 12px}
+ .cockpit-quick-control{display:grid;grid-template-columns:24px minmax(0,1fr);grid-template-rows:auto auto;column-gap:14px;row-gap:3px;min-height:68px;padding:12px 4px;align-items:center;justify-content:start;background:transparent;border-radius:0;border-bottom:1px solid var(--md-outline-var);text-align:left}
+ .cockpit-quick-control svg{grid-column:1;grid-row:1 / 3;width:24px;height:24px}
+ .cockpit-quick-control strong{grid-column:2;grid-row:1;font-size:calc(16px * var(--carrot-text-scale-chrome));line-height:1.4}
+ .cockpit-quick-control small{display:block;grid-column:2;grid-row:2;font-size:calc(12px * var(--carrot-text-scale-chrome));line-height:1.4;text-align:left}
+ .cockpit-quick-settings{min-height:52px;padding:12px 4px;background:transparent;border-radius:0;font-size:calc(15px * var(--carrot-text-scale-chrome))}
+ html.cockpit-controls-mode body[data-cockpit-panel="setting"] .cockpit-control-main{padding:16px 0;gap:12px;min-height:0}
+ .cockpit-control-heading .title{font-size:calc(18px * var(--carrot-text-scale-controls))!important}
+ .cockpit-control-tools button{font-size:calc(22px * var(--carrot-text-scale-chrome));line-height:1;min-width:44px;min-height:44px}
+ .cockpit-control-main .ctrl button,.cockpit-control-main .ctrl select{font-size:calc(16px * var(--carrot-text-scale-controls))!important;min-height:48px!important}
+}
+
+@media(min-width:601px) and (max-width:1100px) and (max-height:500px){
+ .cockpit-quick-control{min-height:68px;flex-direction:row;justify-content:flex-start;padding:12px 8px;gap:10px;background:transparent;border-radius:0;border-bottom:1px solid var(--md-outline-var)}
+ .cockpit-quick-control svg{width:24px;height:24px;flex:none}.cockpit-quick-control strong{font-size:calc(15px * var(--carrot-text-scale-chrome))}
+ .cockpit-quick-settings{background:transparent;text-align:left}
+}
+
+@media(max-width:600px) and (orientation:portrait), (min-width:601px) and (max-width:1100px) and (max-height:500px){
+ .cockpit-control-tabs:has(>button:only-child){display:none}
+}
+@media(min-width:601px) and (max-width:1100px) and (max-height:500px){
+ .cockpit-control-pane{--carrot-text-scale-controls:clamp(1,var(--carrot-text-scale,1),1.5)}
+ .cockpit-control-header h2{display:block;font-size:calc(18px * var(--carrot-text-scale-chrome));flex-shrink:0}
+ .cockpit-control-heading .title{font-size:calc(18px * var(--carrot-text-scale-controls))!important}
+ .cockpit-control-main .ctrl button,.cockpit-control-main .ctrl select{font-size:calc(16px * var(--carrot-text-scale-controls))!important}
+ .cockpit-control-tools button{font-size:calc(22px * var(--carrot-text-scale-chrome));line-height:1;min-width:44px;min-height:44px}
+ html.cockpit-controls-mode body[data-cockpit-panel="setting"] .cockpit-control-main{padding:12px 0;min-height:72px}
+}
+
+/* Scan a short label column in the overview, with the original settings below it. */
+@media(min-width:740px) and (min-height:421px) {
+  .cockpit-quick-controls { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
+  .cockpit-quick-control {
+    display:grid; grid-template-columns:auto minmax(0,1fr); align-content:center;
+    justify-content:start; text-align:start; gap:3px 14px; padding:12px 18px;
+    min-height:86px; border:1px solid var(--md-outline-var); border-radius:14px;
+    color:var(--md-on-surface); background:var(--md-surface);
+  }
+  .cockpit-quick-control svg { grid-row:1/3; width:28px; height:28px; color:var(--md-primary) }
+  .cockpit-quick-control strong { grid-column:2; font-size:calc(17px * var(--carrot-text-scale-chrome)) }
+  .cockpit-quick-control small { display:block; grid-column:2; font-size:calc(13px * var(--carrot-text-scale-chrome)); line-height:1.4; color:var(--md-on-surface-var); text-align:start }
+}
+@media(min-width:1450px) {
+  .cockpit-quick-control { padding-inline:22px }
+  .cockpit-quick-control strong { font-size:calc(21px * var(--carrot-text-scale-chrome)) }
+  .cockpit-quick-control small { font-size:calc(15px * var(--carrot-text-scale-chrome)) }
+}
+.cockpit-control-nav-list .selected { box-shadow:inset 3px 0 var(--md-primary); border-radius:8px }
+.cockpit-control-pane :is(button,input,select):focus-visible,
+.cockpit-control-nav-list button:focus-visible { outline:2px solid var(--md-primary); outline-offset:-2px }
+
+/* The legacy settings page has a 320px minimum. A split WebView can be shorter
+   than that after Android, the title bar and the dock take their space. */
+html.cockpit-controls-mode body[data-cockpit-panel="setting"],
+html.cockpit-controls-mode body[data-cockpit-panel="setting"] #pageSetting {
+  min-height:0!important; height:100%!important; max-height:100%!important;
+}
+
+/* One scrolling page below the app bar, shared by lists, search and device actions. */
+.cockpit-settings-content {
+  flex:1 1 0; min-height:0; min-width:0; overflow:auto; overscroll-behavior:contain;
+  padding-bottom:max(16px,env(safe-area-inset-bottom)); scroll-padding-block:12px;
+}
+html.cockpit-controls-mode body[data-cockpit-panel="setting"] .cockpit-settings-content #settingScreenHost,
+.cockpit-settings-content #settingInlineSearchResults,
+.cockpit-settings-content .cockpit-quick-controls {
+  overflow:visible!important; height:auto!important; max-height:none!important;
+}
+.cockpit-settings-content .cockpit-control-device #deviceGroupList,
+.cockpit-settings-content .cockpit-control-tabs {
+  display:flex; flex-wrap:nowrap; overflow-x:auto; align-items:stretch;
+  scrollbar-width:thin; padding-block:4px 10px;
+}
+.cockpit-settings-content .cockpit-control-tabs:empty,
+.cockpit-controls[data-search="true"] .cockpit-control-tabs,
+.cockpit-controls[data-overview="true"] .cockpit-control-tabs {display:none}
+.cockpit-control-device #deviceGroupList .groupBtn {flex:0 0 auto; width:auto; white-space:nowrap}
+.cockpit-control-device #deviceGroupList .active {background:var(--md-primary);color:var(--md-on-primary)}
+.cockpit-settings-content .device-setting .settingTop {
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(0,.75fr); align-items:center; gap:12px;
+}
+.cockpit-settings-content .device-setting :is(.title,.descr,.ctrl,.device-value) {
+  max-width:100%; min-width:0; white-space:normal; overflow-wrap:anywhere;
+}
+.cockpit-settings-content .device-setting .ctrl {flex-wrap:wrap}
+.cockpit-settings-content .device-setting .ctrl button {min-height:44px; white-space:normal}
+.cockpit-control-header #settingFabMenu {position:static;flex:none;transform:none}
+.cockpit-control-header #settingFabActions:not([hidden]) {
+  position:absolute; inset:64px 12px auto auto; z-index:210;
+  width:min(320px,calc(100% - 24px)); max-height:calc(100% - 80px); box-sizing:border-box;
+  overflow:auto; overscroll-behavior:contain; padding:8px; border-radius:14px;
+  background:var(--md-surface); box-shadow:0 6px 28px #0003;
+}
+.cockpit-control-header #settingFabActions .setting-fab-action {
+  width:100%; justify-content:flex-start; min-height:48px; text-align:start; white-space:normal;
+}
+@media(max-width:560px){
+  html.cockpit-controls-mode body[data-cockpit-panel="setting"] .cockpit-control-main,
+  .cockpit-settings-content .device-setting .settingTop {grid-template-columns:minmax(0,1fr)}
+  .cockpit-settings-content .cockpit-control-tabs button:only-child {display:none}
+}

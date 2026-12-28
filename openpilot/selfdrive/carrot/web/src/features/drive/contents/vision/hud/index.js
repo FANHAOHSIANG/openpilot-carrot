@@ -98,7 +98,10 @@ export function mapPayload(p = {}) {
   };
 }
 
+import {createHudOverlay as cockpitOverlay} from "./cockpit_overlay.js";
+
 export function createHudOverlay(doc) {
+  if (new URLSearchParams(doc.defaultView?.location?.search).get("cockpit_embed") === "1") return cockpitOverlay(doc);
   injectStyle(doc);
   const root = el(doc, "div", { class: "chud", attrs: { "data-carrot-hud": "overlay" } });
 

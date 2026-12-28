@@ -88,6 +88,9 @@ class RawWsHub:
   async def register_compact_many(self, services: list[str], ws: web.WebSocketResponse) -> None:
     await self._register_many(services, ws, mode="compact")
 
+  async def register_cockpit_many(self, services: list[str], ws: web.WebSocketResponse) -> None:
+    await self._register_many(services, ws, mode="cockpit")
+
   async def _register_many(self, services: list[str], ws: web.WebSocketResponse, *, mode: str) -> None:
     unique_services = [service for service in dict.fromkeys(services) if service]
     self._ws_modes[ws] = mode
@@ -193,7 +196,7 @@ class RawWsHub:
           await event.wait()
           continue
 
-        if self._ws_modes.get(ws) == "compact":
+        if self._ws_modes.get(ws) in ("compact", "cockpit"):
           # Coalesce the services that changed during one display tick. Each
           # service remains latest-only, but one websocket write wakes the
           # browser once instead of once per cereal service.
@@ -239,6 +242,7 @@ class RawWsHub:
   def _broadcast_payload(self, service: str, payload: bytes, clients: set[web.WebSocketResponse]) -> None:
     single_clients: list[web.WebSocketResponse] = []
     multiplex_clients: list[web.WebSocketResponse] = []
+    cockpit_clients = []
     compact_clients: list[web.WebSocketResponse] = []
     for ws in list(clients):
       mode = self._ws_modes.get(ws)
@@ -246,6 +250,8 @@ class RawWsHub:
         single_clients.append(ws)
       elif mode == "multiplex":
         multiplex_clients.append(ws)
+      elif mode == "cockpit":
+        cockpit_clients.append(ws)
       elif mode == "compact":
         compact_clients.append(ws)
 
@@ -256,6 +262,21 @@ class RawWsHub:
       multiplex_payload = encode_raw_multiplex_frame(service=service, payload=payload)
       for ws in multiplex_clients:
         self._queue_wire_payload(service, ws, multiplex_payload)
+
+    if cockpit_clients:
+      # Tony and 1221 have different binary field layouts. Never feed the HUD a cockpit packet.
+      from ..cockpit_state import encode_carrot_state_frame as encode_cockpit
+      sequence = (self._sequence.get(service, 0) + 1) & 0xffff
+      try:
+        with log.Event.from_bytes(payload) as event:
+          packet = encode_cockpit(service, getattr(event, service), sequence, valid=event.valid)
+      except Exception:
+        packet = None
+      if packet is not None:
+        for ws in cockpit_clients:
+          self._queue_wire_payload(service, ws, packet)
+      if not compact_clients:
+        self._sequence[service] = sequence
 
     if compact_clients:
       compact_payload = self._compact_frame(service, payload)

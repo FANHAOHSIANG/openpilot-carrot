@@ -2,6 +2,41 @@
   "schemaVersion": 1,
   "assets": [
     {
+      "id": "app.cockpit",
+      "kind": "bundle",
+      "source": "src/entries/cockpit.js",
+      "path": "js/generated/cockpit.js",
+      "hash": "47745b4dcb7b48f30b273b9ba04808698130f2962b8a1ad6525f496d3c53c847"
+    },
+    {
+      "id": "app.cab",
+      "kind": "bundle",
+      "source": "src/entries/cab.js",
+      "path": "js/generated/cab.js",
+      "hash": "3b07f50ef10378df87ee895b05bd3f1e2bd36ec29d06bfc1b5b47739d6fb89e4"
+    },
+    {
+      "id": "app.navigator",
+      "kind": "bundle",
+      "source": "src/entries/navigator.js",
+      "path": "js/generated/navigator.js",
+      "hash": "bb254cf381f5d4716c1bd56e985b80d07a2af4b877cb922d44acc6b25d51f3f3"
+    },
+    {
+      "id": "navigation.offline",
+      "kind": "bundle",
+      "source": "src/entries/offline_map.js",
+      "path": "js/generated/offline-map.js",
+      "hash": "d5720b060e235a80c10dc007b7f9edcd40c4a68e6d5f5a24eadd1b9d62e7f353"
+    },
+    {
+      "id": "app.display-preferences",
+      "kind": "bundle",
+      "source": "src/entries/display_preferences.js",
+      "path": "js/generated/display-preferences.js",
+      "hash": "4abbff33876900848f9e66ed584c5630d16bb7476cd02c76a8a88c1915e5af38"
+    },
+    {
       "id": "app.asset-url",
       "kind": "bundle",
       "source": "src/entries/app.js",
@@ -13,7 +48,7 @@
       "kind": "bundle",
       "source": "src/entries/drive.js",
       "path": "js/generated/drive.js",
-      "hash": "ad179b478478372e83df0774b2f40694be0abc28179bbb802811dd84d4367591"
+      "hash": "d9cb3e22b9555f3a6b215f1be40553d1626e3cd28cbe987218f25b9705549d51"
     },
     {
       "id": "replay.runtime",

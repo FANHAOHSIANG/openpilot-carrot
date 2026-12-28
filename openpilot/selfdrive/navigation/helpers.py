@@ -241,3 +241,9 @@ class ParkedPosition:
       return position
     self.held = parked and self.anchor is not None
     return self.anchor if self.held else None
+
+
+def gps_course(gps):
+  if gps.speed >= 3. and 0 < gps.bearingAccuracyDeg <= 25. and 0 <= gps.bearingDeg < 360.:
+    return gps.bearingDeg
+  return None

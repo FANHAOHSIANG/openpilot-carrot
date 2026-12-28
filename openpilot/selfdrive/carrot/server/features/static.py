@@ -135,6 +135,7 @@ def _build_bootstrap_payload() -> dict:  # noqa: DICT_OK - serialized mixed-shap
 
   web_settings = read_web_settings()
   return {
+    "vehicleParkingScene": True,
     "webSettings": web_settings,
     "webSettingsSpec": web_settings_client_spec(),
     "webCapabilities": resolve_web_capabilities(web_settings),
@@ -313,7 +314,32 @@ async def handle_index(request: web.Request) -> web.Response:
   return response
 
 
+async def handle_cockpit(request: web.Request) -> web.Response:
+  # The Android app only opens /cockpit. The earlier cockpit stays available from the settings of the new one.
+  name = "cockpit.html" if request.query.get("classic") == "1" else "cab.html"
+  try:
+    def load():
+      with open(os.path.join(WEB_DIR, name), encoding="utf-8") as source:
+        return _rewrite_index_asset_urls(source.read(), WEB_DIR)
+    html = await asyncio.to_thread(load)
+  except (OSError, UnicodeError):
+    raise web.HTTPServiceUnavailable(text="請更新並重新啟動 carrot-wip 車機後，再開啟 Carrot Cockpit。")
+  return web.Response(text=html, content_type="text/html", headers={"Cache-Control": "no-store"})
+
+
+async def handle_sorento_mesh(request: web.Request) -> web.FileResponse:
+  # Older cockpit APKs intercept /assets/showroom/sorento.bin, including query strings.
+  return web.FileResponse(os.path.join(WEB_DIR, "assets", "showroom", "sorento.bin"), headers={"Cache-Control": "no-cache"})
+
+
+async def handle_model_y_preview(request: web.Request) -> web.FileResponse:
+  return web.FileResponse(os.path.join(WEB_DIR, "previews", "model-y", "index.html"))
+
+
 def register(app: web.Application) -> None:
+  app.router.add_get("/cockpit", handle_cockpit)
+  app.router.add_get("/cockpit/models/sorento.bin", handle_sorento_mesh)
+  app.router.add_get("/previews/model-y/", handle_model_y_preview)
   app.router.add_get("/", handle_index)
   if os.path.isdir(TRAINING_ASSETS_DIR):
     app.router.add_static("/training/", TRAINING_ASSETS_DIR, show_index=False)

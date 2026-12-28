@@ -1,4 +1,6 @@
 import json
+import time
+from functools import cache
 
 from aiohttp import WSMsgType, web
 
@@ -74,7 +76,10 @@ async def ws_compact_state(request: web.Request) -> web.WebSocketResponse:
     "mode": "carrot-state-v1",
     "services": list(dict.fromkeys(services)),
   }, separators=(",", ":")))
-  await hub.register_compact_many(services, ws)
+  if request.query.get('cockpit') == '1':
+    await hub.register_cockpit_many(services, ws)
+  else:
+    await hub.register_compact_many(services, ws)
   try:
     async for msg in ws:
       if msg.type in (WSMsgType.CLOSE, WSMsgType.CLOSING, WSMsgType.ERROR):
@@ -92,7 +97,180 @@ async def ws_camera(request: web.Request) -> web.WebSocketResponse:
   return await hub.ws_camera(request)
 
 
+@cache
+def _cockpit_translations():
+  from openpilot.system.ui.lib.multilang import TRANSLATIONS_DIR, load_translations
+  return load_translations(TRANSLATIONS_DIR.joinpath('app_zh-CHT.po'))[0]
+
+
+def _scene_light(state, sm, now):
+  """Day or night as on the device's own screen, else from the same camera. None without either."""
+  from openpilot.common.forced_offroad import fresh
+  from openpilot.selfdrive.ui.onroad.scene_light import SceneLight, read_light
+  shown = read_light(now)
+  if shown is not None:
+    return shown
+  if 'wideRoadCameraState' not in sm.valid or not fresh(sm, 'wideRoadCameraState', 2, now):
+    return None
+  light = state.setdefault('scene_light', SceneLight())
+  light.update(1, now, max(100. - sm['wideRoadCameraState'].exposureValPercent, 0.), 0.)
+  return {'night': light.night, 'tunnel': False, 'ambient': light.night}
+
+
+def _scene_status(state):
+  from openpilot.cereal import messaging
+  from openpilot.common.forced_offroad import fresh
+  from openpilot.selfdrive.controls.radar_constants import RADAR_TO_CAMERA
+  from openpilot.selfdrive.ui.driving_intent import SERVICES, CornerVehicles, RadarVehicles, corner_observations, driving_intent, parking_sectors
+  from opendbc.car.moving_contacts import turn_rate
+  from openpilot.selfdrive.ui.onroad.scene_hold import SceneHold
+  from openpilot.selfdrive.ui.onroad.scene_objects import cockpit_classifications, signal_hint
+  from openpilot.selfdrive.ui.onroad.scene_parked import ParkingLot, merged
+  from openpilot.selfdrive.ui.onroad.scene_parking import ParkingSpaces
+  from openpilot.selfdrive.ui.onroad.scene_radar_classes import RadarClasses
+  from openpilot.selfdrive.ui.scc_lead_monitor import SccLeadMonitor
+  from openpilot.selfdrive.ui.side_handover import SideHandover, gather
+  from openpilot.selfdrive.ui.signal_hold import SignalHold
+  from openpilot.selfdrive.ui.vehicle_headings import Headings, radar_targets
+
+  if 'scene_sm' not in state:
+    state['scene_sm'] = messaging.SubMaster([*SERVICES, 'radarState', 'wideRoadCameraState'])
+  sm = state['scene_sm']
+  sm.update(0)
+  now = time.monotonic()
+  if 'scc_monitor' not in state:
+    state['scc_monitor'] = SccLeadMonitor()
+  display = driving_intent(sm, now, scc_monitor=state['scc_monitor'])
+  translations = _cockpit_translations()
+  for key in ('lane', 'reason'):
+    display[key] = translations.get(display[key]) or display[key]
+  if display['navigation']:
+    label, distance = display['navigation']
+    display['navigation'] = (translations.get(label) or label, distance)
+  rows, display['sceneTtlMs'], display['signalHeads'], display['signalTtlMs'], stamp, lenses = cockpit_classifications(
+    now, with_stamp=True, with_lenses=True)
+  display['signalHint'], display['signalHintTtlMs'] = signal_hint(sm, now)
+  # The same memory as on the device: one picture without the light does not switch it off.
+  car = sm['carState'] if fresh(sm, 'carState', .5, now) and sm['carState'].canValid and not sm['carState'].canTimeout else None
+  planner = 0
+  if fresh(sm, 'longitudinalPlan', .5, now) and not sm['longitudinalPlan'].signalDetectionSuspended:
+    planner = sm['longitudinalPlan'].trafficState
+  display['signalHeads'], display['signalHint'], display['signalLamp'] = state.setdefault('signal_hold', SignalHold()).update(
+    now, tuple(display['signalHeads']), display['signalHint'], planner, *((car.vEgo, turn_rate(car.vEgo, car.steeringAngleDeg)) if car else ()))
+  display['signalTtlMs'] = display['signalHintTtlMs'] = 700
+  if 'radar_classes' not in state:
+    state['radar_classes'] = RadarClasses()
+  display['sceneObjects'], display['radarSceneObjects'] = state['radar_classes'].resolve(sm, rows, stamp, now)
+  display['light'] = _scene_light(state, sm, now)
+  display['rainbow'] = False  # 1221 uses the cockpit's local path preference.
+  display['corners'] = display['headings'] = ()
+  display['parkingSectors'] = ()
+  radar = sm['radarState'] if fresh(sm, 'radarState', .5, now) else None
+  standing = state.setdefault('radar_vehicles', RadarVehicles()).standing(radar, car, now)
+  display['standingRadar'] = sorted(standing)
+  tracks = None
+  if (fresh(sm, 'liveTracks', .35, now) and fresh(sm, 'carState', .5, now) and
+      sm['carState'].canValid and not sm['carState'].canTimeout):
+    tracks = sm['liveTracks']
+    # Every return counts for the distance rings, only vehicles are drawn.
+    returns, sides = corner_observations(tracks, now)
+    display['parkingSectors'] = parking_sectors(returns, sides)
+    if 'corner_vehicles' not in state:
+      state['corner_vehicles'] = CornerVehicles()
+    display['corners'] = state['corner_vehicles'].positions(tracks, sm['carState'], now)
+    headings = state.setdefault('headings', Headings())
+    path = sm['modelV2'].position if fresh(sm, 'modelV2', .5, now) else None
+    stamp = sm.logMonoTime['liveTracks'] / 1e9
+    if stamp != headings.last:
+      headings.update(radar_targets(tracks), sm['carState'].vEgo, sm['carState'].steeringAngleDeg, stamp,
+                      (path.x, path.y) if path is not None else None)
+    display['headings'] = [(round(d, 1), round(y, 1), round(angle, 3), ':'.join(map(str, key))) for d, y, angle, key in headings.rows]
+    expires = min(sm.logMonoTime['liveTracks'] / 1e9 + .35, sm.logMonoTime['carState'] / 1e9 + .5)
+    if getattr(tracks, "cornerScanMonoTime", 0) and now <= getattr(tracks, "cornerScanMonoTime", 0) / 1e9 + .5:
+      expires = min(expires, getattr(tracks, "cornerScanMonoTime", 0) / 1e9 + .5)
+    display['cornerTtlMs'] = max(0, round((expires - now) * 1000))
+  if car is not None:
+    # A picture is examined every one to two seconds only. Move its objects on until the next one.
+    measured = [(d + RADAR_TO_CAMERA, y) for _, d, y, _ in gather((), radar, standing, display['corners'], car)]
+    if radar is not None:
+      measured += [(lead.dRel + RADAR_TO_CAMERA, -lead.yRel) for lead in (radar.leadOne, radar.leadTwo, *radar.leadsCenter)
+                   if lead.status and lead.radar and lead.radarTrackId not in standing]
+    display['sceneObjects'] = list(state.setdefault('scene_hold', SceneHold()).update(
+      display['sceneObjects'], stamp, lenses, car.vEgo, turn_rate(car.vEgo, car.steeringAngleDeg), now,
+      measured + [(row[1], row[2]) for row in display['radarSceneObjects']]))
+    if display['sceneObjects']:
+      display['sceneTtlMs'] = max(display['sceneTtlMs'], 450)
+    handover = state.setdefault('handover', SideHandover())
+    seen = gather((*display['sceneObjects'], *display['radarSceneObjects']), radar, standing, display['corners'], car)
+    beside = handover.update(seen, car.vEgo, (car.leftBlindspot, car.rightBlindspot), now, front_corners=handover.front_corners(tracks, now))
+    display['radarSceneObjects'] = [*display['radarSceneObjects'],
+                                    *((kind, d + RADAR_TO_CAMERA, y, None, f'handover:{number}', 400, v) for kind, d, y, number, v, _ in beside)]
+  display['parkingSpaces'] = []
+  if car is not None:
+    speed = -car.vEgo if car.gearShifter == 'reverse' else car.vEgo
+    turn = turn_rate(speed, car.steeringAngleDeg)
+    found = state.setdefault('parking_spaces', ParkingSpaces()).update(now, speed, turn)
+    vehicles = [(row[0], row[1], row[2], row[3]) for row in (*display['sceneObjects'], *display['radarSceneObjects']) if row[0] != 'person']
+    vehicles += [('car', d + RADAR_TO_CAMERA, y, None) for d, y, *_ in display['corners']] + (
+      [('car', lead.dRel + RADAR_TO_CAMERA, -lead.yRel, None) for lead in (radar.leadOne, radar.leadTwo)
+       if lead.status and lead.radarTrackId not in standing] if radar is not None else [])
+    lot, _ = state.setdefault('parking_lot', ParkingLot()).arrange(found, merged(vehicles), now, speed, turn)
+    display['reversing'] = speed < 0
+    # [number, corners from the camera, 0 marked, 1 taken, 2 the nearest free one, 3 free, kind and angle of the vehicle that stands in it]
+    display['parkingSpaces'] = [[number, [[round(x, 2), round(y, 2)] for x, y in row.corners], row.state,
+                                 [row.vehicle[0], round(row.vehicle[3], 3)] if row.vehicle else None] for number, row in lot.items()]
+  return display
+
+
+async def planner_status(request: web.Request) -> web.Response:
+  from openpilot.cereal import messaging
+  from openpilot.common.forced_offroad import fresh
+
+  state = request.app["planner_status_reader"]
+  if getattr(request, 'query', {}).get('display') == '1':
+    if 'cockpit_vision' in request.app:
+      request.app['cockpit_vision'].watch(request.app.get('params'))
+    return web.json_response(_scene_status(state), headers={'Cache-Control': 'no-store'})
+  if 'sm' not in state:
+    state["sm"] = messaging.SubMaster(["longitudinalPlan", "controlsState", "carControl", "carState", "navRoute",
+                                       "navInstructionCarrot", "mapRenderState"])
+  sm = state["sm"]
+  sm.update(0)
+  now = time.monotonic()
+  result = {}
+  if fresh(sm, "longitudinalPlan", .5, now):
+    plan = sm["longitudinalPlan"]
+    result["profile"] = getattr(plan, "plannerProfile", "")
+    if getattr(plan, "plannerProfile", "") == 'formosa10' and getattr(plan, 'cameraLimitKph', 0):
+      result["cameraLimitKph"] = plan.cameraLimitKph
+      result["effectiveCeilingKph"] = plan.cruiseTarget
+    if getattr(plan, "visionPlannerSetup", ""):
+      result["setup"] = getattr(plan, "visionPlannerSetup", "")
+    if getattr(plan, "speedConstraint", "") == "stockLong":
+      result["speed"] = "stockLong"
+    elif fresh(sm, "carControl", .5, now):
+      result["speed"] = getattr(plan, "speedConstraint", "") if sm["carControl"].longActive else "inactive"
+      mode = getattr(plan, "longitudinalMode", "")
+      if sm["carControl"].longActive and mode:
+        result["longitudinalMode"] = mode
+  if fresh(sm, "carState", .5, now):
+    from openpilot.selfdrive.car.cruise import V_CRUISE_MAX, V_CRUISE_UNSET
+    ceiling = sm["carState"].vCruise
+    if 0 < ceiling < V_CRUISE_UNSET:
+      result["cruiseCeilingKph"] = round(min(ceiling, V_CRUISE_MAX), 1) if result.get("profile") in ("visionE2e", "upstream", "sunny", "sunnyRelease", "sunnyVision", "formosa10") else round(ceiling, 1)
+  if fresh(sm, "controlsState", .5, now):
+    result["steering"] = getattr(sm["controlsState"], "steeringInfluence", "")
+  return web.json_response(result, headers={"Cache-Control": "no-store"})
+
+
 def register(app: web.Application) -> None:
+  from .live_yolo import live_yolo
+  from .cockpit_vision import Vision
+  app['cockpit_vision'] = Vision()
+  app.on_cleanup.append(app['cockpit_vision'].close)
+  app.router.add_get("/api/cockpit/live-yolo", live_yolo)
+  app["planner_status_reader"] = {}
+  app.router.add_get("/api/planner/status", planner_status)
   app.router.add_get("/ws/compact_state", ws_compact_state)
   app.router.add_get("/ws/raw_multiplex", ws_raw_multiplex)
   app.router.add_get("/ws/raw/{service}", ws_raw)

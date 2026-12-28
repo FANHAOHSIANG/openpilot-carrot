@@ -452,12 +452,49 @@ class RouteEngine:
     return self.reroute_counter > REROUTE_COUNTER_MIN
     # TODO: Check for going wrong way in segment
 
+def cockpit_destination(params, memory):
+  """Only explicit cockpit plans use the local router. Temporary destinations retain priority."""
+  if memory.get('NavDestinationTemporary'):
+    return False
+  try:
+    value = json.loads(params.get('NavDestination') or '{}')
+    return isinstance(value, dict) and value.get('formosa_offline') is True
+  except (TypeError, ValueError):
+    return False
+
+
+class NavigationSession:
+  """Run a single publisher. Discard stale results when switching providers."""
+  def __init__(self, sm, pm):
+    self.standard = RouteEngine(sm, pm)
+    self.cockpit = None
+
+  def update(self):
+    normal = self.standard
+    if cockpit_destination(normal.params, normal.params_memory):
+      if self.cockpit is None:
+        from openpilot.selfdrive.navd.cockpit_route import RouteEngine as OfflineEngine
+        normal.clear_route()
+        normal.reset_recompute_limits()
+        normal.pending = None
+        self.cockpit = OfflineEngine(normal.sm, normal.pm, normal._external_nav_active)
+      self.cockpit.update()
+    else:
+      if self.cockpit is not None:
+        old, self.cockpit = self.cockpit, None
+        old.clear_route()
+        old.tell('idle')
+        old.executor.submit(old.offline.close)
+        old.executor.shutdown(wait=False)
+      normal.update()
+
+
 def main():
   pm = messaging.PubMaster(['navInstruction', 'navRouteNavd'])
   sm = messaging.SubMaster(['managerState', 'carrotMan', 'carrotNavi', 'gpsLocation', 'gpsLocationExternal', 'carState'])
 
   rk = Ratekeeper(1.0)
-  route_engine = RouteEngine(sm, pm)
+  route_engine = NavigationSession(sm, pm)
   while True:
     route_engine.update()
     rk.keep_time()

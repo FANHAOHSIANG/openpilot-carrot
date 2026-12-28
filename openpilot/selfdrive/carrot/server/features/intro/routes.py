@@ -17,7 +17,9 @@ from __future__ import annotations
 import asyncio
 from typing import Any, Dict
 
+import time
 from aiohttp import web
+from . import reconfigure
 
 from ...services.params import HAS_PARAMS, clamp_numeric, set_param_value
 from ...services.settings import get_settings_cached
@@ -133,3 +135,47 @@ def register(app: web.Application) -> None:
   app.router.add_post("/api/intro/complete", api_complete)
   app.router.add_post("/api/intro/reset", api_reset)
   app.router.add_post("/api/intro/apply_preset", api_apply_preset)
+
+
+def _check_setup_state(p, sm):
+  import math
+  from openpilot.common.forced_offroad import fresh, toggle_reason
+  if sm is None or not fresh(sm, 'deviceState', 1.5, time.monotonic()):
+    raise reconfigure.SetupError('vehicle_unavailable')
+  now = time.monotonic()
+  # A fresh, contradictory vehicle observation always wins over an offroad flag.
+  if fresh(sm, 'carState', .5, now) and sm['carState'].canValid:
+    car = sm['carState']
+    if str(car.gearShifter) != 'park' or not car.standstill or any(not math.isfinite(float(v)) or abs(float(v)) > .05 for v in (car.vEgo, car.vEgoRaw)):
+      raise reconfigure.SetupError('park_required')
+  if not sm['deviceState'].started and p.get_bool('IsOffroad') and not p.get_bool('IsOnroad'):
+    for name, fields in [('selfdriveState', ('enabled',)), ('carControl', ('enabled', 'latActive', 'longActive'))]:
+      if fresh(sm, name, .5, now) and any(getattr(sm[name], key) for key in fields):
+        raise reconfigure.SetupError('controls_active')
+    return
+  reason = toggle_reason(sm, now=now)
+  if reason:
+    raise reconfigure.SetupError(reason)
+
+
+def _reconfigure_guard(_app, *, offroad_only=False):
+  from openpilot.common.forced_offroad import get_service
+  from ...services import params
+  if not params.HAS_PARAMS or params.Params is None:
+    raise reconfigure.SetupError('params_unavailable')
+  # The compact web broker intentionally excludes carState/deviceState. Reuse
+  # the Park interlock's native subscriber, under its lock, and refresh for each
+  # write instead of relying on an open Drive page to keep the samples current.
+  service = get_service()
+  with service.lock:
+    service.sm.update(0)
+    _check_setup_state(service.params, service.sm)
+    if offroad_only and (service.sm['deviceState'].started or not service.params.get_bool('IsOffroad')
+                         or any(service.params.get_bool(k) for k in ('IsOnroad', 'IsEngaged', 'ForceOffroadActive', 'ForceOffroadObserver'))):
+      raise reconfigure.SetupError('park_required')
+
+
+def _setup_error(exc):
+  conflict = exc.code in {'settings_changed', 'park_required', 'moving', 'controls_active', 'vehicle_unavailable', 'controls_unavailable'}
+  return web.json_response({'ok': False, 'error': exc.code, 'rollbackFailed': exc.rollback_failed},
+    status=409 if conflict else 503 if exc.code == 'params_unavailable' else 500 if exc.code in {'write_failed', 'rollback_incomplete'} else 400)

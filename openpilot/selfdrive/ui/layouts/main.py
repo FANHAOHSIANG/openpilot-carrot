@@ -97,6 +97,9 @@ class MainLayout(Widget):
 
     return self._sync_screen_record_state(screen_record)
 
+  def driving_view_visible(self):
+    return self._current_mode == MainState.ONROAD and not self._sidebar.is_visible
+
   def _render(self, _):
     self._handle_onroad_transition()
     if ui_state.started:

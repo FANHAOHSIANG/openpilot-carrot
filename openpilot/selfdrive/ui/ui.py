@@ -10,6 +10,7 @@ from openpilot.selfdrive.ui.layouts.main import MainLayout
 from openpilot.selfdrive.ui.mici.layouts.main import MiciMainLayout
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.selfdrive.ui.impact_dashcam import ImpactDashcamPrompt
+from openpilot.selfdrive.ui.driving_screen import DrivingScreen, capture_rgba
 
 BIG_UI = gui_app.big_ui()
 
@@ -29,17 +30,22 @@ def main():
   scheduler.update(False, force=True)
 
   gui_app.init_window("UI")
-  if BIG_UI:
-    MainLayout()
-  else:
-    MiciMainLayout()
+  layout = MainLayout() if BIG_UI else MiciMainLayout()
+  screen = DrivingScreen()
+
+  def driving_visible():
+    return (ui_state.started and gui_app.get_active_widget() is layout and layout.driving_view_visible()
+            and ui_state.params.get_bool("CarrotVisionEnabled"))
+
   impact_prompt = ImpactDashcamPrompt()
 
   for rendered in gui_app.render():
     ui_state.update()
     scheduler.update(ui_state.started)
     if rendered:
+      screen.update(driving_visible, capture_rgba)
       impact_prompt.render()
+  screen.close()
 
 
 if __name__ == "__main__":
