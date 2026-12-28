@@ -25,6 +25,7 @@ from openpilot.selfdrive.carrot.gps_sources import GPSSources
 from openpilot.selfdrive.carrot.signal_road_policy import ROAD_TIMEOUT, navi_motorway
 from openpilot.selfdrive.carrot.carrot_navi_control import CarrotNaviControl, parse_carrot_navi_control
 from openpilot.selfdrive.carrot.carrot_pre_adjust import pre_adjust_candidate, shared_pre_adjust_candidate
+from openpilot.selfdrive.carrot.exit_pre import ExitPre
 from openpilot.selfdrive.carrot.pre_advisory_guard import PreAdvisoryGuard, PreTransitionPreview
 from openpilot.selfdrive.navigation.vehicle_navi_route import read_ramp_status, read_turn_status, turn_side
 
@@ -327,6 +328,7 @@ class CarrotServ:
     self.carrot_navi_off_route = False
     self.carrot_navi_traffic_active = False
     self.carrot_navi_control = None
+    self.exit_pre = ExitPre()
     self.pre_advisory_guard = PreAdvisoryGuard()
     self.pre_transition_preview = PreTransitionPreview()
 
@@ -2171,6 +2173,15 @@ class CarrotServ:
       and 10 <= self.autoTurnControlSpeedTurn <= 80, time.monotonic_ns(), atc_desired,
     )
 
+    # Never promote the next turn to current. A confirmed motorway exit can
+    # qualify a lower native proposal through the same PRE guard and arbitration.
+    exit_speed = self.exit_pre.observe(
+      sm, self.carrot_navi_control if self.carrot_navi_active else None,
+      self.external_navigation_active and self.autoNaviSpeedCtrlMode > 0, time.monotonic_ns())
+    if self.exit_pre.distance:
+      self.debugText += f" pre_exit={self.exit_pre.distance}m/{self.exit_pre.reason}"
+    shared_pre_speed = min(shared_pre_speed, exit_speed)
+
     atc_mode = self.vehicleNaviAtcMode if self._use_vehicle_navi_atc_settings() else self.autoTurnControl
     if atc_mode not in [2, 3]:    # auto turn speed control
       atc_desired = atc_desired_next = 250
@@ -2216,8 +2227,8 @@ class CarrotServ:
     pre_navi = self.carrot_navi_control if self.carrot_navi_active else None
     pre_session = pre_navi.session_id if pre_navi is not None else ""
     pre_ego = v_ego_kph if CS is not None and sm.valid['carState'] else None
-    # No selected-exit identity is available yet: all PRE suggestions remain
-    # unverified. Reject an ego-relative gap over 20% for the connection session.
+    # A named approach is not proof of lane choice. Apply the same gap
+    # check and connection-session latch to every source of PRE.
     pre_speed = self.pre_advisory_guard.admit(pre_session, pre_ego, pre_raw)
     if pre_speed < 250:
       other_cap = min(speed for speed, _ in speed_n_sources)

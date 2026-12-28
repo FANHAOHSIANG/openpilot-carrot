@@ -39,7 +39,29 @@ def extract(path):
 
 
 class NavigationFeatures:
-  def __init__(self, path):
+  def __init__(self, path, *, reference=False):
+    if reference:
+      # Desktop replay only. Avoid loading the native runtime. Accumulate in
+      # FP32 because the reference CPU kernels can overflow in half precision.
+      import onnx
+      from onnx import TensorProto, numpy_helper
+      from onnx.reference import ReferenceEvaluator
+      model = onnx.load_from_string(extract(path))
+      for node in model.graph.node:
+        if node.op_type == 'Cast':
+          for attr in node.attribute:
+            if attr.name == 'to' and attr.i == TensorProto.FLOAT16:
+              attr.i = TensorProto.FLOAT
+      for weight in model.graph.initializer:
+        if weight.data_type == TensorProto.FLOAT16:
+          weight.CopyFrom(numpy_helper.from_array(numpy_helper.to_array(weight).astype(np.float32), weight.name))
+      for output in model.graph.output:
+        if output.type.tensor_type.elem_type == TensorProto.FLOAT16:
+          output.type.tensor_type.elem_type = TensorProto.FLOAT
+      self.shapes = {x.name: tuple(d.dim_value for d in x.type.tensor_type.shape.dim) for x in model.graph.input}
+      self.session = ReferenceEvaluator(model, optimized=True)
+      return
+
     import onnxruntime as ort
     ort.disable_telemetry_events()
     options = ort.SessionOptions()
@@ -47,13 +69,15 @@ class NavigationFeatures:
     options.log_severity_level = 3
     self.session = ort.InferenceSession(extract(path), sess_options=options, providers=['CPUExecutionProvider'])
 
+    self.shapes = {field.name: tuple(field.shape) for field in self.session.get_inputs()}
+
   def run(self, tensors):
     inputs = {}
-    for field in self.session.get_inputs():
-      x = np.asarray(tensors[field.name], np.float32)
-      if x.shape != tuple(field.shape) or not np.isfinite(x).all():
+    for name, shape in self.shapes.items():
+      x = np.asarray(tensors[name], np.float32)
+      if x.shape != shape or not np.isfinite(x).all():
         raise ValueError('invalid N16 input')
-      inputs[field.name] = x
+      inputs[name] = x
     a, b = self.session.run(None, inputs)
     if a.size != 64 or b.size != 64 or not np.isfinite(a).all() or not np.isfinite(b).all():
       raise ValueError('invalid N16 navigation features')

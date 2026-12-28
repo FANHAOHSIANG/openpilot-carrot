@@ -90,6 +90,9 @@ class PoseReader:
 
   def _run(self):
     from .sr108.scene116 import instruments
+    from openpilot.selfdrive.carrot.exit_pre import ExitPre
+    from openpilot.selfdrive.carrot.carrot_navi_control import parse_carrot_navi_control
+    exit_seen = ExitPre()
     try:
       from openpilot.cereal import messaging
       from openpilot.selfdrive.navigation.helpers import gps_course, latest_gps_source
@@ -102,6 +105,7 @@ class PoseReader:
         with self.lock:
           self.pose = self.measured = self.meters = None
         heading = Heading()
+        exit_seen.reset()
         time.sleep(.5)
         continue
       sm.update(0)
@@ -115,7 +119,19 @@ class PoseReader:
         measured = None
       try:
         now = time.monotonic()
-        meters = now, instruments(sm, now)
+        data = instruments(sm, now)
+        meters = now, data
+        if (sm.valid['carrotNavi'] and sm.alive['carrotNavi'] and
+            not sm['carrotNavi'].guidanceCurrent.meta.present and sm['carrotNavi'].guidanceNext.meta.present):
+          try:
+            navi = parse_carrot_navi_control(sm['carrotNavi'])
+            exit_seen.observe(sm, navi, True, time.monotonic_ns())
+            if exit_seen.distance:
+              data['exitM'] = exit_seen.distance
+          except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
+            exit_seen.reset()
+        else:
+          exit_seen.reset()
       except (AttributeError, KeyError, TypeError, ValueError):
         meters = None
       with self.lock:
