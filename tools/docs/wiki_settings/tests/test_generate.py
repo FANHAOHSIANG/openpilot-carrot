@@ -85,7 +85,7 @@ class WikiSettingsGeneratorTest(unittest.TestCase):
       catalog_commit=COMMIT,
       generated_at=STAMP,
     )
-    self.assertEqual(len(result.generated_settings), 274)
+    self.assertEqual(len(result.generated_settings), 275)
     # JetLink Wi-Fi is already in the baseline catalog; verify it is not dropped.
     self.assertIn("CarrotResearchMode", result.index["settings"])
     self.assertIn("JetlinkWifiEnabled", result.index["settings"])
@@ -102,6 +102,7 @@ class WikiSettingsGeneratorTest(unittest.TestCase):
                  "ClusterC4HudCruiseFlow", "ClusterC4HudWarpStyle", "ClusterC4HudWarpOnAccel", "ClusterC4HudWarpOffAccel",
                  "ClusterC4HudWarpDwellMs"):
       self.assertIn(name, result.index["settings"])
+    self.assertIn("SROfflineExitPre", result.index["settings"])
     self.assertIn("OsmCurveSpeedEnabled", result.index["settings"])
     self.assertIn("ModelCurveCentering", result.index["settings"])
     self.assertIn("CurveCenteringV2Observe", result.index["settings"])
@@ -131,15 +132,15 @@ class WikiSettingsGeneratorTest(unittest.TestCase):
                     "CarrotYouTubeLive", "CarrotYouTubeQuality", "CarrotYouTubeTimestamp",
                     "AtcPreLaneChange", "VehicleNaviAtcPreLaneChange"):
       self.assertNotIn(retired, result.index["settings"])
-    self.assertEqual(result.index["review"], {"current": 0, "needs_review": 274})
+    self.assertEqual(result.index["review"], {"current": 0, "needs_review": 275})
     self.assertEqual(result.index["locales"], ["ko", "en", "zh"])
-    self.assertEqual(len(result.pages), (274 * 3) + 2)
+    self.assertEqual(len(result.pages), (275 * 3) + 2)
     setting_pages = {
       name: text
       for name, text in result.pages.items()
       if GENERATOR.GENERATED_PAGE_RE.fullmatch(name)
     }
-    self.assertEqual(len(setting_pages), 274 * 3)
+    self.assertEqual(len(setting_pages), 275 * 3)
     self.assertTrue(all(text.count("<!-- CARROT:SETTING:BEGIN ") == 1 for text in setting_pages.values()))
     for name, text in result.pages.items():
       if name.endswith(".md"):

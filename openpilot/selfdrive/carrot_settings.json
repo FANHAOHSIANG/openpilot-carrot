@@ -1934,7 +1934,7 @@
       "group": "SR 오프라인 출구 감속",
       "name": "SROfflineExitPre",
       "title": "SR 오프라인 출구 감속 (시험)",
-      "descr": "기본 꺼짐. 연결된 SR 오프라인 경로와 C4 위치가 일치하면 고속도로 출구 800 m 이내에서 종방향 속도를 제한합니다. 내비 감속 모드 필요. 폐쇄 구간 시험용.",
+      "descr": "기본 꺼짐. 연결된 SR 오프라인 경로와 C4 위치가 일치하면 고속도로 출구 800 m 이내에서 종방향 속도 제한. 내비 감속 모드 필요. 폐쇄 구간 시험용.",
       "egroup": "SR offline exit speed",
       "etitle": "SR offline exit PRE (test)",
       "edescr": "Off by default. Allows longitudinal speed reduction within 800 m of a verified exit on the paired SR route. Requires navigation speed control. Closed-course testing only.",
