@@ -8,13 +8,15 @@ import subprocess
 import sys
 import threading
 
-from openpilot.selfdrive.carrot.pre_advisory_guard import GAP_LIMIT
+from openpilot.selfdrive.carrot.exit_pre import ExitPre
+from openpilot.selfdrive.carrot.ramp_pre import RampPre, envelope as preview
+from openpilot.selfdrive.carrot.ramp_speed import curve_speed_for_radius
 from .guidance import Plan
-from .shadow116 import approach
 
 RIGHT = (101, 104, 111, 114, 1007)
 LEFT = (102, 105, 112, 115, 1006)
-CONFIG = ('AutoTurnControl', 'AutoTurnControlTurnEnd', 'AutoNaviSpeedDecelRate', 'AutoCurveSpeedLowerLimit')
+CONFIG = ('AutoTurnControl', 'AutoTurnControlTurnEnd', 'AutoNaviSpeedDecelRate', 'AutoCurveSpeedLowerLimit',
+          'VehicleNaviCurveCtrlEnd', 'VehicleNaviCurveSpeedFactor', 'AutoNaviSpeedCtrlMode')
 
 
 def limits(route, step):
@@ -37,7 +39,6 @@ def limits(route, step):
 def bends(route, step, stop):
   """Use C4's native 30 m window and curvature table on ramp edges only."""
   import numpy as np
-  from openpilot.selfdrive.carrot.route_speed import V_CURVE_LOOKUP_BP, V_CRUVE_LOOKUP_VALS
   from openpilot.selfdrive.navigation.vehicle_navi_route import route_curves
   start = step['at']
   for at, _, _, use in route.get('profile', []):
@@ -48,28 +49,8 @@ def bends(route, step, stop):
   if len(pts) < 4:
     return []
   xy = (pts-pts[0])*[111320*math.cos(math.radians(pts[0,1])), 110900]
-  return [(round(d, 1), round(r, 1), round(float(np.interp(1/r, V_CURVE_LOOKUP_BP, V_CRUVE_LOOKUP_VALS)), 1))
+  return [(round(d, 1), round(r, 1), curve_speed_for_radius(r))
           for d, r, _ in route_curves(xy) if r >= 25 and d <= 800]
-
-
-def preview(distance, main, limit, curves, config, ego):
-  """Independent position of entry and each apex. Never treat an entry speed as an immediate setpoint."""
-  rate = config.get('AutoNaviSpeedDecelRate', 0)/100
-  end = config.get('AutoTurnControlTurnEnd', -1)
-  floor = config.get('AutoCurveSpeedLowerLimit', 30)
-  if (not 0 < distance <= 800 or not 0 < ego <= 160 or not 85 < main <= 130 or not 10 <= limit < main
-      or config.get('AutoTurnControl') not in (2, 3) or not 0 < rate <= 5 or not 0 <= end <= 15 or not 0 <= floor <= 100):
-    return None
-  entry = approach(distance, limit, rate, end)
-  choices = [(approach(distance+d, max(v, floor), rate, end), d, r, max(v, floor))
-             for d, r, v in curves if 0 < d and distance+d <= 800 and 25 <= r < 600 and 5 <= v <= 130]
-  apex = min(choices, default=None)
-  cap = min(entry, apex[0]) if apex else entry
-  # A diagnostic of the approach envelope, never a demand to slow for a mainline overspeed.
-  return dict(entryM=round(distance), limit=limit, cap=min(main, cap),
-              lower=cap < min(main, ego), wideGap=ego-cap > GAP_LIMIT*ego + 1.e-9,
-              basis='curve' if cap < entry else 'limit',
-              curveKph=round(apex[3]) if apex else None, curveM=round(distance+apex[1]) if apex else None)
 
 
 def candidate(route, name, direction, reported):
@@ -89,6 +70,8 @@ def candidate(route, name, direction, reported):
     offset = 0.
   elif (fork['type'] == 'fork' and fork.get('road') == name and fork.get('modifier', '').endswith(direction)
         and 70 <= offset <= 260 and abs(p.turns[2]-reported) <= 35):
+    if len(p.steps) < 4:
+      return None
     stop = p.steps[3]['at']
   else:
     return None
@@ -216,6 +199,24 @@ def request(root, query):
   return json.loads(run.stdout)
 
 
+class RampExitEvidence(ExitPre):
+  """Read the current cue first. A present straight/keep instruction vetoes the next exit."""
+  review_current = True
+  policy_session = None
+
+  def observe(self, sm, navi, enabled, now_ns):
+    value = super().observe(sm, navi, enabled, now_ns)
+    if self.last is not None and self.distance:
+      # No advisory at all differs from an expired or withdrawn advisory. This is review-only.
+      policy = sm['carrotNavi'].speed
+      session = self.last.key[0]
+      if policy.preAdjustValid or policy.preAdjustDeadlineMonoTimeNanos or policy.preAdjustKph:
+        self.policy_session = session
+      elif self.reason == 'no_policy' and self.policy_session != session:
+        self.reason = 'map_only'
+    return value
+
+
 class ExitReview:
   """Single outstanding lookup. No route/file retained across a session or a map swap."""
   def __init__(self, root):
@@ -223,6 +224,7 @@ class ExitReview:
     self.worker = None
     self.mailbox = None
     self.check = CrossCheck()
+    self.pre = RampPre()
     self.reset()
 
   def reset(self):
@@ -238,7 +240,7 @@ class ExitReview:
       result = None
     self.mailbox = (epoch, result)
 
-  def sample(self, evidence, measured, car, now, config):
+  def sample(self, evidence, measured, car, now, config, native=None):
     if not evidence.last or not measured or not config:
       self.reset()
       return None
@@ -263,7 +265,8 @@ class ExitReview:
     if key != self.key:
       self.reset()
       self.key = key
-    if not evidence.distance or evidence.reason != 'not_lower':
+    if not evidence.distance or not (evidence.reason in ('map_only', 'not_lower') or
+                                     (evidence.reason == 'proposal' and native is not None)):
       # A withdrawn policy or an assembling packet cannot supply a suggestion.
       self.check.reset()
       return None
@@ -277,8 +280,9 @@ class ExitReview:
       query = dict(fix=fix, name=name, turn=turn, distance=evidence.distance)
       self.worker = threading.Thread(target=self._run, args=(self.epoch, query), daemon=True)
       self.worker.start()
-    return self.check.update(self.geometry, fix, stamp, now, gps['horizontalAccuracy'], evidence.distance,
-                             config, car.vEgo*3.6)
+    report = self.check.update(self.geometry, fix, stamp, now, gps['horizontalAccuracy'], evidence.distance,
+                               config, car.vEgo*3.6)
+    return self.pre.choose(evidence.last.key[0], car.vEgo*3.6, report, source='amap', native=native)
 
 
 if __name__ == '__main__':

@@ -102,3 +102,78 @@ class RampReviewTest(unittest.TestCase):
       car.gearShifter = 'park'
       self.assertIsNone(sample())
       self.assertIsNone(review.key)
+
+
+class PreSelectionTest(unittest.TestCase):
+  def test_official_apex_constrains_fork(self):
+    from openpilot.selfdrive.carrot.ramp_speed import calculate_current_speed, curve_speed_for_radius
+    curve = curve_speed_for_radius(55)
+    a = preview(170, 110, 80, [(60, 55, curve)], CONFIG, 100)
+    expected = calculate_current_speed(60, curve, 3., 1.2)
+    self.assertEqual(a['forkKph'], round(expected, 1))
+    self.assertEqual(a['basis'], 'curve')
+    self.assertLess(a['cap'], preview(170, 110, 80, [], CONFIG, 100)['cap'])
+    self.assertIsNone(preview(170, 110, 80, [], dict(CONFIG, AutoNaviSpeedCtrlMode=0), 100))
+
+  def test_pre_source_and_session(self):
+    from openpilot.selfdrive.carrot.ramp_pre import RampPre
+    pre = RampPre()
+    a = preview(149, 110, 50, [], CONFIG, 75.)
+    self.assertEqual(pre.choose('s', 75., a, source='amap', native=70)['preKph'], 70)
+    self.assertEqual(pre.choose('s', 75., a, source='amap')['preKph'], 70.5)
+    self.assertIsNone(pre.choose('s', 75., a, source='offline', native=70))
+    self.assertIsNone(pre.choose('s', 75., None, source='amap'))
+    self.assertEqual(pre.choose('s', 75., a, source='amap', native=40)['decision'], 'gap_over_20pct')
+    self.assertEqual(pre.choose('s', 75., a, source='amap')['decision'], 'session_latched')
+    self.assertEqual(pre.choose('next', 75., a, source='offline')['preKph'], 70.5)
+
+  def test_no_exit_no_pre_even_with_adjacent_lower_limit(self):
+    from .shadow116 import Shadow116
+    from .live import Fix
+    r = plan()
+    fix = Fix(r['path'][3], 5., 3., 0., 25.)
+    for kind in ('continue', 'fork', 'merge', 'turn'):
+      r['steps'][1]['type'] = kind
+      o = Shadow116(r, 1).evaluate(3, 0, fix, 5., CONFIG)
+      self.assertIsNone(o['pre'])
+      self.assertNotIn('rampPreview', o)
+    r['steps'][1]['type'] = 'off ramp'
+    shadow = Shadow116(r, 2)
+    self.assertIn('rampPreview', shadow.evaluate(3, 0, fix, 5., CONFIG))
+    self.assertNotIn('rampPreview', shadow.evaluate(3, 0, fix, 6., CONFIG))
+    parked = NS(vEgo=25., canValid=True, canTimeout=False, gearShifter='park')
+    self.assertNotIn('rampPreview', shadow.evaluate(3, 0, fix, 5., CONFIG, car=parked))
+
+  def test_review_exit_prefers_current_and_never_promotes_next_over_straight(self):
+    from openpilot.selfdrive.carrot.tests.test_exit_pre import push, sample
+    from .ramp116 import RampExitEvidence
+    from copy import deepcopy
+    for current, reason in ((101, 'proposal'), (51, 'no_exit'), (1003, 'no_exit')):
+      seen = RampExitEvidence()
+      for i in range(3):
+        sm = sample(i)
+        msg = sm['carrotNavi']
+        msg.guidanceCurrent = deepcopy(msg.guidanceNext)
+        msg.guidanceCurrent.turnType = current
+        push(seen, sm)
+      self.assertEqual(seen.reason, reason)
+
+  def test_review_absent_vs_expired_policy(self):
+    from openpilot.selfdrive.carrot.tests.test_exit_pre import push, sample
+    from .ramp116 import RampExitEvidence
+    seen = RampExitEvidence()
+    for i in range(3):
+      sm = sample(i)
+      item = sm['carrotNavi'].speed
+      item.preAdjustValid, item.preAdjustKph, item.preAdjustDeadlineMonoTimeNanos = False, 0, 0
+      push(seen, sm)
+    self.assertEqual(seen.reason, 'map_only')
+    sm = sample(3)
+    sm['carrotNavi'].speed.preAdjustDeadlineMonoTimeNanos = 1
+    push(seen, sm)
+    self.assertEqual(seen.reason, 'no_policy')
+    sm = sample(4)
+    item = sm['carrotNavi'].speed
+    item.preAdjustValid, item.preAdjustKph, item.preAdjustDeadlineMonoTimeNanos = False, 0, 0
+    push(seen, sm)
+    self.assertEqual(seen.reason, 'no_policy')

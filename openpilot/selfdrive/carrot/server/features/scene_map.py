@@ -90,11 +90,10 @@ class PoseReader:
 
   def _run(self):
     from .sr108.scene116 import instruments
-    from openpilot.selfdrive.carrot.exit_pre import ExitPre
     from openpilot.selfdrive.carrot.carrot_navi_control import parse_carrot_navi_control
     from .sr108 import ROOT
-    from .sr108.ramp116 import ExitReview, CONFIG
-    exit_seen = ExitPre()
+    from .sr108.ramp116 import ExitReview, RampExitEvidence, CONFIG
+    exit_seen = RampExitEvidence()
     review = ExitReview(ROOT)
     config, refresh = {}, 0.
     try:
@@ -126,12 +125,12 @@ class PoseReader:
         now = time.monotonic()
         data = instruments(sm, now)
         meters = now, data
-        navi = None
+        navi = native = None
         if (sm.valid['carrotNavi'] and sm.alive['carrotNavi'] and
-            not sm['carrotNavi'].guidanceCurrent.meta.present and sm['carrotNavi'].guidanceNext.meta.present):
+            (sm['carrotNavi'].guidanceCurrent.meta.present or sm['carrotNavi'].guidanceNext.meta.present)):
           try:
             navi = parse_carrot_navi_control(sm['carrotNavi'])
-            exit_seen.observe(sm, navi, True, time.monotonic_ns())
+            native = exit_seen.observe(sm, navi, True, int(now*1e9))
             if exit_seen.distance:
               data['exitM'] = exit_seen.distance
           except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
@@ -151,7 +150,9 @@ class PoseReader:
         # A fresh lower native target takes priority even when another gate vetoes it.
         policy = navi.speed if navi else None
         native_lower = (policy and policy.pre_adjust_kph and policy.pre_adjust_kph < sm['carState'].vEgo*3.6)
-        report = review.sample(exit_seen, measured, sm['carState'], now, {} if native_lower else config)
+        accepted = native if native_lower and exit_seen.reason == 'proposal' else None
+        report = review.sample(exit_seen, measured, sm['carState'], now,
+                               {} if native_lower and accepted is None else config, accepted)
         if report:
           data['rampPreview'] = report
       except (AttributeError, KeyError, TypeError, ValueError, RuntimeError, OSError):

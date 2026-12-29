@@ -28,6 +28,7 @@ from openpilot.selfdrive.carrot.signal_road_policy import ROAD_TIMEOUT, navi_mot
 from openpilot.selfdrive.carrot.carrot_navi_control import CarrotNaviControl, parse_carrot_navi_control
 from openpilot.selfdrive.carrot.carrot_pre_adjust import pre_adjust_candidate, shared_pre_adjust_candidate
 from openpilot.selfdrive.carrot.exit_pre import ExitPre
+from openpilot.selfdrive.carrot.ramp_speed import calculate_current_speed, curve_speed_for_radius, map_fork_speed
 from openpilot.selfdrive.carrot.pre_advisory_guard import PreAdvisoryGuard, PreTransitionPreview
 
 
@@ -59,6 +60,8 @@ def main():
                              pre_adjust_candidate=pre_adjust_candidate,
                              shared_pre_adjust_candidate=shared_pre_adjust_candidate,
                              ExitPre=ExitPre,
+                             calculate_current_speed=calculate_current_speed, curve_speed_for_radius=curve_speed_for_radius,
+                             map_fork_speed=map_fork_speed,
                              PreAdvisoryGuard=PreAdvisoryGuard,
                              PreTransitionPreview=PreTransitionPreview))
   exec(compile(tree, str(path), 'exec'), module.__dict__)

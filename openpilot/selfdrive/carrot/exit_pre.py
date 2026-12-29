@@ -24,6 +24,9 @@ class Evidence(NamedTuple):
 
 
 class ExitPre:
+  # The control entry point remains next-only. Review can also inspect an explicit current exit.
+  review_current = False
+
   def __init__(self):
     self.reset()
 
@@ -34,13 +37,14 @@ class ExitPre:
     self.reason = 'no_exit'
     return NO_LIMIT_KPH
 
-  @staticmethod
-  def _evidence(msg, now_ns, ego):
+  @classmethod
+  def _evidence(cls, msg, now_ns, ego):
     if (msg.schemaVersion != 1 or not msg.connected or not msg.sessionId or
         not msg.navigationStatus.guidanceActive or msg.navigationStatus.offRoute or
-        not msg.navigationStatus.routePresent or msg.guidanceCurrent.meta.present):
+        not msg.navigationStatus.routePresent or (msg.guidanceCurrent.meta.present and not cls.review_current)):
       return None
-    step, route, lane, car = msg.guidanceNext, msg.route, msg.laneCurrent, msg.vehicle
+    step = msg.guidanceCurrent if msg.guidanceCurrent.meta.present else msg.guidanceNext
+    route, lane, car = msg.route, msg.laneCurrent, msg.vehicle
     if (step.turnType not in OFF_RAMPS or not 0 < step.distanceM <= 1200 or not lane.roadCategoryValid or
         lane.roadCategory not in (0, 1) or car.virtualGps or not 0 < ego <= 160 or
         not math.isfinite(car.speedKph) or abs(car.speedKph-ego) > 12):
@@ -67,7 +71,10 @@ class ExitPre:
       return self.reset()
 
   def _observe(self, sm, navi, enabled, now_ns):
-    if (not enabled or navi is None or navi.current.present or not navi.next.present or
+    if not enabled or navi is None or (navi.current.present and not self.review_current):
+      return self.reset()
+    cue = navi.current if navi.current.present else navi.next
+    if (not cue.present or
         not navi.vehicle.present or not navi.guidance_active or navi.off_route or not navi.route.present or
         not all(sm.valid[s] and sm.alive[s] for s in ('carState', 'carrotNavi'))):
       return self.reset()
@@ -77,8 +84,8 @@ class ExitPre:
         not 0 <= now_ns-sm.logMonoTime['carState'] < 300_000_000):
       return self.reset()
     v = self._evidence(msg, now_ns, car.vEgo*3.6)
-    if (v is None or navi.session_id != msg.sessionId or navi.next.sequence != v.seq or
-        navi.next.turn_type != msg.guidanceNext.turnType or navi.next.distance_m != v.distance):
+    if (v is None or navi.session_id != msg.sessionId or navi.current.present != msg.guidanceCurrent.meta.present or
+        cue.sequence != v.seq or cue.turn_type != v.key[2] or cue.distance_m != v.distance):
       return self.reset()
     if any(abs(item.meta.sourceTimestampMillis-v.timestamp) > 500 for item in (msg.route, msg.navigationStatus)):
       # Navi V2 streams may arrive on adjacent ticks. Retain evidence for

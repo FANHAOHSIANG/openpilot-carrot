@@ -115,9 +115,9 @@ def test_production_uses_physical_targets_once_and_reuses_geometry_cache(monkeyp
     return route_turn_speed_preview(targets, step, speed, deceleration)
 
   monkeypatch.setattr(module, 'route_turn_speed_preview', capture)
-  first = man.carrot_navi_route()
+  first = man._route_turn_preview()
   cache = man._route_geometry
-  assert man.carrot_navi_route() == first
+  assert man._route_turn_preview() == first
   assert man._route_geometry is cache
   raw = cache.speeds(0., 400., 0.)[2]
   assert seen[0] == pytest.approx(np.maximum(raw[:len(seen[0])] * factor, floor))

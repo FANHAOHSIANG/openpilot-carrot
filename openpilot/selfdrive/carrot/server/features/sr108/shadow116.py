@@ -2,6 +2,9 @@
 from bisect import bisect_right
 import math
 
+from openpilot.selfdrive.carrot.ramp_pre import RampPre
+from openpilot.selfdrive.carrot.ramp_speed import calculate_current_speed
+
 
 def compressed_edges(edges, n):
   # Retain gaps explicitly. A limit on the next road is not a ramp limit.
@@ -18,9 +21,7 @@ def compressed_edges(edges, n):
 
 def approach(distance, target, decel, end):
   # The measured fixed-target ATC distance law. This omits vehicle-specific overrides.
-  v = target / 3.6
-  left = max(0., distance - (end + 2.) * v)
-  return round(3.6 * math.sqrt(v*v + 2*decel*left), 1)
+  return round(calculate_current_speed(distance-end*target/3.6, target, 2., decel), 1)
 
 
 def curve_geometry(points, manoeuvres):
@@ -57,7 +58,7 @@ def curve_geometry(points, manoeuvres):
 
 
 class Shadow116:
-  def __init__(self, plan, generation):
+  def __init__(self, plan, generation, ramp_pre=None):
     from openpilot.selfdrive.carrot.route_curve import RouteCurveSpeed
     from .guidance import Plan
     self.plan = Plan(plan)
@@ -65,6 +66,8 @@ class Shadow116:
     self.indices = [p[0] for p in self.profile]
     self.latest = None
     self.arcs = {}
+    self.pre = ramp_pre or RampPre()
+    self.session = f"offline/{generation}"
     self.curve = RouteCurveSpeed()
     raw = [(q['longitude'],q['latitude']) for q in self.plan.points]
     geometry = curve_geometry(raw, self.plan.steps) if len(raw)==len(plan['path']) else raw
@@ -88,7 +91,7 @@ class Shadow116:
     if ramp:
       if dist > 800:
         out['preReason'] = 'outside_800m'
-      elif road not in ('motorway','trunk') or use == 'ramp' or not limit or limit <= 85:
+      elif road not in ('motorway','trunk') or use != 'road' or not limit or limit <= 85:
         out['preReason'] = 'unconfirmed_mainline'
       elif not post or new_use != 'ramp':
         out['preReason'] = 'missing_ramp_limit'
@@ -117,9 +120,12 @@ class Shadow116:
       from .ramp116 import bends, preview
       if j not in self.arcs:
         self.arcs[j] = bends(p.geometry, step, p.steps[j+1]['at']) if j+1 < len(p.steps) else []
-      review = preview(dist, limit, post, self.arcs[j], config, fix.speed*3.6)
-      if review:
-        out['rampPreview'] = review
+      ego = (car.vEgo if car is not None else fix.speed)*3.6
+      review = preview(dist, limit, post, self.arcs[j], config, ego)
+      if (review and 0 <= now-fix.stamp < .8 and 0 < fix.accuracy <= 5 and
+          (car is None or (car.canValid and not car.canTimeout and str(car.gearShifter) == 'drive'
+                           and abs(car.vEgo-fix.speed) <= 4))):
+        out['rampPreview'] = self.pre.choose(self.session, ego, review, source='offline')
         out['preApproach'] = review['cap']
     return out
 

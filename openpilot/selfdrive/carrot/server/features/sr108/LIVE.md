@@ -23,3 +23,31 @@ The local token caches geometry across ticks. It does not authenticate the Andro
 The instrument feed reads the winning speed source from a valid, recent carrotMan message. It can still report this source while external navigation suspends offline evaluation. Selection describes the speed planner's output, not a brake command. A missing source must stay unknown.
 
 Only the read-only curve comparison subdivides a run of gentle same-direction bends. Turn vertices, sparse edges, gaps, sign reversals and endpoints are preserved. The original path, matching and guidance are unchanged. For a mapped exit with verified road classes and limits, pre is the ramp limit. When ATC parameters permit, preApproach is an estimate using the ATC approach law capped by the mainline limit. Neither field indicates selection of PRE or identifies the exit the driver will actually take.
+
+## SR116 ramp PRE comparison
+
+The stock ATC map-fork calculation, curvature table and distance law live in
+`ramp_speed.py`. The PRE selector applies the existing 20% gap check and session
+latch after choosing a source. CarrotServ supplies its existing native and shared
+inputs. Only the isolated SR comparison supplies the optional map proposal.
+The observer never writes an instruction, route or speed into messaging, Params,
+CAN or cruise control. No external session is presented as stock navigation.
+
+* With an offline route, match a fresh forward fix and the active maneuver. Use
+  the selected motorway/trunk exit edge's posted limit and curve apexes along
+  that ramp. A nearby link, an on-ramp, a fork or a through maneuver is insufficient.
+* With Amap, prefer a verified lower native advisory. An explicit current maneuver
+  vetoes a conflicting next exit. When the current maneuver is absent, require
+  repeated closing distances and the named exit. Verify direction, mainline and
+  local ramp geometry before comparing. A withdrawn or expired advisory cannot
+  authorize a new speed. Candidate review without a policy grants no control.
+* `preKph` is a guarded comparison before competition with other sources.
+  `cap` is the underlying profile. `selected` comes from the recorded/live
+  CarrotMan winner. A missing comparison and an inactive matched comparison
+  have different meanings. Do not count GPS dropouts as through-traffic tests.
+
+For regression, replay the recorded navigation stream separately from local
+routes recalculated between measured fixes. Compare timestamps at the ramp nose
+and the later named fork independently. Confirm that the trajectory stays on
+the mainline beyond a mapped split before scoring a negative case. Exclude
+unsynchronized samples. Fixed-input replay cannot establish actual deceleration.

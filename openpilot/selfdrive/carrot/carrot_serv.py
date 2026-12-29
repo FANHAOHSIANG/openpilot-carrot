@@ -26,6 +26,7 @@ from openpilot.selfdrive.carrot.signal_road_policy import ROAD_TIMEOUT, navi_mot
 from openpilot.selfdrive.carrot.carrot_navi_control import CarrotNaviControl, parse_carrot_navi_control
 from openpilot.selfdrive.carrot.carrot_pre_adjust import pre_adjust_candidate, shared_pre_adjust_candidate
 from openpilot.selfdrive.carrot.exit_pre import ExitPre
+from openpilot.selfdrive.carrot.ramp_speed import calculate_current_speed, curve_speed_for_radius, map_fork_speed
 from openpilot.selfdrive.carrot.pre_advisory_guard import PreAdvisoryGuard, PreTransitionPreview
 from openpilot.selfdrive.navigation.vehicle_navi_route import read_ramp_status, read_turn_status, turn_side
 
@@ -135,15 +136,6 @@ VEHICLE_BUMP_DROPOUT_HOLD_MAX_DIST = 80.0
 VEHICLE_BUMP_DROPOUT_HOLD_SEC = 1.8
 VEHICLE_BUMP_DROPOUT_MAX_STEER_DEG = 45.0
 MAP_RAMP_PASSED_M = 10.0
-CURVE_LOOKUP_BP = (
-  0.0, 1.0 / 800.0, 1.0 / 670.0, 1.0 / 560.0, 1.0 / 440.0, 1.0 / 360.0,
-  1.0 / 265.0, 1.0 / 190.0, 1.0 / 135.0, 1.0 / 85.0, 1.0 / 55.0, 1.0 / 30.0, 1.0 / 25.0,
-)
-CURVE_LOOKUP_VALS = (300.0, 150.0, 120.0, 110.0, 100.0, 90.0, 80.0, 70.0, 60.0, 50.0, 40.0, 15.0, 5.0)
-
-
-def curve_speed_for_radius(radius_m):
-  return float(np.interp(1.0 / max(radius_m, 1.0), CURVE_LOOKUP_BP, CURVE_LOOKUP_VALS))
 ATC_TURN_MODERATE_DEG = 30.0
 ATC_TURN_SHALLOW_DEG = 15.0
 ATC_TURN_MODERATE_KPH = 40.0
@@ -504,21 +496,7 @@ class CarrotServ:
 
 
   def calculate_current_speed(self, left_dist, safe_speed_kph, safe_time, safe_decel_rate):
-    safe_speed = safe_speed_kph / 3.6
-    safe_dist = safe_speed * safe_time
-    decel_dist = left_dist - safe_dist
-
-    if decel_dist <= 0:
-      return safe_speed_kph
-
-    # v_i^2 = v_f^2 + 2ad
-    temp = safe_speed**2 + 2 * safe_decel_rate * decel_dist  # 공식에서 감속 적용
-
-    if temp < 0:
-      speed_mps = safe_speed
-    else:
-      speed_mps = math.sqrt(temp)
-    return max(safe_speed_kph, min(250, speed_mps * 3.6))
+    return calculate_current_speed(left_dist, safe_speed_kph, safe_time, safe_decel_rate)
 
   def _external_navigation_connected(self):
     # Connection freshness, not the presence of a camera/bump or active guidance.
@@ -1622,11 +1600,8 @@ class CarrotServ:
       prev[2] = min(max(approach_kph, target), at_fork)
     elif self.vehicle_navi_tbt_active and x_dist_to_turn > 0 and getattr(self, "map_ramp_curves", []):
       # No stock ramp profile: the Mapbox ramp curves (link roads on the route through this fork) stand in.
-      targets = [target for _, target in self.map_ramp_curves]
-      at_fork = min(self.calculate_current_speed(max(0.0, dist - x_dist_to_turn), target,
-                                                 self.vehicleNaviCurveControlEnd, self.autoNaviSpeedDecelRate)
-                    for dist, target in self.map_ramp_curves)
-      prev[2] = min(max(approach_kph, min(targets)), at_fork)
+      prev[2] = map_fork_speed(self.map_ramp_curves, approach_kph, x_dist_to_turn, self.vehicleNaviCurveControlEnd,
+                               self.autoNaviSpeedDecelRate, self.calculate_current_speed)
     return prev[2]
 
   def _atc_confirmed_exit_taper(self, CS, x_turn_info, tbt_distance):
@@ -2223,13 +2198,12 @@ class CarrotServ:
       self.carrot_navi_control if self.carrot_navi_active else None,
       self.external_navigation_active and self.autoNaviSpeedCtrlMode > 0, time.monotonic_ns(),
     )
-    pre_raw = min(pre_speed, shared_pre_speed)
     pre_navi = self.carrot_navi_control if self.carrot_navi_active else None
     pre_session = pre_navi.session_id if pre_navi is not None else ""
     pre_ego = v_ego_kph if CS is not None and sm.valid['carState'] else None
     # A named approach is not proof of lane choice. Apply the same gap
     # check and connection-session latch to every source of PRE.
-    pre_speed = self.pre_advisory_guard.admit(pre_session, pre_ego, pre_raw)
+    pre_raw, pre_speed = self.pre_advisory_guard.select(pre_session, pre_ego, pre_speed, shared_pre_speed)
     if pre_speed < 250:
       other_cap = min(speed for speed, _ in speed_n_sources)
       preview_key = (pre_session, pre_navi.current.turn_type, pre_navi.current.main_text)
