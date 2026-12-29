@@ -1,0 +1,46 @@
+name: Lat2V3 Mac selector offline checks
+on:
+  push:
+    branches: ['ci/lat2v3-mac-selector-20261229']
+permissions:
+  contents: read
+jobs:
+  selector:
+    name: Check ${{ matrix.pin.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        pin:
+          - name: HUD-1221
+            sha: ed06836d7065a985e4ac68ea64efe80ec56d1eae
+          - name: Long-test
+            sha: 1be4ef4cca07e6fc1c310f5a86aecd51e38b2084
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      PYTHONPATH: .:opendbc_repo:third_party/jetlink:tinygrad_repo
+      PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          ref: ${{ matrix.pin.sha }}
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Test dependencies
+        run: |
+          test "$(git rev-parse HEAD)" = "${{ matrix.pin.sha }}"
+          python -m pip install --only-binary=:all: pytest numpy pycapnp aiohttp parameterized jinja2 requests pyserial zstandard pycryptodome psutil pyzmq
+      - name: JetLink model negotiation, IPC and deadlines
+        run: |
+          python -m pytest -c /dev/null --noconftest -q -rs \
+            openpilot/selfdrive/modeld/tests/test_{tony_jetlink,jetlink,jetlink_phase}.py
+      - name: C4 selectors, boot, fallback, model output and Carrot Web API
+        run: |
+          python -m pytest -c /dev/null --noconftest -q -rs \
+            openpilot/selfdrive/modeld/tests/test_{driving_boot,driving_selection,driving_contract,observation_selector,observation_ui}.py \
+            openpilot/selfdrive/carrot/server/tests/test_driving_models.py
+      - name: Web selector
+        working-directory: openpilot/selfdrive/carrot/web
+        run: node --test tests/driving_models.test.mjs tests/egpu_model*.test.mjs tests/model_library.test.mjs
