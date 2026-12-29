@@ -241,6 +241,11 @@ def test_real_schema_service_to_planner(monkeypatch):
     svc.update_navi('', sm, pm, 250., [], [], other, 'gpsLocationExternal')
     msg = sent['carrotMan']
     assert msg.valid
+    if msg.carrotMan.desiredSource == 'pre':
+      hud = msg.carrotMan.preHud
+      assert (hud.source, hud.distanceM, hud.targetKph, hud.progressPct) == ('sr', distance, 70, 0)
+    else:
+      assert not msg.carrotMan._has('preHud')
     sm['carrotMan'] = msg.carrotMan
     sm.seen = sm.alive = sm.valid = dict(carrotMan=True)
     sm.recv_time = dict(carrotMan=carrot_serv.time.monotonic())

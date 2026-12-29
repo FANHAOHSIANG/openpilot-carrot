@@ -319,6 +319,10 @@ class HudRenderer(Widget):
     button_y = rect.y + UI_CONFIG.border_size
     self._exp_button.render(rl.Rectangle(button_x, button_y, UI_CONFIG.button_size, UI_CONFIG.button_size))
     self._draw_cruise_speed_animation(rect)
+    # Keep transient PRE telemetry outside the cached speed overlay.
+    if ui_state.started and not (state and state.urgent) and not getattr(self, '_show_wheel_critical', False):
+      from openpilot.selfdrive.carrot.pre_display import draw_device_pre
+      draw_device_pre(rl, rect, self._font_display, ui_state.sm, time.monotonic(), 360)
     from openpilot.common.indicator_display import draw as draw_indicator
     badge_width = min(500, rect.width * .62)
     draw_indicator(rect.x + (rect.width-badge_width)/2, rect.y+rect.height*.16,

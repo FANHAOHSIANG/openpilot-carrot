@@ -61,6 +61,13 @@ struct CarrotMan @0x81c2f05a394cf4af {
 	vehicleNaviJunctionDistance @46 : Int32; # meters to junction (0 while inside taper zone)
 	externalRouteActive @47 : Bool; # connected Carrot TBT/route owner; excludes Waze speed-only input
 	vehicleNaviAtcActive @48 : Bool; # current ATC guidance comes from stock navigation
+	preHud @49 :PreHud; # present only when the published cap is PRE
+	struct PreHud {
+		source @0 :Text; # sr or amap
+		distanceM @1 :UInt16;
+		targetKph @2 :UInt16; # ramp sign (SR) or current native proposal (AMap)
+		progressPct @3 :UInt8; # measured speed reduction, relative to PRE selection
+	}
 }
 
 struct CarrotNaviState @0xaedffd8f31e7b55d {
