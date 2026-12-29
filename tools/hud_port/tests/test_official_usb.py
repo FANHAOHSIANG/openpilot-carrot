@@ -60,6 +60,14 @@ def render_offline():
                     assert frame.startswith(b"\x89PNG")
                     assert r.render_to_png_bytes(replace(state, display_speed_kph=88., speed_kph=88.)) != frame
                 r.set_screen_mode(5)
+                cruise = replace(state, cruise_kph=95, cruise_display_state="engaged", cruise_override_kph=80.,
+                                 cruise_override_label="CAM", cruise_gap=2)
+                with patch.object(r, "_type", wraps=r._type) as draw:
+                    assert r.render_to_png_bytes(cruise).startswith(b"\x89PNG")
+                    calls = [(str(c.args[0]), c.args[1], c.args[2]) for c in draw.call_args_list if len(c.args) >= 3]
+                    assert (r._cruise_set_speed_text(cruise), 17, 219) in calls
+                    assert ("CAM", 181, 185) in calls
+                    assert (str(round(cruise.cruise_override_kph)), 181, 225) in calls
                 assert r.render_to_png_bytes(replace(state, c4_appearance=Appearance(6))).startswith(b"\x89PNG")
                 assert r.render_to_png_bytes(replace(state, alert=ClusterAlert("注意", "", size=2))).startswith(b"\x89PNG")
         finally:
