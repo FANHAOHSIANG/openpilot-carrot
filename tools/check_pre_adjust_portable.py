@@ -66,7 +66,7 @@ def main():
   tests = ROOT / 'openpilot/selfdrive/carrot/tests'
   return pytest.main(['-q', *(str(tests / name) for name in (
     'test_carrot_pre_adjust.py', 'test_carrot_shared_pre_adjust.py', 'test_carrot_navi.py',
-    'test_carrot_navi_control.py', 'test_carrot_navi_serv.py', 'test_exit_pre.py',
+    'test_carrot_navi_control.py', 'test_carrot_navi_serv.py', 'test_exit_pre.py', 'test_sr_exit_pre.py',
   ))])
 
 

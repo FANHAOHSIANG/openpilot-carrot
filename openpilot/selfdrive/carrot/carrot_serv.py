@@ -319,6 +319,7 @@ class CarrotServ:
     self.carrot_navi_traffic_active = False
     self.carrot_navi_control = None
     self.exit_schedule = ExitSchedule()
+    self.sr_exit = None
 
     self.debugText = ""
 
@@ -353,6 +354,7 @@ class CarrotServ:
     self.autoNaviSpeedCtrlEnd = float(self.params.get_int("AutoNaviSpeedCtrlEnd"))
     self.autoNaviRearCameraHoldDistance = float(min(300, max(0, self.params.get_int("AutoNaviRearCameraHoldDistance"))))
     self.autoNaviSpeedCtrlMode = self.params.get_int("AutoNaviSpeedCtrlMode")
+    self.sr_exit_enabled = self._get_bool_param("SROfflineExitPre", False)
     self.vehicleNaviCanControl = min(3, max(0, self.params.get_int("VehicleNaviCanControl")))
     self.vehicleNaviSchoolZoneControl = self.params.get_bool("VehicleNaviSchoolZoneControl")
     self.vehicleNaviCurveControl = self._get_bool_param("VehicleNaviCurveControl", False)
@@ -2179,6 +2181,17 @@ class CarrotServ:
     pre_speed = self.exit_schedule.update(
       sm, self.carrot_navi_control if self.carrot_navi_active else None,
       self.external_navigation_active and self.autoNaviSpeedCtrlMode > 0, time.monotonic_ns())
+    # SR never impersonates AMap. A live external connection owns the
+    # session, even when it has no usable speed target of its own.
+    if getattr(self, "sr_exit_enabled", False) and self.autoNaviSpeedCtrlMode > 0 and not self.external_navigation_active:
+      if self.sr_exit is None:
+        from openpilot.selfdrive.carrot.sr_exit_pre import SRExit
+        self.sr_exit = SRExit()
+      pre_speed = self.sr_exit.update(sm, gps_service, time.monotonic_ns(), self.autoNaviSpeedDecelRate, self.autoTurnControlTurnEnd)
+      if self.sr_exit.distance:
+        self.debugText += f" sr_exit={self.sr_exit.distance}m/{self.sr_exit.reason}"
+    elif getattr(self, "sr_exit", None) is not None:
+      self.sr_exit.reset()
     if pre_speed < 250:
       speed_n_sources.append((pre_speed, "pre"))
     if self.exit_schedule.tracker.distance:

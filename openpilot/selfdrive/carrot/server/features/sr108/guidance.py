@@ -153,6 +153,46 @@ class Feed:
       result['plan'] = self.plan.geometry
     return result
 
+  def exit_snapshot(self):
+    """Private C4 route evidence. Only a paired, live owner can select a Valhalla plan.
+
+    Progress locates a small window on the server's geometry. Neither the app nor
+    the display observer supplies a speed request or a confirmation count.
+    """
+    data = self.snapshot()
+    p = self.plan
+    if (data.get('state') != 'active' or data.get('paired') is not True or data.get('source') != 'valhalla'
+        or self.owner is None or p is None or self.deadline - self.clock() <= LEASE - 1.2):
+      return {}
+    i, fraction = self.progress
+    pos = p.metres[i] + fraction * (p.metres[i+1] - p.metres[i])
+    j = bisect_left(p.turns, pos + 1, lo=1)
+    if not 0 < j < len(p.steps)-1 or not 0 < p.turns[j]-pos <= 850:
+      return {}
+    step = p.steps[j]
+    at = step['at']
+    if (step['type'] != 'off ramp' or (step['type'], step['modifier']) not in TURN
+        or not i < at < p.steps[j+1]['at'] or p.steps[j-1]['at'] == at):
+      return {}
+    # Require an exact road -> ramp boundary and an uninterrupted mainline.
+    profile = p.geometry.get('profile', [])
+    k = bisect_left(profile, at, key=lambda row: row[0])
+    if not 0 < k < len(profile) or profile[k][0] != at:
+      return {}
+    begin, main, rank, use = profile[k-1]
+    _, limit, _, link = profile[k]
+    if (begin > i or rank not in ('motorway', 'trunk') or use != 'road' or link != 'ramp'
+        or type(main) is not int or type(limit) is not int or not 85 < main <= 130 or not 10 <= limit < main or limit % 10):
+      return {}
+    # Bound both the work and the amount of geometry shared over loopback.
+    start = max(begin, bisect_left(p.metres, pos-55)-1)
+    stop = min(at, bisect_left(p.metres, pos+55))
+    if not 0 < stop-start <= 80:
+      return {}
+    window = [[*p.geometry['path'][n], p.metres[n]] for n in range(start, stop+1)]
+    return dict(token=p.token, seq=self.sequence, stamp=self.deadline-LEASE, index=at,
+                pos=pos, exit=p.turns[j], main=main, limit=limit, window=window)
+
   def update(self, owner, plan, generation, req):
     self.snapshot()
     if req.get('generation') != generation or type(req.get('sequence')) is not int:
