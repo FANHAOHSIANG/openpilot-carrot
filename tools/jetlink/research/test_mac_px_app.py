@@ -61,7 +61,7 @@ class TestApp(unittest.TestCase):
       runner = threading.Thread(target=worker.serve, args=(host, right), daemon=True)
       runner.start()
       try:
-        self.assertEqual(worker.read_exact(left, 4), b'PX42')
+        self.assertEqual(worker.read_exact(left, 4), b'P444')
         link = Relay(left)
         client = h.JetlinkClient(AppPX(link), allow_output_projection=False)
         self.assertTrue(client.hello()['carrot_hud_v1'])
@@ -98,3 +98,23 @@ class TestApp(unittest.TestCase):
     with self.assertRaises(h.LinkError):
       app.recv()
     self.assertFalse(app.ready)
+
+
+class TestPX444Pair(unittest.TestCase):
+  def test_app_rejects_incompatible_or_ambiguous_hello(self):
+    self.assertEqual(h.px.STANDARD_CAPABILITY, 'carrot_parallax_v444_bsd')
+    self.assertEqual(h.px.REPLY, 2214)
+    good = {'protocol': 2, 'carrot_mac_px_v1': h.px.WEIGHTS_SHA, 'loaded': h.px.MODEL_SHA,
+            h.px.STANDARD_CAPABILITY: h.px.SPEC_SHA, 'carrot_host': 'mac',
+            'carrot_hud_v1': True, 'stateful_v2': True}
+    old = dict(good)
+    old['carrot_parallax_v422_bsd'] = old.pop(h.px.STANDARD_CAPABILITY)
+    for inner in (old, {**good, 'carrot_mac_px_v1': '0' * 64}, {**good, h.px.NOO_CAPABILITY: h.px.SPEC_SHA},
+                  {**good, 'loaded': '0' * 64}, {**good, h.px.STANDARD_CAPABILITY: 'wrong'}):
+      payload = json.dumps({'protocol': 3, worker.CAP: inner}).encode()
+      msg = h.Message(h.P.Msg.HELLO_RESP, 7, 0, memoryview(payload))
+      app = AppPX(NS(protocol_version=3, recv=lambda **_: msg))
+      app.hello_seq = 7
+      with self.assertRaises(h.LinkError):
+        app.recv()
+      self.assertFalse(app.ready)

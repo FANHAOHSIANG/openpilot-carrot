@@ -1,4 +1,4 @@
-"""Apple Silicon PX 4.2.2 host. Default to a self-contained, disconnected benchmark."""
+"""Apple Silicon PX 4.4.4 host. Default to a self-contained, disconnected benchmark."""
 import argparse
 import json
 import tempfile
@@ -86,7 +86,7 @@ class MacSession(Session):
 
   def on_hello(self, msg):
     if px.V8 or self.t.protocol_version != 2 or not self._parallax_negotiated:
-      raise LinkError('Standard Parallax V4.2.2 and JetLink v2 required')
+      raise LinkError('Standard Parallax V4.4.4 and JetLink v2 required')
     super().on_hello(msg)
 
   def _send_json(self, msg_type, seq, obj, flags=0):
@@ -255,7 +255,7 @@ def run(model, report, usb, *, app_serve=None):
         engine.close()
         raise
       metrics = benchmark(host)
-      data = json.dumps({'model': spec.sha256, 'weights': px.WEIGHTS_SHA, 'machine': machine,
+      data = json.dumps({'model': spec.sha256, 'weights': px.WEIGHTS_SHA, 'profile': px.STANDARD_CAPABILITY, 'machine': machine,
                          'providers': engine.providers, 'synthetic': True, **metrics}, indent=2, allow_nan=False)
       print(data, flush=True)
       with report.open('x') as output:
