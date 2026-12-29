@@ -511,13 +511,18 @@ def test_atc_is_directly_accessible_and_stock_settings_source_is_first(settings)
     "AutoTurnMapChange", "AutoTurnControlAdaptiveSpeed", "UseHiPass",
   }
   assert by_name["AutoTurnControlRightLaneChange"]["detail_parent"] == "AutoTurnControl"
-  assert (general["count"], stock["count"]) == (25, 8)
+  assert (general["count"], stock["count"]) == (26, 8)
   assert [section["id"] for section in general["sections"]] == [
-    "NAVI_TBT", "SR116_RAMP_PRE", "SPEED_CAMERA", "SPEED_LIMIT", "SPEED_BUMP", "SPEED_CURVE",
+    "NAVI_TBT", "SR116_RAMP_PRE", "SR_OFFLINE_PRE", "SPEED_CAMERA", "SPEED_LIMIT", "SPEED_BUMP", "SPEED_CURVE",
   ]
+  sr = next(section for section in general["sections"] if section["id"] == "SR_OFFLINE_PRE")
+  assert sr["items"] == ["SROfflineExitPre"]
+  option = by_name["SROfflineExitPre"]
+  assert (option["control"], option["default"], option["risk"]) == ("toggle", 0, "high")
+  assert '{"SROfflineExitPre", {PERSISTENT, BOOL, "0"}}' in PARAMS_KEYS_PATH.read_text(encoding="utf-8")
   assert "外部 NAVI" in general["zh"]
   external_names = [name for section in general["sections"] for name in section["items"]]
-  assert len(external_names) == len(set(external_names)) == 27
+  assert len(external_names) == len(set(external_names)) == 28
   assert {"AutoTurnControl", "AutoNaviSpeedCtrlMode", "AutoRoadSpeedLimitOffset",
           "AutoNaviSpeedBumpSpeed", "TurnSpeedControlMode", "OsmCurveSpeedEnabled"} <= set(external_names)
   assert not set(external_names).intersection(

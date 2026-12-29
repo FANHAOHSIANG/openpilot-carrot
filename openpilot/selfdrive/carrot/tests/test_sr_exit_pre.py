@@ -2,6 +2,7 @@
 import ast
 from bisect import bisect_right
 import json
+import runpy
 from pathlib import Path
 from types import SimpleNamespace as NS
 
@@ -9,8 +10,13 @@ import pytest
 
 from openpilot.selfdrive.carrot import carrot_serv
 from openpilot.selfdrive.carrot.carrot_man_input import get_carrot_man
-from openpilot.selfdrive.carrot.server.features.sr108.guidance import Feed, Plan
 from openpilot.selfdrive.carrot.sr_exit_pre import ExitReader, SRExit
+
+
+# Exercise the actual pure guidance module without starting the unrelated
+# Carrot Web feature registry in the sparse portable environment.
+guidance = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'server/features/sr108/guidance.py'))
+Feed, Plan = guidance['Feed'], guidance['Plan']
 
 
 class Bus(dict):
