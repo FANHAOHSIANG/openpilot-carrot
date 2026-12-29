@@ -1,4 +1,5 @@
 import pyray as rl
+from openpilot.selfdrive.ui.mici.widgets.bridge_pair import PairMonitor
 import openpilot.cereal.messaging as messaging
 from openpilot.selfdrive.ui.mici.layouts.home import MiciHomeLayout
 from openpilot.selfdrive.ui.mici.layouts.settings.settings import SettingsLayout
@@ -27,6 +28,7 @@ class MiciMainLayout(Scroller):
     self._prev_standstill = False
     self._onroad_time_delay: float | None = None
     self._setup = False
+    self._bridge_pair = PairMonitor()
 
     # Initialize widgets
     self._home_layout = MiciHomeLayout()
@@ -146,6 +148,7 @@ class MiciMainLayout(Scroller):
     draw_b1_badge(self._rect, top=52, right_margin=SIDE_PANEL_WIDTH + 24)
 
     self._handle_carrot_record_cmd(ui_state.sm)
+    self._bridge_pair.poll(self)
 
   def _handle_transitions(self):
     # Don't pop if onboarding

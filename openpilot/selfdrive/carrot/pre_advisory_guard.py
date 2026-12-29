@@ -20,6 +20,13 @@ class PreAdvisoryGuard:
     self.blocked = False
     self.reason = 'inactive'
 
+  def select(self, session, ego_kph, native, shared, *, ramp=None):
+    """Pass the PRE winner through one session latch. Only the isolated review supplies a map proposal."""
+    target = min(native, shared)
+    if ramp is not None and target == NO_LIMIT_KPH and _speed(ramp) and _speed(ego_kph) and 10 <= ramp < ego_kph:
+      target = ramp
+    return target, self.admit(session, ego_kph, target)
+
   def admit(self, session, ego_kph, target_kph):
     if not isinstance(session, str) or not session:
       self.reason = 'no_session'

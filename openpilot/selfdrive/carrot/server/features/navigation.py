@@ -67,6 +67,17 @@ async def preview(request):
 def register(app):
   from . import google_share
   google_share.register(app)
+  from . import environment_model, sr108
+  from .cockpit_vision import Vision
+  from .sr108.readout116 import Readout
+  viewer = Vision()
+  app['cockpit_vision'] = viewer
+  app.on_cleanup.append(viewer.close)
+  environment_model.register(app)
+  reader = Readout(sr108.ROOT, app.get('params'))
+  app['sr_measured_fix'] = reader.fix
+  app['sr_instruments'] = reader.meters
+  sr108.register(app)
   app.router.add_get('/navigation', page)
   app.router.add_get('/api/navigation/search', search)
   app.router.add_get('/api/navigation/destination', get_destination)
