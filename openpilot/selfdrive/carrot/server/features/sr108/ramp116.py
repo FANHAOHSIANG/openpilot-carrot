@@ -9,14 +9,22 @@ import sys
 import threading
 
 from openpilot.selfdrive.carrot.exit_pre import ExitPre
-from openpilot.selfdrive.carrot.ramp_pre import RampPre, envelope as preview
+from openpilot.selfdrive.carrot.ramp_pre import ExitFix, RampPre, envelope as preview
 from openpilot.selfdrive.carrot.ramp_speed import curve_speed_for_radius
 from .guidance import Plan
 
 RIGHT = (101, 104, 111, 114, 1007)
 LEFT = (102, 105, 112, 115, 1006)
 CONFIG = ('AutoTurnControl', 'AutoTurnControlTurnEnd', 'AutoNaviSpeedDecelRate', 'AutoCurveSpeedLowerLimit',
-          'VehicleNaviCurveCtrlEnd', 'VehicleNaviCurveSpeedFactor', 'AutoNaviSpeedCtrlMode')
+          'VehicleNaviCurveCtrlEnd', 'VehicleNaviCurveSpeedFactor', 'AutoNaviSpeedCtrlMode',
+          'SR116RampLead', 'SR116RampSpeed')
+
+
+def read_config(params, extra=()):
+  # New keys may not have been persisted yet. Keep explicit zero distinct from
+  # an absent setting, including on an upgraded device.
+  return {name: params.get(name, return_default=True) if name in ('SR116RampLead', 'SR116RampSpeed')
+          else params.get_int(name) for name in (*CONFIG, *extra)}
 
 
 def limits(route, step):
@@ -228,6 +236,7 @@ class ExitReview:
     self.reset()
 
   def reset(self):
+    self.pre.interrupt()
     self.epoch = object()
     self.key = self.geometry = None
     self.retry = getattr(self, 'retry', 0.)
@@ -269,6 +278,7 @@ class ExitReview:
                                      (evidence.reason == 'proposal' and native is not None)):
       # A withdrawn policy or an assembling packet cannot supply a suggestion.
       self.check.reset()
+      self.pre.interrupt()
       return None
     if self.mailbox:
       epoch, result = self.mailbox
@@ -282,7 +292,11 @@ class ExitReview:
       self.worker.start()
     report = self.check.update(self.geometry, fix, stamp, now, gps['horizontalAccuracy'], evidence.distance,
                                config, car.vEgo*3.6)
-    return self.pre.choose(evidence.last.key[0], car.vEgo*3.6, report, source='amap', native=native)
+    match = None
+    if report:
+      route = ('amap', evidence.last.key[1], info.st_ino, info.st_mtime_ns)
+      match = ExitFix(route, stamp, evidence.last.remaining, tuple(self.geometry['path'][-1]), self.check.last[1])
+    return self.pre.choose(evidence.last.key[0], car.vEgo*3.6, report, source='amap', native=native, fix=match)
 
 
 if __name__ == '__main__':

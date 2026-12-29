@@ -51,3 +51,35 @@ routes recalculated between measured fixes. Compare timestamps at the ramp nose
 and the later named fork independently. Confirm that the trajectory stays on
 the mainline beyond a mapped split before scoring a negative case. Exclude
 unsynchronized samples. Fixed-input replay cannot establish actual deceleration.
+
+### Per-exit protection in the SR review
+
+Carrot Web exposes **SR116 高速匝道 PRE（高德／離線試算）** under
+**導航連動 · NAVI／vNAVI → 外部 NAVI（高德）與共用設定**. Both observers
+read the new parameters on a five-second refresh while active.
+
+* `SR116RampLead` defaults to 2 seconds. Zero keeps the old approach curve.
+  At 1 to 3, round the crossing of the map profile and measured speed with a
+  quadratic transition. Its speed width is capped at 75% of the available
+  difference to the fork. This does not guarantee a fixed lead in seconds.
+* `SR116RampSpeed` defaults to 0 (map and curvature), with an optional lower
+  ceiling in steps of 10 km/h up to 120. The ceiling cannot supply a missing
+  posted limit. A qualifying native advisory is still evaluated on its own.
+  These parameters never change stock ATC. The existing stock curve factor and
+  curve end time are also read by the preview and still affect stock navigation.
+
+The 20% guard checks the more restrictive of the unrounded and displayed map
+speeds. An excessive gap suppresses the current exit. Speed recovery, a changed
+label, GPS loss or a timeout cannot release it. Without trustworthy location
+context, the session latch remains. Only the review may consider a subsequent
+exit in the same session, with consistent route identity and map source,
+more than 50 m of route progress beyond the original nose, at least 300 m
+between noses along the route, at least 150 m geographic separation and three
+distinct advancing fixes. Recheck the new speed against the same 20% guard.
+A repeated fix cannot count twice. These are review heuristics, not calibrated
+control thresholds. Neither the live PRE selector nor its session latch changes.
+
+For before/after comparisons use the same recording and fixes, and the first
+accepted candidate at least 1 km/h below recorded ego speed. Report the first
+gap rejection separately. A recorded speed reduction does not demonstrate
+that a replay candidate would have caused the vehicle to brake.

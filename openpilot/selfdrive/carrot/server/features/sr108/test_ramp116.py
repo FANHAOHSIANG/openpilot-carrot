@@ -177,3 +177,95 @@ class PreSelectionTest(unittest.TestCase):
     item.preAdjustValid, item.preAdjustKph, item.preAdjustDeadlineMonoTimeNanos = False, 0, 0
     push(seen, sm)
     self.assertEqual(seen.reason, 'no_policy')
+
+
+class RampWindowTest(unittest.TestCase):
+  def setUp(self):
+    from openpilot.selfdrive.carrot.ramp_pre import RampPre
+    self.pre = RampPre()
+
+  def sample(self, stamp=10., remaining=2000, distance=100, lon=121., cap=79.9,
+             route=3000, source='amap', native=None):
+    from openpilot.selfdrive.carrot.ramp_pre import ExitFix
+    match = ExitFix((source, route), stamp, remaining, (lon, 24.), distance)
+    return self.pre.choose('session', 100., dict(entryM=distance, cap=cap, lower=True),
+                           source=source, native=native, fix=match)
+
+  def later(self, i, **kwargs):
+    return self.sample(**dict(dict(stamp=40.+i*.5, remaining=1400-i*14, distance=200-i*14,
+                                   lon=121.006, cap=84.), **kwargs))
+
+  def test_only_confirmed_later_exit_can_recover(self):
+    for source in ('offline', 'amap'):
+      self.setUp()
+      self.assertEqual(self.sample(source=source)['decision'], 'gap_over_20pct')
+      first = self.later(0, source=source)
+      self.assertEqual(first['decision'], 'checking_exit')
+      self.assertIsNone(first['preKph'])
+      self.assertTrue(first['wideGap'])
+      self.assertNotIn('nose', first)
+      for _ in range(4):
+        self.assertIsNone(self.later(0, source=source)['preKph'])
+      self.assertIsNone(self.later(1, source=source)['preKph'])
+      self.assertEqual(self.later(2, source=source, cap=80.)['preKph'], 80.)
+      self.assertIsNone(self.sample(stamp=42., source=source, cap=90.))
+
+  def test_no_unlock_by_relabel_time_or_missing_evidence(self):
+    self.sample()
+    for overrides in [dict(lon=121.00005), dict(remaining=1900), dict(route=3001), dict(stamp=11.),
+                      dict(source='offline'), dict(stamp=8.), dict(remaining=1830, distance=45)]:
+      self.assertEqual(self.later(0, **overrides)['decision'], 'exit_latched')
+    self.assertIsNone(self.later(0, lon=float('nan')))
+    self.assertIsNone(self.later(0, remaining=1))
+    self.later(0)
+    self.later(1)
+    self.assertIsNone(self.pre.choose('session', 100., None, source='amap'))
+    self.assertIsNone(self.later(2)['preKph'])
+    self.assertIsNone(self.later(3, distance=40)['preKph'])
+    self.assertIsNone(self.later(4)['preKph'])
+
+  def test_guard_rechecks_native_at_new_exit(self):
+    self.sample()
+    self.later(0)
+    self.later(1)
+    self.assertEqual(self.later(2, native=79.99)['decision'], 'gap_over_20pct')
+    self.assertIsNone(self.later(3, native=85.)['preKph'])
+
+  def test_window_ceiling_and_priority(self):
+    def calc(m, **config):
+      return preview(m, 110, 50, [], dict(CONFIG, **config), 90.)
+    s = dict(SR116RampLead=2, SR116RampSpeed=0)
+    self.assertEqual(calc(250), calc(250, SR116RampLead=0))
+    self.assertEqual(calc(250, **s), calc(250, SR116RampLead=2, SR116RampSpeed=80))
+    self.assertEqual(calc(100, SR116RampSpeed=40)['forkKph'], 40)
+    self.assertEqual(calc(100, **s), calc(100))
+    self.assertIsNone(preview(200, 110, 0, [], dict(CONFIG, SR116RampSpeed=40), 90.))
+    for bad in [dict(SR116RampLead=-1), dict(SR116RampLead=4), dict(SR116RampSpeed=45), dict(SR116RampSpeed=130)]:
+      self.assertIsNone(calc(200, **bad))
+    cases = [calc(m, **s) for m in range(800, 0, -1)]
+    old = [calc(m) for m in range(800, 0, -1)]
+    self.assertGreater(next(r['entryM'] for r in cases if r['lower']), next(r['entryM'] for r in old if r['lower']))
+    self.assertTrue(all(50 <= a['cap'] <= b['cap'] for a, b in zip(cases, old, strict=True)))
+    acted = [min(90., q['cap']) for q in cases]
+    self.assertTrue(all(0 <= l-r < .5 for l, r in zip(acted, acted[1:])))
+    self.assertEqual(self.pre.choose('s', 90., calc(220, **s), source='amap', native=82.)['preKph'], 82.)
+
+  def test_gap_cannot_be_rounded_away(self):
+    a = dict(entryM=100, cap=80., rawKph=79.999, lower=True)
+    result = self.pre.choose('s', 100., a, source='offline')
+    self.assertEqual(result['decision'], 'gap_over_20pct')
+    self.assertNotIn('rawKph', result)
+    self.assertIsNone(result['preKph'])
+
+  def test_absent_values_and_explicit_zero(self):
+    from .ramp116 import read_config
+    values = {}
+    defaults = dict(SR116RampLead=2, SR116RampSpeed=0)
+    params = NS(get_int=lambda k: CONFIG.get(k, 0),
+                get=lambda k, return_default: values.get(k, defaults[k] if return_default else None))
+    self.assertEqual(read_config(params)['SR116RampLead'], 2)
+    values.update(SR116RampLead=0, SR116RampSpeed=40)
+    offline = read_config(params, ('MapTurnSpeedFactor',))
+    self.assertEqual(read_config(params)['SR116RampLead'], 0)
+    self.assertEqual(offline['SR116RampSpeed'], 40)
+    self.assertIn('MapTurnSpeedFactor', offline)

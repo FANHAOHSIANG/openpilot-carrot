@@ -92,7 +92,7 @@ class PoseReader:
     from .sr108.scene116 import instruments
     from openpilot.selfdrive.carrot.carrot_navi_control import parse_carrot_navi_control
     from .sr108 import ROOT
-    from .sr108.ramp116 import ExitReview, RampExitEvidence, CONFIG
+    from .sr108.ramp116 import ExitReview, RampExitEvidence, read_config
     exit_seen = RampExitEvidence()
     review = ExitReview(ROOT)
     config, refresh = {}, 0.
@@ -144,7 +144,7 @@ class PoseReader:
             from openpilot.common.params import Params
             params = Params()
             if params.get_int('AutoNaviSpeedCtrlMode') > 0:
-              config = {key: params.get_int(key) for key in CONFIG}
+              config = read_config(params)
           except (ImportError, ValueError, RuntimeError, TypeError, OSError):
             pass
         # A fresh lower native target takes priority even when another gate vetoes it.

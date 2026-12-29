@@ -66,6 +66,7 @@ class Observer:
     self.clear()
 
   def clear(self):
+    self.ramp_pre.interrupt()
     self.token = '-'
     self.route = None
     self.shadow = None
@@ -100,7 +101,7 @@ class Observer:
         return self.reject('geometry')
       from .shadow116 import Shadow116
       self.route = Replay(plan, generation, self.renderer)
-      self.shadow = Shadow116(plan, generation, self.ramp_pre)
+      self.shadow = Shadow116(plan, generation, self.ramp_pre, data['token'])
       self.token = data['token']
     if self.route.generation != generation or sequence < self.sequence:
       return self.reject('stale')
@@ -170,9 +171,9 @@ def main():
   sm = messaging.SubMaster(['gpsLocation', 'gpsLocationExternal', 'carrotMan', 'carrotNavi', 'carState', 'modelV2'])
   from openpilot.common.params import Params
   params = Params()
-  config = {key: params.get_int(key) for key in ('AutoTurnControl', 'AutoTurnControlSpeedTurn', 'AutoTurnControlTurnEnd',
-            'AutoNaviSpeedDecelRate', 'AutoCurveSpeedFactor', 'MapTurnSpeedFactor', 'AutoCurveSpeedLowerLimit',
-            'AutoNaviSpeedCtrlMode', 'VehicleNaviCurveCtrlEnd', 'VehicleNaviCurveSpeedFactor')}
+  from .ramp116 import read_config
+  extra = ('AutoTurnControlSpeedTurn', 'AutoCurveSpeedFactor', 'MapTurnSpeedFactor')
+  refresh = 0.
   observer = Observer(ValhallaRenderer(ROOT))
   print(json.dumps(dict(mode='live_shadow', publishes=False)), flush=True)
   auto = os.getenv('SR_AUTOCHECK') == '1'
@@ -182,6 +183,9 @@ def main():
   while not auto or (parent != 1 and os.getppid() == parent):
     started = time.monotonic()
     try:
+      if started >= refresh:
+        config = read_config(params, extra)
+        refresh = started + 5.
       first = {}
       sample = []
       def fetch(token):
@@ -221,6 +225,8 @@ def main():
           report['speed_kph'] = round(3.6*sample[0].speed)
           if observer.shadow and sm.valid['carState'] and sm.alive['carState']:
             report['shadow'] = observer.shadow.evaluate(*first['progress'], sample[0], time.monotonic(), config, car=sm['carState'])
+        if 'shadow' not in report:
+          observer.ramp_pre.interrupt()
         report.update(at=started, deadline=first.get('deadline', 0), generation=first.get('generation'), sequence=first.get('sequence'))
     except (ValueError, TypeError, OSError, KeyError, IndexError, RuntimeError, http.client.HTTPException) as exc:
       report, _ = observer.reject('unavailable_' + type(exc).__name__)

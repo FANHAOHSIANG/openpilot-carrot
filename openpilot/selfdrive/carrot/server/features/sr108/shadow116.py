@@ -2,7 +2,7 @@
 from bisect import bisect_right
 import math
 
-from openpilot.selfdrive.carrot.ramp_pre import RampPre
+from openpilot.selfdrive.carrot.ramp_pre import ExitFix, RampPre
 from openpilot.selfdrive.carrot.ramp_speed import calculate_current_speed
 
 
@@ -58,10 +58,11 @@ def curve_geometry(points, manoeuvres):
 
 
 class Shadow116:
-  def __init__(self, plan, generation, ramp_pre=None):
+  def __init__(self, plan, generation, ramp_pre=None, token=None):
     from openpilot.selfdrive.carrot.route_curve import RouteCurveSpeed
     from .guidance import Plan
     self.plan = Plan(plan)
+    self.route_key = ("offline", token or self.plan.token)
     self.profile = plan.get('profile', [])
     self.indices = [p[0] for p in self.profile]
     self.latest = None
@@ -125,8 +126,13 @@ class Shadow116:
       if (review and 0 <= now-fix.stamp < .8 and 0 < fix.accuracy <= 5 and
           (car is None or (car.canValid and not car.canTimeout and str(car.gearShifter) == 'drive'
                            and abs(car.vEgo-fix.speed) <= 4))):
-        out['rampPreview'] = self.pre.choose(self.session, ego, review, source='offline')
-        out['preApproach'] = review['cap']
+        match = ExitFix(self.route_key, fix.stamp, p.metres[-1]-pos, tuple(p.geometry['path'][step['at']]), dist)
+        decision = self.pre.choose(self.session, ego, review, source='offline', fix=match)
+        if decision:
+          out['rampPreview'] = decision
+          out['preApproach'] = review['cap']
+    if 'rampPreview' not in out:
+      self.pre.interrupt()
     return out
 
   def observe_curve(self, fix, now, config, model, car):
