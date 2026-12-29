@@ -24,8 +24,9 @@ class Evidence(NamedTuple):
 
 
 class ExitPre:
-  # The control entry point remains next-only. Review can also inspect an explicit current exit.
+  # The base tracker is next-only. Explicit subclasses may also accept a current exit.
   review_current = False
+  allow_equal = False
 
   def __init__(self):
     self.reset()
@@ -132,8 +133,8 @@ class ExitPre:
         abs(meta.sourceTimestampMillis-v.timestamp) >= MAX_AGE_MS):
       return NO_LIMIT_KPH
     # The mainline policy often stays at 110. Never accelerate to follow it.
-    if (target >= v.speed or (speed.road_limit_kph is not None and
-                             (speed.road_limit_kph <= 85 or target >= speed.road_limit_kph))):
+    if (target > v.speed or (target == v.speed and not self.allow_equal) or
+        (speed.road_limit_kph is not None and (speed.road_limit_kph <= 85 or target >= speed.road_limit_kph))):
       self.reason = 'not_lower'
       return NO_LIMIT_KPH
     self.reason = 'proposal'

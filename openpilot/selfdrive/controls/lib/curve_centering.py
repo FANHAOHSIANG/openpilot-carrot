@@ -66,25 +66,45 @@ def _target_accel(model, speed, *, gentle_bend_test=False):
   slopes = [(centers[i + 1] - centers[i]) / step for i in range(3)]
   if any(abs(slope) > 0.65 for slope in slopes):
     return 0.0
+  bends = []
   for first, second in zip(slopes, slopes[1:]):
     # Signed curvature of y(x). Demand agreement at two adjacent locations so
     # the current turn's correction is dropped on approach to an S-curve reversal.
     signed_curve = (second - first) / (step * (1.0 + ((first + second) * 0.5) ** 2) ** 1.5)
+    bends.append(direction * signed_curve)
     if gentle:
       if not (0.0003 <= direction * signed_curve < 0.001 and 0.5 <= abs(raw / signed_curve) <= 2.0):
         return 0.0
     elif not (0.0008 <= direction * signed_curve <= 0.05):
       return 0.0
 
+  offsets = [direction * (path[i] - centers[i]) for i in (1, 2, 3)]
+  if not all(inward > DEADBAND for inward in offsets):
+    return 0.0
+
+  # V1.5 only. An inward prediction alone cannot increase the correction.
+  # Require an actual inside offset and consistent, well observed curvature.
+  # Keep the original 12 cm entry gate and leave at least 8 cm at every point.
+  reserve = DEADBAND
+  if gentle_bend_test and not gentle:
+    common = min(-direction * centers[0], *offsets)
+    if common > 0.15:
+      # Fade out at the confidence, width and curvature boundaries so a
+      # noisy probability cannot toggle the entire extra trim in one frame.
+      weight = min(1.0,
+                   (min(abs(raw), *bends) - 0.001) / 0.001,
+                   (min(model.laneLineProbs[1], model.laneLineProbs[2]) - 0.90) / 0.05,
+                   (0.15 - max(model.laneLineStds[1], model.laneLineStds[2])) / 0.05,
+                   (0.25 - (max(widths) - min(widths))) / 0.10,
+                   (1.5 - max(bends) / min(bends)) / 0.25,
+                   (0.25 - max(abs(abs(raw) / k - 1.0) for k in bends)) / 0.10)
+      reserve -= max(0.0, weight) * min(0.04, 0.5 * (common - 0.15))
+
   curvature_limit = 0.2 * abs(raw)
-  for i in (1, 2, 3):
-    inward = direction * (path[i] - centers[i])
-    if not inward > DEADBAND:
-      return 0.0
-    # Small corrections displace the forward path by ~0.5 * delta_k * x².
-    # Bound each checked distance using only its excess inward displacement.
-    margin = min(MAX_DISPLACEMENT, inward - DEADBAND)
-    curvature_limit = min(curvature_limit, 2.0 * margin / distances[i] ** 2)
+  for distance, inward in zip(distances[1:], offsets, strict=True):
+    # Bound displacement independently at all three original preview points.
+    margin = min(MAX_DISPLACEMENT, inward - reserve)
+    curvature_limit = min(curvature_limit, 2.0 * margin / distance ** 2)
   return -direction * min(MAX_ACCEL, curvature_limit * speed ** 2)
 
 

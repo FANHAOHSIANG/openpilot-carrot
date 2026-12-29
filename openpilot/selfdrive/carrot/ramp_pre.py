@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 import math
 
-from openpilot.selfdrive.carrot.pre_advisory_guard import GAP_LIMIT, NO_LIMIT_KPH, PreAdvisoryGuard
+from openpilot.selfdrive.carrot.pre_advisory_guard import GAP_LIMIT, GAP_REJECTED, NO_LIMIT_KPH, PreAdvisoryGuard
 from openpilot.selfdrive.carrot.ramp_speed import calculate_current_speed, map_fork_speed
 
 
@@ -145,7 +145,7 @@ class RampPre:
     if native is None and admitted < NO_LIMIT_KPH:
       admitted = review['cap']
     state = 'lower' if admitted < NO_LIMIT_KPH else self.guard.reason
-    if state == 'gap_over_20pct':
+    if state == GAP_REJECTED:
       self.blocked_at = fix
     elif self.blocked_at:
       state = 'checking_exit' if self.pending else 'exit_latched'

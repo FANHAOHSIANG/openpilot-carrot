@@ -147,3 +147,59 @@ def test_centered_ego_can_trim_a_reliably_inward_future_path(side):
   model = curve_model(curvature=side * 0.004, inward=0.0)
   model.position.y = [y + side * 0.4 * min(1.0, x / 8.0) for x, y in zip(model.position.x, model.position.y, strict=True)]
   assert side * responses(CurveCentering(), model)[-1] < 0.0
+
+
+def v15_trace(model, speed, enabled=True):
+  helper = CurveCentering()
+  return [helper.update(model, speed, gentle_bend_test=enabled) for _ in range(40)]
+
+
+@pytest.mark.parametrize('side', [-1, 1])
+@pytest.mark.parametrize(('radius', 'speed'), [(300., 20.), (120., 12.)])
+def test_v15_confirmed_inside_offset_and_limits(side, radius, speed):
+  model = curve_model(side/radius, inward=0.25)
+  base = v15_trace(model, speed, False)
+  trial = v15_trace(model, speed)
+  assert trial[:3] == [0.]*3
+  assert side*trial[-1] < side*base[-1] < 0.
+  for delta in trial:
+    assert abs(delta)*speed**2 <= 0.15 + 1e-10
+    assert abs(delta) <= 0.2/radius + 1e-10
+    assert .5*abs(delta)*(1.8*speed)**2 <= min(0.20, 0.25-0.08) + 1e-10
+  assert all(abs(a-b)*speed**2 <= .0075+1e-10 for a,b in zip(trial, trial[1:], strict=False))
+
+
+@pytest.mark.parametrize('offset', [-0.3, 0., .10, .125, .15])
+def test_v15_no_extra_without_current_and_future_offset(offset):
+  model = curve_model(inward=offset)
+  model.position.y = [y + (.3-offset)*min(1., x/6.) for x,y in zip(model.position.x, model.position.y, strict=True)]
+  assert v15_trace(model, 20.) == pytest.approx(v15_trace(model, 20., False))
+
+
+def test_v15_lost_confidence_or_countercurve_immediately_cancels():
+  model = curve_model(inward=0.25)
+  helper = CurveCentering()
+  def tick():
+    return helper.update(model, 20., gentle_bend_test=True)
+  for _ in range(40):
+    tick()
+  model.laneLineProbs[1] = .89
+  assert tick() == pytest.approx(v15_trace(model, 20., False)[-1])
+  model.laneLineProbs[1] = .79
+  assert tick() == 0.
+  model.laneLineProbs[1] = .99
+  assert [tick() for _ in range(3)] == [0.]*3
+  assert tick() < 0.
+  for line in model.laneLines:
+    line.y = [y - .012*max(x-12, 0)**2 for x,y in zip(line.x, line.y, strict=True)]
+  assert tick() == 0.
+
+
+def test_v15_confidence_boundary_is_continuous():
+  model = curve_model(inward=0.25)
+  values = []
+  for probability in (.8999, .9001, .925, .95):
+    model.laneLineProbs[1] = probability
+    values.append(abs(v15_trace(model,20.)[-1])*400)
+  assert values[0] < values[1] < values[2] < values[3]
+  assert values[1] - values[0] < .0001

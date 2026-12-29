@@ -26,8 +26,7 @@ from openpilot.common.constants import CV
 from openpilot.selfdrive.carrot.gps_sources import GPSSources
 from openpilot.selfdrive.carrot.signal_road_policy import ROAD_TIMEOUT, navi_motorway
 from openpilot.selfdrive.carrot.carrot_navi_control import CarrotNaviControl, parse_carrot_navi_control
-from openpilot.selfdrive.carrot.carrot_pre_adjust import pre_adjust_candidate, shared_pre_adjust_candidate
-from openpilot.selfdrive.carrot.pre_advisory_guard import PreAdvisoryGuard, PreTransitionPreview
+from openpilot.selfdrive.carrot.pre_advisory_guard import ExitSchedule
 
 
 def main():
@@ -56,10 +55,7 @@ def main():
                              messaging=types.SimpleNamespace(new_message=new_message),
                              CarrotNaviControl=CarrotNaviControl,
                              parse_carrot_navi_control=parse_carrot_navi_control,
-                             pre_adjust_candidate=pre_adjust_candidate,
-                             shared_pre_adjust_candidate=shared_pre_adjust_candidate,
-                             PreAdvisoryGuard=PreAdvisoryGuard,
-                             PreTransitionPreview=PreTransitionPreview))
+                             ExitSchedule=ExitSchedule))
   exec(compile(tree, str(path), 'exec'), module.__dict__)
   sys.modules[module.__name__] = module
   # The sandbox may prohibit NIC enumeration. Discovery tests still exercise
@@ -68,7 +64,7 @@ def main():
   tests = ROOT / 'openpilot/selfdrive/carrot/tests'
   return pytest.main(['-q', *(str(tests / name) for name in (
     'test_carrot_pre_adjust.py', 'test_carrot_shared_pre_adjust.py', 'test_carrot_navi.py',
-    'test_carrot_navi_control.py', 'test_carrot_navi_serv.py',
+    'test_carrot_navi_control.py', 'test_carrot_navi_serv.py', 'test_exit_pre.py',
   ))])
 
 

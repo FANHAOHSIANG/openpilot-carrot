@@ -123,7 +123,7 @@ class PreSelectionTest(unittest.TestCase):
     self.assertEqual(pre.choose('s', 75., a, source='amap')['preKph'], 70.5)
     self.assertIsNone(pre.choose('s', 75., a, source='offline', native=70))
     self.assertIsNone(pre.choose('s', 75., None, source='amap'))
-    self.assertEqual(pre.choose('s', 75., a, source='amap', native=40)['decision'], 'gap_over_20pct')
+    self.assertEqual(pre.choose('s', 75., a, source='amap', native=40)['decision'], 'gap_over_17pct')
     self.assertEqual(pre.choose('s', 75., a, source='amap')['decision'], 'session_latched')
     self.assertEqual(pre.choose('next', 75., a, source='offline')['preKph'], 70.5)
 
@@ -198,7 +198,7 @@ class RampWindowTest(unittest.TestCase):
   def test_only_confirmed_later_exit_can_recover(self):
     for source in ('offline', 'amap'):
       self.setUp()
-      self.assertEqual(self.sample(source=source)['decision'], 'gap_over_20pct')
+      self.assertEqual(self.sample(source=source)['decision'], 'gap_over_17pct')
       first = self.later(0, source=source)
       self.assertEqual(first['decision'], 'checking_exit')
       self.assertIsNone(first['preKph'])
@@ -207,7 +207,7 @@ class RampWindowTest(unittest.TestCase):
       for _ in range(4):
         self.assertIsNone(self.later(0, source=source)['preKph'])
       self.assertIsNone(self.later(1, source=source)['preKph'])
-      self.assertEqual(self.later(2, source=source, cap=80.)['preKph'], 80.)
+      self.assertEqual(self.later(2, source=source, cap=83.)['preKph'], 83.)
       self.assertIsNone(self.sample(stamp=42., source=source, cap=90.))
 
   def test_no_unlock_by_relabel_time_or_missing_evidence(self):
@@ -228,7 +228,7 @@ class RampWindowTest(unittest.TestCase):
     self.sample()
     self.later(0)
     self.later(1)
-    self.assertEqual(self.later(2, native=79.99)['decision'], 'gap_over_20pct')
+    self.assertEqual(self.later(2, native=82.99)['decision'], 'gap_over_17pct')
     self.assertIsNone(self.later(3, native=85.)['preKph'])
 
   def test_window_ceiling_and_priority(self):
@@ -251,9 +251,9 @@ class RampWindowTest(unittest.TestCase):
     self.assertEqual(self.pre.choose('s', 90., calc(220, **s), source='amap', native=82.)['preKph'], 82.)
 
   def test_gap_cannot_be_rounded_away(self):
-    a = dict(entryM=100, cap=80., rawKph=79.999, lower=True)
+    a = dict(entryM=100, cap=83., rawKph=82.999, lower=True)
     result = self.pre.choose('s', 100., a, source='offline')
-    self.assertEqual(result['decision'], 'gap_over_20pct')
+    self.assertEqual(result['decision'], 'gap_over_17pct')
     self.assertNotIn('rawKph', result)
     self.assertIsNone(result['preKph'])
 
