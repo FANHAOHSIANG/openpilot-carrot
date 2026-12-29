@@ -18,11 +18,9 @@ from openpilot.cereal import car, log
 from openpilot.common.constants import CV
 from openpilot.common.filter_simple import MyMovingAverage
 from openpilot.selfdrive.carrot.carrot_navi_control import CarrotNaviControl, parse_carrot_navi_control
-from openpilot.selfdrive.carrot.exit_pre import ExitPre
 from openpilot.selfdrive.carrot.ramp_speed import calculate_current_speed, curve_speed_for_radius, map_fork_speed
 from openpilot.selfdrive.carrot.gps_sources import GPSSources
-from openpilot.selfdrive.carrot.carrot_pre_adjust import pre_adjust_candidate, shared_pre_adjust_candidate
-from openpilot.selfdrive.carrot.pre_advisory_guard import PreAdvisoryGuard, PreTransitionPreview
+from openpilot.selfdrive.carrot.pre_advisory_guard import ExitSchedule
 from openpilot.selfdrive.carrot.route_curve import RouteCurveSpeed
 from openpilot.selfdrive.carrot.route_speed import RouteGeometry, backward_route_speed, route_horizon, route_turn_speed_preview
 from openpilot.selfdrive.carrot.signal_road_policy import ROAD_TIMEOUT, navi_motorway
@@ -75,10 +73,9 @@ def pipeline(tmp_path):
 
   env = {'os': os, 'np': np, 'math': math, 'collections': collections, 'Params': Params, 'CV': CV, 'log': log,
              'time': NS(monotonic=lambda: now[0], monotonic_ns=lambda: int(now[0] * 1e9)), 'GPSSources': GPSSources, 'MyMovingAverage': MyMovingAverage,
-             'pre_adjust_candidate': pre_adjust_candidate, 'shared_pre_adjust_candidate': shared_pre_adjust_candidate,
-             'ExitPre': ExitPre, 'calculate_current_speed': calculate_current_speed,
+             'calculate_current_speed': calculate_current_speed,
              'curve_speed_for_radius': curve_speed_for_radius, 'map_fork_speed': map_fork_speed,
-             'PreAdvisoryGuard': PreAdvisoryGuard, 'PreTransitionPreview': PreTransitionPreview,
+             'ExitSchedule': ExitSchedule,
              'CarrotNaviControl': CarrotNaviControl, 'parse_carrot_navi_control': parse_carrot_navi_control,
              'read_ramp_status': lambda: None, 'read_turn_status': lambda: None,
              'RouteGeometry': RouteGeometry, 'route_horizon': route_horizon, 'route_turn_speed_preview': route_turn_speed_preview,
