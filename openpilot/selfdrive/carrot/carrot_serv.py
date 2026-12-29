@@ -24,10 +24,8 @@ from openpilot.common.gps import get_gps_location_service
 from openpilot.selfdrive.carrot.gps_sources import GPSSources
 from openpilot.selfdrive.carrot.signal_road_policy import ROAD_TIMEOUT, navi_motorway
 from openpilot.selfdrive.carrot.carrot_navi_control import CarrotNaviControl, parse_carrot_navi_control
-from openpilot.selfdrive.carrot.carrot_pre_adjust import pre_adjust_candidate, shared_pre_adjust_candidate
-from openpilot.selfdrive.carrot.exit_pre import ExitPre
 from openpilot.selfdrive.carrot.ramp_speed import calculate_current_speed, curve_speed_for_radius, map_fork_speed
-from openpilot.selfdrive.carrot.pre_advisory_guard import PreAdvisoryGuard, PreTransitionPreview
+from openpilot.selfdrive.carrot.pre_advisory_guard import ExitSchedule
 from openpilot.selfdrive.navigation.vehicle_navi_route import read_ramp_status, read_turn_status, turn_side
 
 STOCK_ROUNDABOUT_GUIDANCE = {
@@ -320,9 +318,7 @@ class CarrotServ:
     self.carrot_navi_off_route = False
     self.carrot_navi_traffic_active = False
     self.carrot_navi_control = None
-    self.exit_pre = ExitPre()
-    self.pre_advisory_guard = PreAdvisoryGuard()
-    self.pre_transition_preview = PreTransitionPreview()
+    self.exit_schedule = ExitSchedule()
 
     self.debugText = ""
 
@@ -2142,21 +2138,6 @@ class CarrotServ:
       #self.debugText = ""
       pass
 
-    shared_pre_speed = shared_pre_adjust_candidate(
-      self.carrot_navi_control if self.carrot_navi_active else None,
-      self.external_navigation_active and self.autoNaviSpeedCtrlMode > 0
-      and 10 <= self.autoTurnControlSpeedTurn <= 80, time.monotonic_ns(), atc_desired,
-    )
-
-    # Never promote the next turn to current. A confirmed motorway exit can
-    # qualify a lower native proposal through the same PRE guard and arbitration.
-    exit_speed = self.exit_pre.observe(
-      sm, self.carrot_navi_control if self.carrot_navi_active else None,
-      self.external_navigation_active and self.autoNaviSpeedCtrlMode > 0, time.monotonic_ns())
-    if self.exit_pre.distance:
-      self.debugText += f" pre_exit={self.exit_pre.distance}m/{self.exit_pre.reason}"
-    shared_pre_speed = min(shared_pre_speed, exit_speed)
-
     atc_mode = self.vehicleNaviAtcMode if self._use_vehicle_navi_atc_settings() else self.autoTurnControl
     if atc_mode not in [2, 3]:    # auto turn speed control
       atc_desired = atc_desired_next = 250
@@ -2193,30 +2174,15 @@ class CarrotServ:
     if self.turnSpeedControlMode in [2, 3, 4] and math.isfinite(route_speed) and route_speed < 250:
       speed_n_sources.append((route_speed, "route"))
 
-    # Independent advisory: no road-limit offset, no cruise setpoint writes.
-    pre_speed = pre_adjust_candidate(
-      self.carrot_navi_control if self.carrot_navi_active else None,
-      self.external_navigation_active and self.autoNaviSpeedCtrlMode > 0, time.monotonic_ns(),
-    )
-    pre_navi = self.carrot_navi_control if self.carrot_navi_active else None
-    pre_session = pre_navi.session_id if pre_navi is not None else ""
-    pre_ego = v_ego_kph if CS is not None and sm.valid['carState'] else None
-    # A named approach is not proof of lane choice. Apply the same gap
-    # check and connection-session latch to every source of PRE.
-    pre_raw, pre_speed = self.pre_advisory_guard.select(pre_session, pre_ego, pre_speed, shared_pre_speed)
+    # Only a fresh, explicit route exit can admit a native PRE proposal.
+    # Keep ordinary ATC, camera and road caps independent of this ramp.
+    pre_speed = self.exit_schedule.update(
+      sm, self.carrot_navi_control if self.carrot_navi_active else None,
+      self.external_navigation_active and self.autoNaviSpeedCtrlMode > 0, time.monotonic_ns())
     if pre_speed < 250:
-      other_cap = min(speed for speed, _ in speed_n_sources)
-      preview_key = (pre_session, pre_navi.current.turn_type, pre_navi.current.main_text)
-      preview = self.pre_transition_preview.step(preview_key, time.monotonic_ns(),
-                                                 pre_ego, pre_speed, other_cap)
-      # Preview is diagnostic only; never delay a tighter cap with it.
-      if preview is not None:
-        self.debugText += f" pre_preview={preview:.1f}"
       speed_n_sources.append((pre_speed, "pre"))
-    else:
-      self.pre_transition_preview.reset()
-    if pre_raw < 250:
-      self.debugText += f" pre_raw={pre_raw:.1f} pre_gate={self.pre_advisory_guard.reason}"
+    if self.exit_schedule.tracker.distance:
+      self.debugText += f" pre_exit={self.exit_schedule.tracker.distance}m/{self.exit_schedule.reason}"
 
     desired_speed, source = min(speed_n_sources, key=lambda x: x[0])
 

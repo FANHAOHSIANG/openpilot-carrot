@@ -8,7 +8,7 @@ import pytest
 from openpilot.selfdrive.carrot.carrot_navi_cereal import build_carrot_navi_payload
 from openpilot.selfdrive.carrot.carrot_navi_control import parse_carrot_navi_control
 from openpilot.selfdrive.carrot.carrot_pre_adjust import pre_adjust_candidate, pre_adjust_payload
-from openpilot.selfdrive.carrot.pre_advisory_guard import PreAdvisoryGuard, PreTransitionPreview
+from openpilot.selfdrive.carrot.pre_advisory_guard import ExitSchedule
 
 
 def snapshot(target=60, generated=10000, sent=10500, received=10_000_000_000):
@@ -92,24 +92,18 @@ def select_with_production_code(navi, **values):
   start = next(i for i,n in enumerate(method.body) if assigns(n, 'atc_source'))
   end = next(i for i,n in enumerate(method.body) if assigns(n, 'desired_speed'))
   block = ast.Module(body=method.body[start:end+1], type_ignores=[])
-  env = dict(shared_pre_speed=250, pre_adjust_candidate=pre_adjust_candidate, math=__import__('math'),
+  env = dict(math=__import__('math'),
              time=SimpleNamespace(monotonic_ns=lambda: 10_100_000_000),
              self=SimpleNamespace(carrot_navi_active=True, carrot_navi_control=navi, vehicle_navi_tbt_active=False,
                                   external_navigation_active=True, autoNaviSpeedCtrlMode=1,
                                   turnSpeedControlMode=0, autoCurveSpeedLowerLimit=30,
-                                  debugText='', pre_advisory_guard=PreAdvisoryGuard(),
-                                  pre_transition_preview=PreTransitionPreview()),
+                                  debugText='', exit_schedule=ExitSchedule()),
              CS=SimpleNamespace(), sm=SimpleNamespace(valid={'carState': True}),
              v_ego_kph=60.,
              atc_desired=250, atc_desired_next=250, sdi_speed=250, sdi_source='cam',
              vehicle_camera_speed=250, vehicle_bump_speed=250, vehicle_school_zone_speed=250,
              vehicle_curve_speed=250, vehicle_curve_is_ramp=False,
              vehicle_section_zone_speed=250, limit_speed=100, route_speed=250, vturn_speed=250)
-  # Most synthetic existing cases intentionally start close to the proposed PRE.
-  native = pre_adjust_candidate(navi, True, 10_100_000_000)
-  raw = min(native, values.get('shared_pre_speed', 250))
-  if raw < 250:
-    env['v_ego_kph'] = raw
   env.update(values)
   exec(compile(ast.fix_missing_locations(block), str(path), 'exec'), env)
   return env['desired_speed'], env['source']
@@ -117,7 +111,7 @@ def select_with_production_code(navi, **values):
 
 def test_actual_selection_never_overrides_lower_camera_turn_or_road_speed():
   navi = parse_carrot_navi_control(build_carrot_navi_payload(snapshot(), 10_100_000_000))
-  assert select_with_production_code(navi) == (60, 'pre')
+  assert select_with_production_code(navi) == (100, 'road')  # no confirmed exit
   assert select_with_production_code(navi, sdi_speed=40) == (40, 'cam')
   assert select_with_production_code(navi, atc_desired=30) == (30, 'atc')
   assert select_with_production_code(navi, limit_speed=50) == (50, 'road')
@@ -213,12 +207,12 @@ def test_actual_road_arbitration_uses_connection_not_control_presence(connected,
   exec(compile(ast.fix_missing_locations(block), str(path), "exec"), env)
   assert env["limit_speed"] == expected
 
-def test_production_pre_gap_and_independent_caps():
+def test_unconfirmed_pre_cannot_displace_independent_caps():
   navi = parse_carrot_navi_control(build_carrot_navi_payload(snapshot(), 10_100_000_000))
   assert select_with_production_code(navi, v_ego_kph=100) == (100, "road")
   assert select_with_production_code(navi, v_ego_kph=75.1) == (100, "road")
-  assert select_with_production_code(navi, v_ego_kph=75) == (60, "pre")
-  assert select_with_production_code(navi, v_ego_kph=70) == (60, "pre")
+  assert select_with_production_code(navi, v_ego_kph=75) == (100, "road")  # no confirmed exit
+  assert select_with_production_code(navi, v_ego_kph=70) == (100, "road")  # no confirmed exit
   assert select_with_production_code(navi, v_ego_kph=100, sdi_speed=40) == (40, "cam")
   assert select_with_production_code(navi, v_ego_kph=100, atc_desired=30) == (30, "atc")
   assert select_with_production_code(navi, v_ego_kph=100, limit_speed=36) == (36, "road")

@@ -1,4 +1,4 @@
-"""PRE-only advisory filtering and non-actuating transition preview.
+"""Exit-only PRE schedule and separate diagnostic preview.
 
 The connection session is not a route identity. A rejected advisory cannot be
 re-authorized just because ego speed changes; keep the latch for that session.
@@ -6,8 +6,11 @@ No independent speed source is filtered here. Preview values are not commands.
 """
 import math
 
+from openpilot.selfdrive.carrot.exit_pre import ExitPre
+
 NO_LIMIT_KPH = 250.0
-GAP_LIMIT = 0.20
+GAP_LIMIT = 0.17
+GAP_REJECTED = 'gap_over_17pct'
 
 
 def _speed(value):
@@ -44,10 +47,61 @@ class PreAdvisoryGuard:
       return NO_LIMIT_KPH
     if abs(target_kph - ego_kph) > GAP_LIMIT * ego_kph + 1e-9:
       self.blocked = True
-      self.reason = 'gap_over_20pct'
+      self.reason = GAP_REJECTED
       return NO_LIMIT_KPH
-    self.reason = 'within_gap_not_exit_verified'
+    self.reason = 'within_gap'
     return float(target_kph)
+
+
+class RouteExit(ExitPre):
+  # Current has priority. Accept next only when there is no current cue.
+  review_current = True
+  allow_equal = True
+
+
+class ExitSchedule:
+  """Rate-limit an eligible exit advisory in km/h using monotonic nanoseconds."""
+  DOWN_PER_SEC = 3.0
+  UP_PER_SEC = 2.0
+
+  def __init__(self):
+    self.tracker = RouteExit()
+    self.guard = PreAdvisoryGuard()
+    self.reason = 'inactive'
+    self.clear_rate()
+
+  def clear_rate(self):
+    self.key = self.value = self.last_ns = None
+    return NO_LIMIT_KPH
+
+  def update(self, sm, navi, enabled, now_ns):
+    raw = self.tracker.observe(sm, navi, enabled, now_ns)
+    self.reason = self.tracker.reason
+    if raw == NO_LIMIT_KPH:
+      return self.clear_rate()
+    # Require a validated highway road limit, never substitute it for a proposal.
+    if navi.speed.road_limit_kph is None or navi.speed.road_limit_kph <= 85:
+      self.reason = 'no_highway_limit'
+      return self.clear_rate()
+    # The same navigation cue can span multiple fresh carState frames.
+    ego = sm['carState'].vEgo * 3.6
+    if raw == ego and self.key != self.tracker.last.key:
+      self.reason = 'not_lower'
+      return self.clear_rate()
+    target = self.guard.admit(navi.session_id, ego, raw)
+    self.reason = self.guard.reason
+    if target == NO_LIMIT_KPH:
+      return self.clear_rate()
+    key = self.tracker.last.key
+    if key != self.key or not 0 <= now_ns - self.last_ns <= 1_000_000_000:
+      self.value = ego
+    else:
+      dt = (now_ns - self.last_ns) / 1e9
+      self.value = min(ego, self.value + self.UP_PER_SEC * dt,
+                       max(target, self.value - self.DOWN_PER_SEC * dt))
+    self.key, self.last_ns = key, now_ns
+    self.reason = 'exit_rate'
+    return self.value
 
 
 class PreTransitionPreview:

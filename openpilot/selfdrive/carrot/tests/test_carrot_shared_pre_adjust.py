@@ -40,8 +40,8 @@ def test_real_schema_and_arbitration(source):
     assert navi.shared_pre_adjust_source == source
     proposal = shared_pre_adjust_candidate(navi, True, NOW, 45)
     assert proposal == 45
-    assert select_with_production_code(navi, shared_pre_speed=proposal) == (45, "pre")
-    assert select_with_production_code(navi, shared_pre_speed=proposal, sdi_speed=30) == (30, "cam")
+    assert select_with_production_code(navi) == (100, "road")  # ordinary turn cannot authorize PRE
+    assert select_with_production_code(navi, sdi_speed=30) == (30, "cam")
     assert navi.speed.road_limit_kph == 100
     assert shared_pre_adjust_candidate(navi, True, 11_500_000_000, 45) == 250
 

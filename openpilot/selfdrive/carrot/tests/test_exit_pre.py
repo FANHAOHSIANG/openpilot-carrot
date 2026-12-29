@@ -4,7 +4,7 @@ import pytest
 
 from openpilot.selfdrive.carrot.carrot_navi_control import parse_carrot_navi_control
 from openpilot.selfdrive.carrot.exit_pre import ExitPre
-from openpilot.selfdrive.carrot.pre_advisory_guard import PreAdvisoryGuard
+from openpilot.selfdrive.carrot.pre_advisory_guard import ExitSchedule, PreAdvisoryGuard
 
 
 class Bus(dict):
@@ -123,5 +123,77 @@ def test_service_next_exit_can_win_and_immediately_withdraw(monkeypatch):
     sm.update(selfdriveState=Obj(distanceTraveled=30.*i), modelV2=Obj(meta=Obj(modelTurnSpeed=16.)))
     serv.update_navi('', sm, pm, 250., [], [], 250., 'gpsLocationExternal')
     car = sent['carrotMan'].carrotMan
-    assert (car.desiredSource, car.desiredSpeed) == (('pre', 90) if i == 2 else ('road', 110))
+    assert (car.desiredSource, car.desiredSpeed) == (('pre', 108) if i == 2 else ('road', 110))
     assert not sm['carrotNavi'].guidanceCurrent.meta.present
+
+
+def scheduled(policy, sm, enabled=True, tick_ms=0):
+  nav = parse_carrot_navi_control(sm['carrotNavi'])
+  now = sm.logMonoTime['carrotNavi'] + tick_ms * 1_000_000
+  sm.logMonoTime['carState'] = now
+  return policy.update(sm, nav, enabled, now)
+
+
+@pytest.mark.parametrize('current', [True, False])
+@pytest.mark.parametrize('distance', [800, 801])
+def test_exit_boundary_and_ramp(current, distance):
+  policy = ExitSchedule()
+  speeds = []
+  for i in range(10):
+    sm = sample(i)
+    msg = sm['carrotNavi']
+    msg.guidanceNext.distanceM = distance + 60 - 30*i
+    if current:
+      msg.guidanceCurrent, msg.guidanceNext = msg.guidanceNext, msg.guidanceCurrent
+    speeds.append(scheduled(policy, sm))
+  start = 2 if distance == 800 else 3
+  assert speeds == [250]*start + [max(90, 108-3*i) for i in range(10-start)]
+
+
+@pytest.mark.parametrize('turn', [12, 13, 16, 19, 51, 1003])
+def test_current_non_exit_vetoes_even_a_valid_next_exit(turn):
+  from copy import deepcopy
+  policy = ExitSchedule()
+  for i in range(5):
+    sm = sample(i)
+    msg = sm['carrotNavi']
+    msg.guidanceCurrent = deepcopy(msg.guidanceNext)
+    msg.guidanceCurrent.turnType = turn
+    assert scheduled(policy, sm) == 250
+
+
+def test_gap_latch_uses_latest_vehicle_speed_between_navigation_messages():
+  policy = ExitSchedule()
+  for i in range(3):
+    sm = sample(i)
+    scheduled(policy, sm)
+  assert scheduled(policy, sm, tick_ms=50) == pytest.approx(107.85)
+  sm['carState'].vEgo = 110/3.6
+  assert scheduled(policy, sm, tick_ms=100) == 250
+  assert policy.reason == 'gap_over_17pct'
+  assert scheduled(policy, sample(3)) == 250
+  assert policy.reason == 'session_latched'
+
+
+@pytest.mark.parametrize('field', ['master', 'limit', 'expired', 'off_route', 'cancel', 'speed36', 'stale'])
+def test_withdrawal_ejects_active_ramp_immediately(field):
+  policy = ExitSchedule()
+  for i in range(4):
+    value = scheduled(policy, sample(i))
+  assert value == 105
+  sm = sample(4)
+  nav = sm['carrotNavi']
+  if field == 'limit':
+    nav.speed.roadLimitValid = False
+  elif field == 'expired':
+    nav.speed.preAdjustDeadlineMonoTimeNanos -= 10**9
+  elif field == 'off_route':
+    nav.navigationStatus.offRoute = True
+  elif field == 'cancel':
+    nav.navigationStatus.guidanceActive = False
+  elif field == 'speed36':
+    nav.speed.preAdjustKph = 36
+  elif field == 'stale':
+    nav.guidanceNext.meta.receivedMonoTimeNanos -= 2*10**9
+  assert scheduled(policy, sm, enabled=field != 'master') == 250
+  assert policy.value is None

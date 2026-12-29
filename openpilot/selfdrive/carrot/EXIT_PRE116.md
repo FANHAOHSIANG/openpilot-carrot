@@ -1,8 +1,8 @@
-# PRE with a missing current turn
+# Exit-only PRE on the HUD test branch
 
-The normal current-turn and shared-turn paths retain their existing requirements. When no current turn exists, ExitPre can admit a lower native Amap Auto advisory through the existing PRE arbitration. It does not create a turn, a ramp speed or a route. The external navigation and speed-control gates, speed-gap rejection, session latch, and independent lower caps still apply.
+The service now uses ExitSchedule. It checks a current exit first and considers the next step only when the current cue is absent. Ordinary turns, shared turn proposals and map previews cannot authorize PRE. A fresh native Amap Auto advisory, a valid road limit above 85 km/h and a confirmed approach within 800 m are required. The speed-gap latch rejects differences over 17% for the session. Slew applies only to the live PRE advisory. Lower independent speed caps and withdrawal take effect immediately.
 
-Three different, approaching next-step observations must agree on a named exit, off-ramp type, session and route length. The step and route distances must decrease together at a rate consistent with measured speed. An explicit motorway class, active guidance, physical forward gear, valid vehicle data and fresh synchronized records are required. The speed must have a valid native policy with an unexpired deadline. Withdrawal takes effect immediately. A route without next-step evidence, an unnamed fork or an offline estimate cannot authorize this fallback.
+Three different, approaching observations must agree on a named exit, off-ramp type, session and route length. The step and route distances must decrease together at a rate consistent with measured speed. An explicit motorway class, active guidance, physical forward gear, valid vehicle data and fresh synchronized records are required. The speed must have a valid native policy with an unexpired deadline. Withdrawal takes effect immediately. A route without exit evidence, an unnamed fork or an offline estimate cannot authorize this fallback.
 
 The display independently reports a confirmed approach within 800 m in `meters.exitM`. This is informational even when control is disabled. Only a recent `carrotMan.desiredSource` of `pre` indicates that the speed arbitration selected PRE. This does not measure braking or verify the lane taken.
 

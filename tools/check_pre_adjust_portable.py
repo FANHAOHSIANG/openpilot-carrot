@@ -26,10 +26,8 @@ from openpilot.common.constants import CV
 from openpilot.selfdrive.carrot.gps_sources import GPSSources
 from openpilot.selfdrive.carrot.signal_road_policy import ROAD_TIMEOUT, navi_motorway
 from openpilot.selfdrive.carrot.carrot_navi_control import CarrotNaviControl, parse_carrot_navi_control
-from openpilot.selfdrive.carrot.carrot_pre_adjust import pre_adjust_candidate, shared_pre_adjust_candidate
-from openpilot.selfdrive.carrot.exit_pre import ExitPre
 from openpilot.selfdrive.carrot.ramp_speed import calculate_current_speed, curve_speed_for_radius, map_fork_speed
-from openpilot.selfdrive.carrot.pre_advisory_guard import PreAdvisoryGuard, PreTransitionPreview
+from openpilot.selfdrive.carrot.pre_advisory_guard import ExitSchedule
 
 
 def main():
@@ -57,13 +55,9 @@ def main():
                              messaging=types.SimpleNamespace(new_message=new_message),
                              CarrotNaviControl=CarrotNaviControl,
                              parse_carrot_navi_control=parse_carrot_navi_control,
-                             pre_adjust_candidate=pre_adjust_candidate,
-                             shared_pre_adjust_candidate=shared_pre_adjust_candidate,
-                             ExitPre=ExitPre,
                              calculate_current_speed=calculate_current_speed, curve_speed_for_radius=curve_speed_for_radius,
                              map_fork_speed=map_fork_speed,
-                             PreAdvisoryGuard=PreAdvisoryGuard,
-                             PreTransitionPreview=PreTransitionPreview))
+                             ExitSchedule=ExitSchedule))
   exec(compile(tree, str(path), 'exec'), module.__dict__)
   sys.modules[module.__name__] = module
   # The sandbox may prohibit NIC enumeration. Discovery tests still exercise
