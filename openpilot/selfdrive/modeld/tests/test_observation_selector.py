@@ -19,9 +19,9 @@ def storage(tmp_path, monkeypatch):
 
 
 def test_independent_boot_profiles_and_source_manifest(monkeypatch):
-  assert len(models.model_items()) == 146
+  assert len(models.model_items()) == 147
   assert len({row['sha256'] for row in models.catalog().values()}) == 105
-  assert len({key for _, key, _ in models.model_items()}) == 146
+  assert len({key for _, key, _ in models.model_items()}) == 147
   assert all(row['url'].startswith('https://') and len(bytes.fromhex(row['sha256'])) == 32 for row in models.catalog().values())
   assert models.model_file(models.ETCW_FOVEATED) == models.model_file(models.ETCW)
   assert models.legacy_model('n16').sha256 == legacy.catalog()['n16']['egpu']['sha256']
@@ -58,7 +58,7 @@ def test_wrong_role_or_retired(field, value):
 def test_native_and_server_fail_closed(block):
   params = SimpleNamespace(get_bool=lambda k: k in ('IsOffroad', block))
   selector = ModelChoices(params)
-  assert len(selector.options('small')) == 85 and len(selector.options('large')) == 61
+  assert len(selector.options('small')) == 85 and len(selector.options('large')) == 62
   assert not selector.enabled() and not models.parked(None)
   selector.choose('primary', 'internal')
   assert not models.prefs()
@@ -245,3 +245,12 @@ def test_short_storage_preserves_prior_artifact(monkeypatch, tmp_path, header):
   with pytest.raises(OSError, match='Insufficient storage'):
     models.download('https://example.test', hashlib.sha256(bytes(200)).hexdigest(), target, lambda: True, 200)
   assert target.read_bytes() == b'previous' and list(tmp_path.iterdir()) == [target]
+
+
+def test_mac_lat2v3_is_a_separate_large_preview_and_does_not_change_defaults():
+  selector = ModelChoices(SimpleNamespace(get_bool=lambda k: k == 'IsOffroad'))
+  key = 'jetlink-eaa9ced0ec733f4cb79b105ff5ac8c02f6fa87d86c5ad69734c36dbc94c76f2c'
+  assert selector.options('large')[key] == 'Lat2V-3 R3 (Mac JetLink) · Preview'
+  assert key not in selector.options('small')
+  assert selector.options('large')[models.ETCW_CHOICE] == 'lat2v-2(Nvidia)'
+  assert selector.current == dict(small='cd210', large=legacy.DEFAULT, primary='auto', mode='stock')
