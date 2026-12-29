@@ -268,6 +268,9 @@ def cockpit_classifications(now, *, with_stamp=False, with_lenses=False, warning
         warnings['mixedMs'] = max(0, int((.35-age)*1000))
       if packet.get('srLamp') in ('paired', 'handoff', 'conflict') and age < .35:
         warnings.update(lampTrack=packet['srLamp'], trackMs=int((.35-age)*1000))
+      if (0 <= age < .35 and not mixed and not conflict and 'road' in packet.get('sources', {})
+          and packet.get('srNight') in ('red', 'green', 'leftUp', 'mixed')):
+        warnings.update(night116=packet['srNight'], nightMs=int((.35-age)*1000))
       if packet.get('srBikeTrails') and age < .45:
         warnings.update(bikes=packet['srBikeTrails'][:8], bikeMs=int((.45-age)*1000))
     heads = {} if mixed or conflict else signal_sources(packet, now, boot)
@@ -364,6 +367,7 @@ class LensFrame:
   signal_count: int = 0
   preview_requested: bool = False
   parking: tuple | None = None
+  night: np.ndarray | None = None
 
 
 def resized_bgr(buf, width, height, crop=None):
@@ -458,11 +462,17 @@ class Lens:
     if depth_only:
       return None
     image = resized_bgr(buf, *preview_size(*size))
+    night = None
+    if (self.name == 'road' and not signal_only and getattr(self, 'night_hints', False)
+        and inverse is not None and (ego is not None or stopped) and size == (1344, 760)
+        and image[:image.shape[0]//2:8, ::8].mean() < 70):
+      # Preserve small arrow silhouettes before the full-frame preview downsample.
+      night = resized_bgr(buf, 744, 320, crop=(300, 0, 1044, 320))
     ground = self.parking.picture(buf, inverse, calib[-1], self.name, stamp) if self.parking is not None and not signal_only and calib else None
     source = CameraPixels.capture(buf, frame, boot_eof) if not signal_only and self.subtypes and not self.subtypes.disabled else None
     if buf.frame_id != frame:
       return None
-    return LensFrame(self.name, frame, boot_eof, stamp, image, size, inverse, calib, focal, ego, source, standstill=stopped, parking=ground)
+    return LensFrame(self.name, frame, boot_eof, stamp, image, size, inverse, calib, focal, ego, source, standstill=stopped, parking=ground, night=night)
 
   def signal_sample(self, frame, sm, occupancy):
     age = camera_clock() - frame.boot_eof*1e-9

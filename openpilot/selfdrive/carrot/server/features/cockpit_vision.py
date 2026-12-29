@@ -288,6 +288,7 @@ def main():
   from openpilot.selfdrive.ui.onroad.scene_parking import ParkingWatch
   from .sr108.wide116 import CockpitSpace
   from .sr108.tracks116 import DisplayTracks
+  from .sr108.night116 import NightHints
 
   cv2.setNumThreads(1)
   detector = CockpitDetector(scene.RoadDetector(threads=1))
@@ -295,6 +296,7 @@ def main():
   sm = messaging.SubMaster(['liveCalibration', 'deviceState', 'roadCameraState', 'wideRoadCameraState', 'carState', 'livePose'])
   parking, occupancy = ParkingWatch(), CockpitSpace(idle_cores=cores)
   tracks = DisplayTracks()
+  night = NightHints()
   lenses = [scene.Lens(name, VisionIpcClient('camerad', stream, True), signals=True)
             for name, stream in (('road', VisionStreamType.VISION_STREAM_ROAD), ('wide', VisionStreamType.VISION_STREAM_WIDE_ROAD))]
   for lens in lenses:
@@ -306,12 +308,14 @@ def main():
     occupancy.poll(now, viewer=space_wanted(params))
     if not sm.valid['deviceState'] or not budget.available(sm['deviceState'].cpuUsagePercent, sm.logMonoTime['deviceState'] * 1e-9, now):
       occupancy.spare = False
+      night.reset()
       continue
     occupancy.admitted = budget.spare(sm['deviceState'].cpuUsagePercent, sm.logMonoTime['deviceState'] * 1e-9, now)
     detector.spare = occupancy.admitted and sum(100-sm['deviceState'].cpuUsagePercent[i] for i in cores) > 110
     occupancy.spare = detector.spare and space_wanted(params)
     parking.tick(sm, now)
     # Acquire both images before inference. combine() rejects pairs over 80 ms apart.
+    lenses[0].night_hints = detector.spare
     frames = [(lens, lens.capture(sm, occupancy)) for lens in lenses]
     observations = []
     for lens, frame in frames:
@@ -322,15 +326,16 @@ def main():
       if lens.name == 'road':
         publish(preview.PACKET, dict(lens='road', frame=frame.frame, stamp=frame.stamp, eof=frame.boot_eof,
                                      imageBoxes=preview.live_boxes(frame.boxes), imageSize=frame.size, labels=[]))
-    finished = time.monotonic()
-    budget.completed('cpu', now, finished)
     if observations and wanted(params):
       packet = scene.combine(observations)
       tracks.annotate(packet, [f for f, _, _ in observations])
-      if scene.fresh_packet(packet, finished, camera_clock()):
+      night.annotate(packet, observations)
+      if scene.fresh_packet(packet, time.monotonic(), camera_clock()):
         publish(scene.PACKET, packet)
     else:
       tracks.reset()
+      night.reset()
+    budget.completed('cpu', now, time.monotonic())
 
 
 if __name__ == '__main__':
