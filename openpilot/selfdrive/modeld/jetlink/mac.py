@@ -273,7 +273,7 @@ def prepare_mac_px(client, peer, offroad, connected, progress, mode):
 
   def check():
     require_setup(offroad, connected)
-    progress('prepare', None, 'Checking resident Mac Parallax V4.2.2')
+    progress('prepare', None, 'Checking resident Mac Parallax V4.4.4')
 
   check()
   original = client.t

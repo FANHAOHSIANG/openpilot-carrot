@@ -80,7 +80,7 @@ def serve(host, sock):
   session.telemetry = DisplayTelemetry(session.telemetry)
   try:
     sock.settimeout(90.)
-    sock.sendall(b"PX42")
+    sock.sendall(b"P444")
     previous = None
     while True:
       kind,seq,length = HEADER.unpack(read_exact(sock, HEADER.size))

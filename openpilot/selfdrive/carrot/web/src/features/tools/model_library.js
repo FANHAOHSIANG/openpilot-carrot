@@ -7,9 +7,9 @@ const EN = {
   change: "Change model", close: "Close", pending_apply: "Apply after restart",
   current: "This boot", next: "Next boot", saved: "Saved. Reboot comma and Jetson to apply.",
   noo: "NOO supported", no_noo: "NOO not supported", shared: "N16 Nav, K-model Nav and Springbock NOO v8 support navigation inputs. The v8 model requires Jetson. An eGPU uses standard Springbock.",
-  px_changes: "Changes from V4.2.1",
-  px_summary: "The personal stage was retrained with driver takeovers from a long highway drive. The model reads forward and side camera features together. Parallax steering can use highway lane centering assistance.",
-  px_watch: "Watch for · The model may drift on highways and does not reliably stop for pedestrians.",
+  px_changes: "Training changes",
+  px_summary: "Training used 3,391 practice drives across 539 locations. Parallax runs without map input. Use Mac JetLink only on an isolated bench.",
+  px_watch: "Watch for · May start early at red lights, miss exits or fail to stop for pedestrians.",
   v8_warning: "⚠ Caution", v8_confirm: "Experimental Jetson model. Steering and acceleration may change. Road performance is unverified. Select only while parked.",
 
 };
@@ -106,7 +106,7 @@ export function renderLibrary(library, force = false) {
   editor.append(label, text("p", t("shared")));
   if ([library.selected, library.effective].some(id => id === V8_ID || id === "springbock")) {
     const card = document.createElement("details");
-    card.append(text("summary", "Jetson Parallax V4.2.2 · a2d28a0e936c · " + t("px_changes")),
+    card.append(text("summary", "Parallax V4.4.4 · abd67d55d1fc · " + t("px_changes")),
       text("p", t("px_summary")));
     editor.append(card, text("p", t("px_watch")));
   }

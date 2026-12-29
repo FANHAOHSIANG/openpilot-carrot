@@ -1,4 +1,4 @@
-"""PX V4.2.2 inside an explicitly negotiated JetLink App USB v3 connection.
+"""PX V4.4.4 inside an explicitly negotiated JetLink App USB v3 connection.
 
 Only the PX engine RPCs carry v2 payloads. The USB owner always frames v3.
 HUD and navigation stay on their normal silent App extension channels.
@@ -34,7 +34,7 @@ class AppPX:
       self.ready = False
       self.hello_seq = seq
       client = obj['client']
-      if client.get(px.STANDARD_CAPABILITY) != px.SPEC_SHA:
+      if client.get(px.STANDARD_CAPABILITY) != px.SPEC_SHA or px.NOO_CAPABILITY in client:
         raise LinkError('Missing PX contract')
       obj = {'client': {**client, CAP: px.WEIGHTS_SHA}}
     elif not self.ready or msg_type not in (P.Msg.ENGINE_REQ, P.Msg.STATE_REQ, P.Msg.PING):
@@ -59,11 +59,11 @@ class AppPX:
       outer = json.loads(bytes(msg.payload))
       inner = outer[CAP]
       if (outer['protocol'] != 3 or inner['protocol'] != 2 or inner['carrot_mac_px_v1'] != px.WEIGHTS_SHA
-          or inner['loaded'] != px.MODEL_SHA or inner[px.STANDARD_CAPABILITY] != px.SPEC_SHA
+          or px.NOO_CAPABILITY in inner or inner['loaded'] != px.MODEL_SHA or inner[px.STANDARD_CAPABILITY] != px.SPEC_SHA
           or inner['carrot_host'] != 'mac' or inner['carrot_hud_v1'] is not True or inner['stateful_v2'] is not True):
         raise ValueError
     except (TypeError, KeyError, ValueError) as e:
-      raise LinkError('Update the 1221 JetLink App and wait for PX preflight while parked') from e
+      raise LinkError('Update the paired V4.4.4 JetLink App and wait for PX preflight while parked') from e
     self.ready = True
     return Message(msg.msg_type, msg.seq, msg.flags, memoryview(json.dumps(inner).encode()))
 
