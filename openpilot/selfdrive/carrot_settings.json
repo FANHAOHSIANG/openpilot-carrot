@@ -29,6 +29,15 @@
               ]
             },
             {
+              "id": "SR_OFFLINE_PRE",
+              "ko": "SR 오프라인 출구 감속",
+              "en": "SR offline exit speed",
+              "zh": "SR 離線導航出口預減速",
+              "params": [
+                "SROfflineExitPre"
+              ]
+            },
+            {
               "id": "SPEED_CAMERA",
               "ko": "과속카메라",
               "en": "Speed Camera",
@@ -1919,6 +1928,24 @@
       "default": 0,
       "unit": 1,
       "detail_parent": "AutoTurnControl",
+      "risk": "high"
+    },
+    {
+      "group": "SR 오프라인 출구 감속",
+      "name": "SROfflineExitPre",
+      "title": "SR 오프라인 출구 감속 (시험)",
+      "descr": "기본 꺼짐. 연결된 SR 오프라인 경로와 C4 위치가 일치하면 고속도로 출구 800 m 이내에서 종방향 속도를 제한합니다. 내비 감속 모드 필요. 폐쇄 구간 시험용.",
+      "egroup": "SR offline exit speed",
+      "etitle": "SR offline exit PRE (test)",
+      "edescr": "Off by default. Allows longitudinal speed reduction within 800 m of a verified exit on the paired SR route. Requires navigation speed control. Closed-course testing only.",
+      "cgroup": "SR 離線導航出口預減速",
+      "ctitle": "SR 離線導航出口預減速（測試）",
+      "cdescr": "預設關閉。開啟後會影響實際巡航速度，限封閉場地驗證。須已配對、啟用導航減速與縱向控制。C4 確認離線路線及定位後，距出口 800 公尺內可降低速度上限。超過 17% 速差會鎖定本次路線。請隨時準備接管。",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "unit": 1,
+      "control": "toggle",
       "risk": "high"
     },
     {

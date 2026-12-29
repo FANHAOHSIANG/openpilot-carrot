@@ -92,7 +92,10 @@ class ExitSchedule:
     self.reason = self.guard.reason
     if target == NO_LIMIT_KPH:
       return self.clear_rate()
-    key = self.tracker.last.key
+    return self.slew(self.tracker.last.key, now_ns, ego, target)
+
+  def slew(self, key, now_ns, ego, target):
+    """Apply the same rate law to independently authorized PRE sources."""
     if key != self.key or not 0 <= now_ns - self.last_ns <= 1_000_000_000:
       self.value = ego
     else:
