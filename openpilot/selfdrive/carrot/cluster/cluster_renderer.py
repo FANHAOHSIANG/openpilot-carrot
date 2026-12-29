@@ -9161,7 +9161,21 @@ class ClusterUiRenderer:
             rl_color(outline, 210),
         )
 
+    def _draw_pre_strip(self, state: ClusterUiState) -> None:
+        item = getattr(state, 'pre_hud', None)
+        if item and state.onroad and self._cruise_set_visible(state):
+            from openpilot.selfdrive.carrot.pre_display import paint_pre
+            x, y = 132., 207.
+            def panel(dx, dy, w, h, radius, color):
+                self._rounded_rect(x + dx, y + dy, w, h, radius, color)
+
+            def label(value, dx, dy, size, color):
+                self._draw_text(value, x + dx, y + dy, size, color, anchor="center")
+
+            paint_pre(item, time.monotonic(), panel, label)
+
     def _draw_speed_block(self, state: ClusterUiState, *, tpms_offset_x: float = 0.0) -> None:
+        self._draw_pre_strip(state)
         theme = self._current_theme()
         display_speed_kph = state.display_speed_kph if state.display_speed_kph is not None else state.speed_kph
         speed_value = int(round(display_speed(clamp(display_speed_kph, 0.0, MAX_SPEED_KPH), self.is_metric)))

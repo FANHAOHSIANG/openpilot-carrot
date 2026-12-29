@@ -17,6 +17,11 @@ def instruments(sm, now):
   if man and man.desiredSource:
     source = str(man.desiredSource)
     data['selected'] = source if source in ('pre', 'road', 'route', 'vturn', 'atc', 'atc2', 'turn', 'cam', 'bump') else 'other'
+  if data.get('selected') == 'pre':
+    from openpilot.selfdrive.carrot.pre_display import read_pre
+    frame = read_pre(man)
+    if frame is not None:
+      data['preHud'] = frame._asdict()
   car = current('carState')
   if car and car.canValid and not car.canTimeout:
     if 0 < car.vCruise < 255:

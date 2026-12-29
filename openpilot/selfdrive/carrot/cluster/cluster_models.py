@@ -521,6 +521,7 @@ class ClusterUiState:
     cruise_override_kph: float | None = None
     cruise_override_label: str | None = None
     cruise_override_color_mode: int = 0
+    pre_hud: tuple | None = None  # local expiry and immutable PRE frame
     vehicle_navi_curve_speed_kph: float | None = None
     vehicle_navi_curve_is_ramp: bool = False
     vehicle_navi_junction_badge: str = ""

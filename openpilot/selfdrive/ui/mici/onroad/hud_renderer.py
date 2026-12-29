@@ -374,6 +374,10 @@ class HudRenderer(Widget):
         from openpilot.selfdrive.carrot.mac_scene_draw import draw_inset
         draw_inset(rl, rect, self._font_semi_bold)
     self._draw_cruise_speed_animation(rect)
+    # Keep transient PRE telemetry outside the cached speed overlay.
+    if ui_state.started and not (state and state.urgent) and not getattr(self, '_show_wheel_critical', False):
+      from openpilot.selfdrive.carrot.pre_display import draw_device_pre
+      draw_device_pre(rl, rect, self._font_display, ui_state.sm, time.monotonic(), self._txt_speed_bg.height + 25)
     from openpilot.common.indicator_display import draw as draw_indicator
     badge_width = min(500, rect.width * .62)
     draw_indicator(rect.x + (rect.width-badge_width)/2, rect.y+rect.height*.16,

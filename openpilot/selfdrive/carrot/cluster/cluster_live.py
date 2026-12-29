@@ -412,6 +412,7 @@ class OpenpilotLiveSource:
                 steering_output = steering_output_normalized * 100.0
             steering_output_kind = "torque"
 
+        from openpilot.selfdrive.carrot.pre_display import live_pre
         carrot_man = self._service_data("carrotMan")
         desired_source = str(safe_get(carrot_man, "desiredSource", "") or "").strip()
         navi_live = self._current_carrot_navi(time.monotonic())
@@ -515,6 +516,7 @@ class OpenpilotLiveSource:
             cruise_override_kph=cruise_override_kph,
             cruise_override_label=cruise_override_label,
             cruise_override_color_mode=cruise_override_color_mode,
+            pre_hud=live_pre(self.sm, time.monotonic()) if onroad else None,
             vehicle_navi_curve_speed_kph=vehicle_navi_curve_speed_kph,
             vehicle_navi_curve_is_ramp=vehicle_navi_curve_is_ramp,
             vehicle_navi_junction_badge=vehicle_navi_junction_badge,

@@ -2250,6 +2250,8 @@ class CarrotServ:
     msg.carrotMan.szTBTMainText = self.szTBTMainText
     msg.carrotMan.desiredSpeed = int(desired_speed)
     msg.carrotMan.desiredSource = source
+    from openpilot.selfdrive.carrot.pre_display import publish_pre
+    publish_pre(self, msg.carrotMan, v_ego_kph)
     msg.carrotMan.atcFixedTargetKph = self.autoTurnControlSpeedTurn
     msg.carrotMan.atcCurveCandidateKph = self.atc_curve_speed[3] if self.atc_curve_speed else 0.0
     msg.carrotMan.atcAdaptiveTargetKph = self.atc_adaptive_target

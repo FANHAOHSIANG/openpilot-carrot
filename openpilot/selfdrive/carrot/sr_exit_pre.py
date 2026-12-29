@@ -158,6 +158,7 @@ class SRExit:
       self.last = (key, seq, observed, row['pos'], stamp, pos, speed)
 
     self.distance = round(distance)
+    self.target_kph = limit  # Display the ramp sign separately from the evolving approach cap.
     self.reason = 'checking'
     if self.count < 3 or distance > 800 or split-row['pos'] > 800:
       return self.schedule.clear_rate()
