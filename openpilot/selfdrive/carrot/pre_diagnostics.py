@@ -58,6 +58,7 @@ def publish_diag(serv, man, sm, pre_speed):
   # gap on later latched ticks only, never as a fresh proposal for a new trip.
   if guard and guard.blocked and data['reason'] in (GAP_REJECTED, 'session_latched') and guard.rejected_pair:
     data['latchedGapBp'] = _gap(*guard.rejected_pair)
+    data['count'] = guard.retry_count  # During a block, report fresh exit votes, not tracker warm-up.
   percent = (guard or serv.exit_schedule.guard).percent
   data.update(limitBp=percent * 100, egoKph=ego, desiredKph=man.desiredSpeed, capKph=pre_speed)
   selected = man.desiredSource if man.desiredSpeed < NO_LIMIT_KPH else 'none'

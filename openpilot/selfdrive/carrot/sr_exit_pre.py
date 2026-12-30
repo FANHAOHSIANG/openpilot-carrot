@@ -103,7 +103,7 @@ def project(window, gps, diag=None):
 
 
 class SRExit:
-  """Independent lease, confirmation, rate and gap latch for the selected SR route."""
+  """Independent lease, confirmation, rate and gap protection for the selected SR exit."""
   def __init__(self, percent=DEFAULT_GAP_PERCENT):
     self.reader = ExitReader()
     self.schedule = ExitSchedule(percent)
@@ -115,8 +115,8 @@ class SRExit:
     self.count = 0
     self.distance = 0
     self.reason = 'inactive'
-    # Keep the configured gap latch through dropouts, pedal overrides and source switches.
-    return self.schedule.clear_rate()
+    # Cancel pending votes on loss of route, GPS, longitudinal control or ownership.
+    return self.schedule.withdraw()
 
   def update(self, sm, service, now_ns, decel, end):
     # Keep a tick-local snapshot so that reset() can still clear all control
@@ -238,7 +238,7 @@ class SRExit:
     if self.count < 3 or distance > 800 or split-row['pos'] > 800:
       if self.count >= 3:
         diag['reason'] = 'too_far'
-      return self.schedule.clear_rate()
+      return self.schedule.withdraw()
     # The configured gap guard applies to the current distance-law proposal, not the
     # posted limit hundreds of metres ahead. Never reuse an old preview cap.
     ego = car.vEgo * 3.6
@@ -247,8 +247,11 @@ class SRExit:
     raw = calculate_current_speed(distance-end*limit/3.6, limit, 2., min(.65, decel))
     if raw >= main or (raw >= ego and self.schedule.key != key):
       self.reason = 'not_lower'
-      return self.schedule.clear_rate()
-    target = self.schedule.guard.admit(session, ego, raw)
+      return self.schedule.withdraw()
+    # exit_snapshot supplies only the selected plan's next explicit
+    # off-ramp and matching road-to-ramp boundary. Sign changes cannot
+    # establish a different split. Count only a new progress/fix pair.
+    target = self.schedule.guard.admit(session, ego, raw, exit_key=key[:3], sample=(seq, observed, stamp), fresh=record)
     _measure(diag, 'proposalKph', raw)
     if ego > 0:
       _measure(diag, 'gapBp', abs(raw-ego)/ego, 10000)

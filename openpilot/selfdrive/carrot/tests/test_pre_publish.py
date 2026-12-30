@@ -64,6 +64,16 @@ class PublishTest(unittest.TestCase):
     self.assertIsNone(self.guard.rejected_pair)
     self.assertEqual(self.guard.admit('b',110.,91.299),250.)
 
+  def test_retry_reports_progress_only_for_blocked_exit(self):
+    for i, proposal in enumerate((80, 90, 90, 90)):
+      self.man = schema.CarrotMan.new_message(desiredSpeed=76, desiredSource='route')
+      value = self.guard.admit('s', 110, proposal, exit_key=('s', 23), sample=(i, i))
+      self.diag.update(reason='exit_rate' if value < 250 else self.guard.reason, proposalKph=proposal)
+      row = self.read(value)
+      self.assertEqual(row['count'], i)
+      self.assertEqual('latchedGapBp' in row, i < 3)
+      self.assertEqual('capKph' in row, i == 3)
+
   def test_external_owner_uses_its_own_policy(self):
     self.serv.external_navigation_active = self.serv.carrot_navi_active = True
     self.serv.carrot_navi_control = NS(speed=NS(pre_adjust_kph=90,road_limit_kph=110))

@@ -27,9 +27,8 @@ Only the read-only curve comparison subdivides a run of gentle same-direction be
 ## SR116 ramp PRE comparison
 
 The stock ATC map-fork calculation, curvature table and distance law live in
-`ramp_speed.py`. The PRE selector applies the configured speed gap check and session
-latch after choosing a source. CarrotServ supplies its existing native and shared
-inputs. Only the isolated SR comparison supplies the optional map proposal.
+`ramp_speed.py`. The isolated SR comparison applies its own gap check to the preview.
+The live exit schedule below requires independent evidence from active guidance.
 The observer never writes an instruction, route or speed into messaging, Params,
 CAN or cruise control. No external session is presented as stock navigation.
 
@@ -71,13 +70,13 @@ read the new parameters on a five-second refresh while active.
 The configured gap guard checks the more restrictive of the unrounded and displayed map
 speeds. An excessive gap suppresses the current exit. Speed recovery, a changed
 label, GPS loss or a timeout cannot release it. Without trustworthy location
-context, the session latch remains. Only the review may consider a subsequent
-exit in the same session, with consistent route identity and map source,
+context, the session latch remains. The review considers a subsequent
+exit in the same session with consistent route identity and map source,
 more than 50 m of route progress beyond the original nose, at least 300 m
 between noses along the route, at least 150 m geographic separation and three
 distinct advancing fixes. Recheck the new speed against the same configured gap guard.
 A repeated fix cannot count twice. These are review heuristics, not calibrated
-control thresholds. Neither the live PRE selector nor its session latch changes.
+control thresholds. The review cannot authorize a live retry.
 
 For before/after comparisons use the same recording and fixes, and the first
 accepted candidate at least 1 km/h below recorded ego speed. Report the first
@@ -101,9 +100,20 @@ unrounded values. The service reads `PreSpeedGapPercent` once at startup for bot
 sources. An unset key means 20%, an invalid value selects 10%. Park and
 go offroad to save a whole percentage from 10 through 20. Restart C4 to
 apply it. The active threshold is `limitBp` (2000 for 20%). An exact match
-passes the gap check. Larger gaps latch the
-session. `latchedGapBp` preserves the first rejected gap on subsequent locked
-decisions. Values in basis points are rounded for diagnostics only.
+passes the gap check. A larger gap withdraws PRE immediately. The live
+schedule can retry only for the confirmed off-ramp on the active route. It
+needs three consecutive new in-limit proposals for that exit. AMap needs
+advancing guidance and native speed evidence. SR needs advancing plan progress
+and an independent C4 fix. Duplicates cannot vote. An invalid approach,
+withdrawn policy, source switch or further violation cancels pending votes.
+Another confirmed exit starts independently. Resuming starts at current speed.
+
+The SR129 reason `session_latched` now means that the current exit is waiting.
+During `gap_over_limit` and `session_latched`, `count` reports qualifying
+retry samples (0 to 2) and `latchedGapBp` preserves the first rejection.
+Otherwise `count` reports approach confirmation as before. Older C4 builds
+used connection or route blocks and always reported approach confirmation.
+Values in basis points are rounded for diagnostics only.
 `lateralDm` uses the C4 projection in decimetres. `routeM` is an unverified
 distance along the selected plan. Only `distanceM` reflects the validated approach.
 No coordinates, road names, route IDs, keys or free-form text are added.
