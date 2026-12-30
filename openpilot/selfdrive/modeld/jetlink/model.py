@@ -2,12 +2,14 @@
 from concurrent.futures import ThreadPoolExecutor
 import io
 import json
+import math
 import os
 from pathlib import Path
 import time
 
 import numpy as np
 
+from openpilot.common.jetlink_peer import is_mac_peer
 from openpilot.selfdrive.modeld.jetlink.link import ClientConnection, SPEC, FAULT, state, peer_ready
 from jetlink import parallax_wire as px
 from openpilot.selfdrive.modeld.jetlink.prepare import WarpPreparation
@@ -17,6 +19,49 @@ from openpilot.selfdrive.modeld.model_join import may_join
 from openpilot.selfdrive.modeld.parallax import PARALLAX_SHA
 
 MODEL_STATUS = Path('/dev/shm/carrot-jetlink-model.json')
+MEMORY_LIMIT = 85
+
+
+class ParkedRetry:
+  """Only for a Mac image preparation cancelled by transient device pressure."""
+  LIMIT = 2
+  COOLDOWN = 30.
+  STABLE = 5.
+
+  def __init__(self, sha, reason, now):
+    self.sha = sha
+    self.attempts = 0
+    self.pause(reason, now)
+
+  def pause(self, reason, now):
+    self.cause = reason
+    self.not_before = now + self.COOLDOWN
+    self.running = False
+    self.since = self.last = None
+    self.remaining = 0
+
+  def check(self, now, blocked):
+    # Check each camera frame, including while the worker or handshake is pending.
+    # A gap is not evidence of continuous standstill.
+    gap = self.last is not None and not 0 <= now - self.last < .25
+    self.last = now
+    if self.running and (blocked or gap):
+      self.pause(blocked or 'vehicle', now)
+    if not self.running and self.attempts >= self.LIMIT:
+      return 'limit'
+    if blocked:
+      self.since = None
+      return blocked
+    if self.running:
+      return ''
+    if self.since is None or gap:
+      self.since = now
+    self.remaining = math.ceil(max(self.not_before, self.since + self.STABLE) - now)
+    if self.remaining > 0:
+      return 'cooldown'
+    self.attempts += 1
+    self.running = True
+    return ''
 
 
 def make_warp_inputs():
@@ -307,6 +352,10 @@ def prime_restored_warp(size, prepared, inputs, frames):
 
 
 class JoiningModel:
+  park_retry = None
+  mac_sha = None
+  memory_percent = None
+  resource_wait = ''
   warp_cache_enabled = False
   refresh_warp_cache = False
   prewarm_allowed = False
@@ -364,20 +413,36 @@ class JoiningModel:
     self.camera_frame = getattr(metadata, 'frame_id', None)
     self.source_sof = metadata.timestamp_sof if self.phase_enabled else 0
     now = time.monotonic()
-    self.join_allowed = may_join(now, {k: sm[k] for k in ('carState', 'selfdriveState', 'carControl')},
-                                {k: sm.valid[k] and sm.alive[k] for k in ('carState', 'selfdriveState', 'carControl')}, sm.recv_time)
+    keys = ('carState', 'selfdriveState', 'carControl')
+    valid = {k: sm.valid[k] and sm.alive[k] for k in keys}
+    self.join_allowed = may_join(now, {k: sm[k] for k in keys}, valid, sm.recv_time)
     cs, cc, sd = sm['carState'], sm['carControl'], sm['selfdriveState']
-    self.prewarm_allowed = (self.warp_cache_enabled and self.join_allowed and
-                            str(getattr(cs, 'gearShifter', '')) == 'park' and cs.standstill and abs(cs.vEgo) < .01 and
-                            not (cc.enabled or cc.latActive or cc.longActive or sd.enabled or sd.active))
-    if now >= self.next_status:
-      self.ready = peer_ready(state(), now)
-      if not self.ready:
+    parked = self.join_allowed and str(getattr(cs, 'gearShifter', '')) == 'park' and cs.standstill and abs(cs.vEgo) < .01
+    idle = parked and not (cc.enabled or cc.latActive or cc.longActive or sd.enabled or sd.active)
+    self.prewarm_allowed = self.warp_cache_enabled and idle and self.park_retry is None
+    report = now >= self.next_status
+    # An idle host answers less often than the HUD refreshes. Reread an expiring
+    # snapshot once before cancelling a retry, without extending the 3 s lease.
+    expired = self.park_retry is not None and self.ready and not peer_ready(self.host_state, now)
+    if report or expired:
+      self.host_state = state()
+      self.ready = peer_ready(self.host_state, now)
+      self.mac_sha = self.host_state['sha256'] if self.ready and is_mac_peer(self.host_state['peer']) else None
+      if not self.ready and self.park_retry is None:
         self.preparation_failed = False
-      self.prepare_allowed = (sm.valid['deviceState'] and sm.alive['deviceState']
-                              and 0 <= now - sm.recv_time['deviceState'] < 3
-                              and sm['deviceState'].memoryUsagePercent < 85)
+    if report or self.park_retry is not None:
+      fresh = sm.valid['deviceState'] and sm.alive['deviceState'] and 0 <= now - sm.recv_time['deviceState'] < 3
+      self.memory_percent = sm['deviceState'].memoryUsagePercent if fresh else None
+      self.resource_wait = 'device' if not fresh else ('memory' if not 0 <= self.memory_percent < MEMORY_LIMIT else '')
+      self.prepare_allowed = not self.resource_wait
+      vehicle_fresh = all(valid[k] and 0 <= now - sm.recv_time[k] < .25 for k in keys)
+      wait = self._update_admission(vehicle_fresh, parked, idle, now)
+    if report:
+      retry = self.park_retry
       record = {'active': self.active, 'ready': self.ready, 'model': model_name(self.spec), 'sha256': self.spec.sha256,
+                'wait_reason': wait, 'memory_percent': self.memory_percent,
+                'retry_count': retry.attempts if retry else 0, 'retry_cause': retry.cause if retry else '',
+                'retry_in_s': retry.remaining if wait == 'cooldown' else 0,
                 'nav_model': 'nav_map' in self.spec.input_shapes or (px.V8 and self.spec.sha256 == PARALLAX_SHA),
                 'error': self.error, 'updated': now, 'warp_preparing': self.preparation is not None or self.priming is not None,
                 'execution': {'cpu_overlap': os.getenv('JETLINK_CPU_OVERLAP', '1') != '0',
@@ -387,6 +452,39 @@ class JoiningModel:
       tmp.write_text(json.dumps(record))
       os.replace(tmp, MODEL_STATUS)
       self.next_status = now + 1
+
+  def _update_admission(self, vehicle_fresh, parked, idle, now):
+    """Restrict only a cancelled Mac preparation. The normal join gate stays authoritative."""
+    if self.active:
+      return ''
+    pin = getattr(self, 'required_sha', None)
+    host_wait = ''
+    if not self.ready:
+      host_wait = 'host'
+    elif pin and self.host_state.get('sha256') != pin:
+      host_wait = 'identity'
+    retry = self.park_retry
+    if retry is not None:
+      if not host_wait and retry.sha != self.mac_sha:
+        host_wait = 'identity'
+      parked_wait = 'park' if not parked else ('controls' if not idle else '')
+      reason = retry.check(now, host_wait or self.resource_wait or ('vehicle' if not vehicle_fresh else parked_wait))
+      self.join_allowed = self.join_allowed and retry.running
+      self.preparation_failed = not retry.running
+      return reason or 'retrying'
+    if host_wait:
+      return host_wait
+    if not vehicle_fresh:
+      return 'vehicle'
+    if self.warp is None and self.resource_wait:
+      return self.resource_wait
+    if not self.join_allowed:
+      return 'standstill'
+    if self.small_runs < 3:
+      return 'warmup'
+    if self.connection is not None:
+      return 'handshake'
+    return ''
 
   def set_nav_metadata(self, value):
     self.nav_metadata = value
@@ -405,12 +503,17 @@ class JoiningModel:
 
   def run(self, bufs, transforms, inputs, prepare_only):
     from openpilot.common.swaglog import cloudlog
-    if self.preparation is not None and (not self.prepare_allowed or (not self.ready and not self.prewarming)):
+    if self.preparation is not None and (not self.prepare_allowed or (not self.ready and not self.prewarming)
+                                         or (self.park_retry is not None and not self.join_allowed)):
       self.preparation.close()
       self.preparation = None
       self.prewarming = False
       if self.ready and not self.prepare_allowed:
         self.preparation_failed = True  # Do not oscillate between allocating and cancelling.
+        if self.mac_sha and self.park_retry is None:
+          self.park_retry = ParkedRetry(self.mac_sha, self.resource_wait, time.monotonic())
+        cloudlog.warning('Jetlink warp cancelled: reason=%s memory=%s retry=%d', self.resource_wait,
+                         self.memory_percent, self.park_retry.attempts if self.park_retry else 0)
     # The low-priority isolated worker needs the camera dimensions, not a USB
     # session. Never install its result or create a client before normal admission.
     if (self.warp is None and self.priming is None and self.preparation is None and not self.ready and self.prewarm_allowed
@@ -442,6 +545,8 @@ class JoiningModel:
       except Exception as exc:
         self.refresh_warp_cache = True
         self.error = str(exc)
+        if self.park_retry is not None:
+          self.park_retry.pause('prime', time.monotonic())
         self.next_join = time.monotonic() + 30
         cloudlog.exception('Jetlink warp prime failed; retaining internal model')
       self.priming = None
@@ -449,6 +554,9 @@ class JoiningModel:
         self.join_allowed and self.prepare_allowed and not self.preparation_failed and time.monotonic() >= self.next_join):
       try:
         if self.preparation is None:
+          if self.park_retry is not None:
+            cloudlog.warning('Jetlink parked retry %d: reason=%s memory=%s', self.park_retry.attempts,
+                             self.park_retry.cause, self.memory_percent)
           cloudlog.warning('Jetlink warp preparation starting after %d internal outputs', self.small_runs)
           self.preparation = WarpPreparation(*self.warp_size, use_cache=self.warp_cache_enabled,
                                             refresh_cache=self.refresh_warp_cache)
@@ -475,6 +583,7 @@ class JoiningModel:
           self.preparation.close()
           self.preparation = None
         self.error = str(exc)
+        self.park_retry = None  # Compiler/install errors keep their existing failure latch.
         self.preparation_failed = True
         self.next_join = time.monotonic() + 30
     if self.connection is not None and not (self.ready and self.join_allowed):
@@ -488,7 +597,8 @@ class JoiningModel:
         if self.connection.future.done():
           self.client = self.connection.future.result()
           self.connection = None
-          if getattr(self, 'required_sha', None) and self.client.spec.sha256 != self.required_sha:
+          pin = getattr(self, 'required_sha', None) or (self.park_retry.sha if self.park_retry else None)
+          if pin and self.client.spec.sha256 != pin:
             client, self.client = self.client, None
             client.close()
             raise ValueError('Jetlink peer does not match the selected driving model')
@@ -508,6 +618,8 @@ class JoiningModel:
           self.client = None
         self.connection = None
         self.error = str(exc)
+        if self.park_retry is not None:
+          self.park_retry.pause('handshake', time.monotonic())
         self.next_join = time.monotonic() + 5
     if self.client is not None:
       try:
@@ -564,6 +676,7 @@ class JoiningModel:
                            'roundtrip %.2f, parse %.2f ms; server gpu/queue/total %.2f/%.2f/%.2f ms',
                            self.frame, (warped-started)*1000, *(v*1000 for v in self.warp.timings),
                            (replied-warped)*1000, (finished-replied)*1000, *(v/1000 for v in self.client.timings))
+        self.park_retry = None
         return None if prepare_only else parsed
       except Exception as exc:
         cloudlog.exception('Jetlink failed; restoring local model')
@@ -576,6 +689,8 @@ class JoiningModel:
           FAULT.write_text(str(time.monotonic()))
           self._reset_small()
         self.active = False
+        if self.park_retry is not None:
+          self.park_retry.pause('inference', time.monotonic())
         self.next_join = time.monotonic() + 5
         self.next_status = 0
     result = self.small.run(bufs, transforms, inputs, prepare_only)
