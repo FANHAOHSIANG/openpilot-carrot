@@ -22,7 +22,7 @@ class CameraWorker(unittest.IsolatedAsyncioTestCase):
     self.enterContext(patch.object(worker, 'time', NS(monotonic=lambda: self.now)))
     self.enterContext(patch.object(scene, 'camera_clock', lambda: self.now + 12.))
     self.enterContext(patch.object(scene, 'PACKET', self.tmp / 'merged'))
-    for key in ('SPACE', 'DEMAND', 'ROAD_READY', 'HEALTH'):
+    for key in ('SPACE', 'DEMAND', 'AUX', 'ROAD_READY', 'HEALTH'):
       self.enterContext(patch.object(worker, key, self.tmp / key))
 
   def test_atomic_renewal(self):

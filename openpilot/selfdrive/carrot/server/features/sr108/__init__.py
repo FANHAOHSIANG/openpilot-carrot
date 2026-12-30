@@ -14,7 +14,7 @@ from .data import NavigationData
 from .offline_route import OfflineRouter, STYLES, turn_text
 from .places import Places
 from .guidance import Feed, Plan
-from . import secure
+from . import secure, mac116
 from openpilot.selfdrive.carrot import sr_pair
 import json
 from .automatic import AutoCheck
@@ -75,10 +75,12 @@ class Service:
     self.router = OfflineRouter(root)
     self.traffic = Traffic()
     self.lock = asyncio.Lock()
-    self.clients = 0
+    self.clients = self.mac_clients = 0
     self.feed = Feed()
     self.check = AutoCheck(self.feed)
     self.key_path = secure.KEY_FILE
+    self.mac_key_path = self.key_path.with_name('sr-mac116.key')
+    self.mac = mac116.Broker()
     self.generation = 0
     self.waiter = None
     self.idle = None
@@ -206,19 +208,28 @@ class Service:
       raise web.HTTPForbidden()
     encrypted = request.path == '/ws/sr110'
     protocol = secure.PROTOCOL if encrypted else PROTOCOL
-    secret = secure.read_key(self.key_path)
+    mac = encrypted and request.headers.get('Sec-WebSocket-Protocol') == mac116.PROTOCOL
+    if mac:
+      protocol = mac116.PROTOCOL
+    key_path = self.mac_key_path if mac else self.key_path
+    secret = secure.read_key(key_path)
     if encrypted != (secret is not None):
       raise web.HTTPForbidden()
-    if request.headers.get('Sec-WebSocket-Protocol') != protocol or self.clients >= 4:
+    # A persistent observer must not displace the navigation, route handoff,
+    # background GPS or search sockets. Allow one Mac reconnect in flight.
+    if request.headers.get('Sec-WebSocket-Protocol') != protocol or (self.mac_clients >= 2 if mac else self.clients >= 4):
       raise web.HTTPForbidden()
     ws = web.WebSocketResponse(protocols=(protocol,), max_msg_size=5600 if encrypted else 4096, receive_timeout=65)
-    await ws.prepare(request)
-    self.clients += 1
+    if mac:
+      self.mac_clients += 1
+    else:
+      self.clients += 1
     plan = None
     generation = 0
     owner = object()
     overlay = None
     try:
+      await ws.prepare(request)
       channel = None
       if encrypted:
         challenge = secure.secrets.token_hex(16)
@@ -226,7 +237,7 @@ class Service:
         client = await ws.receive_str(timeout=5)
         channel = secure.Channel(secret, challenge, client)
       async for msg in ws:
-        if secure.read_key(self.key_path) != secret:
+        if secure.read_key(key_path) != secret:
           break
         if msg.type != web.WSMsgType.TEXT:
           break
@@ -242,7 +253,12 @@ class Service:
           key = req['id']
           if type(key) is not int:
             break
-          if req['op'] == 'progress':
+          if mac:
+            # A separate physical approval and key grant no access to GPS, plans or commands.
+            if req['op'] != 'macVision116':
+              break
+            result = await self.mac.poll(owner, req, request.app)
+          elif req['op'] == 'progress':
             result = self.feed.update(owner, plan, generation, req) if plan else {'error': 'no_plan'}
             if channel and result.get('state') == 'active':
               self.feed.data['paired'] = True
@@ -264,11 +280,13 @@ class Service:
             except Exception:
               fix = None
             result = {'fix': fix}
+            if req.get('instruments') is not True:
+              self.mac.release(owner)
             if req.get('instruments') is True:
               from .scene116 import snapshot
               # Never let optional camera support interrupt the GPS channel.
               try:
-                result['display'] = snapshot(request.app, req)
+                result['display'] = snapshot(request.app, req, self.mac, owner)
               except Exception:
                 result['display'] = {'status': 'unavailable'}
           elif req['op'] == 'display113' and channel and plan is None:
@@ -309,11 +327,19 @@ class Service:
           self.feed.release(owner, 'invalid')
           plan = None
           result = {'error': 'failed'}
-        if secure.read_key(self.key_path) != secret:
+        if secure.read_key(key_path) != secret:
           break
         response = {'id': key, **result}
         if channel:
-          await ws.send_str(await asyncio.to_thread(channel.reply, response))
+          wire = await asyncio.to_thread(channel.reply, response)
+          if mac and 'pair' in result and (not self.mac.pending or not self.mac.demand()
+              or not mac116.permitted(request.app) or secure.read_key(key_path) != secret):
+            break
+          await ws.send_str(wire)
+          if mac:
+            # Do not retain image bytes while waiting for the next request.
+            del result, response, wire
+            continue
         else:
           await ws.send_json(response)
         if 'path' in result and self.waiter is not None and not self.waiter.done():
@@ -321,13 +347,18 @@ class Service:
     except (TimeoutError, ConnectionError, ValueError, TypeError, OSError):
       pass
     finally:
+      self.mac.release(owner)
       self.feed.release(owner)
-      self.clients -= 1
+      if mac:
+        self.mac_clients -= 1
+      else:
+        self.clients -= 1
       if overlay and overlay.task:
         overlay.task.cancel()
     return ws
 
   async def shutdown(self, app):
+    await self.mac.close()
     if self.waiter is not None and not self.waiter.done():
       self.waiter.cancel()
     await self.traffic.close()

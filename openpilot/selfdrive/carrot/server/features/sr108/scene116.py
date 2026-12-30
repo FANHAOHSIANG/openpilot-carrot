@@ -129,7 +129,7 @@ def observations(now, space):
   return data
 
 
-def snapshot(app, req):
+def snapshot(app, req, broker=None, owner=None):
   result = {}
   reader = app.get('sr_instruments')
   if reader:
@@ -141,7 +141,11 @@ def snapshot(app, req):
     except Exception:
       # Preserve the demand heartbeat and live objects, never reuse old meters.
       pass
-  if req.get('scene') is not True:
+  prefer_mac = req.get('visionMode') in ('mac', 'auto')
+  scene = req.get('scene') is True and req.get('visionMode') not in ('android', 'off')
+  if broker and not (prefer_mac and scene):
+    broker.release(owner)
+  if not scene:
     return result
   params, viewer = app.get('params'), app.get('cockpit_vision')
   # The standalone route observer has no camera worker or vehicle bindings.
@@ -153,10 +157,19 @@ def snapshot(app, req):
   else:
     from ..cockpit_vision import allowed
   if not allowed(params):
+    if broker:
+      broker.release(owner)
     reason = 'offroad' if params is not None and params.get_bool('CarrotVisionEnabled') else 'permission'
     return dict(result, status='disabled', reason=reason)
   space = req.get('space') is True
-  viewer.watch(params, space=space)
+  objects = None
+  if prefer_mac and broker:
+    state, objects = broker.view(owner, req['visionMode'])
+    result.update(visionSource='mac' if objects else 'c4', macState=state)
+  if objects:
+    viewer.watch(params, space=space, auxiliary=True)
+  else:
+    viewer.watch(params, space=space)
   try:
     health = viewer.diagnostics()
     if isinstance(health, dict):
@@ -165,6 +178,13 @@ def snapshot(app, req):
     pass
   try:
     data = observations(time.monotonic(), space)
+    if objects:
+      # A local object's index must not identify a different Mac detection.
+      for key in ('pendingWide', 'bikes', 'bikeMs'):
+        data.pop(key, None)
+      data.update(objects)
     return dict(result, status='ok', **data)
   except (ImportError, OSError, ValueError, TypeError, AttributeError, KeyError, ArithmeticError):
+    if objects:
+      return dict(result, status='ok', lamps=[], lampMs=0, **objects)
     return dict(result, status='unavailable')
