@@ -20,17 +20,26 @@ def check_load(sm, cores):
   now = time.monotonic()
   for service, limit in (('modelV2', .15), ('carState', .25), ('deviceState', 1.5)):
     if not (sm.valid[service] and sm.alive[service] and 0 <= now - sm.logMonoTime[service] * 1e-9 < limit):
-      raise Busy
+      raise Busy('telemetry')
   model, car, device = sm['modelV2'], sm['carState'], sm['deviceState']
   usage = device.cpuUsagePercent
   # Both C4 variants report model execution seconds and a filtered drop ratio,
   # not the model backend or a direct Hz counter. Do not use observer poll rate.
-  if not (car.canValid and not car.canTimeout and device.started and str(device.thermalStatus) == 'green'
-          and 0 < device.memoryUsagePercent < 85 and 0 < model.modelExecutionTime <= .055
-          and 0 <= model.frameDropPerc < .01 and 0 <= scene.camera_clock() - model.timestampEof * 1e-9 < .2
-          and cores and max(cores) < len(usage) and all(0 <= usage[c] <= 100 for c in cores)
+  if not (car.canValid and not car.canTimeout and device.started):
+    raise Busy('vehicle')
+  if str(device.thermalStatus) != 'green':
+    raise Busy('heat')
+  if not 0 < device.memoryUsagePercent < 85:
+    raise Busy('memory')
+  if not 0 < model.modelExecutionTime <= .055:
+    raise Busy('inference')
+  if not 0 <= model.frameDropPerc < .01:
+    raise Busy('drops')
+  if not 0 <= scene.camera_clock() - model.timestampEof * 1e-9 < .2:
+    raise Busy('camera')
+  if not (cores and max(cores) < len(usage) and all(0 <= usage[c] <= 100 for c in cores)
           and sum(100 - usage[c] for c in cores) > 50):
-    raise Busy
+    raise Busy('cpu')
 
 
 def jpeg(frame):

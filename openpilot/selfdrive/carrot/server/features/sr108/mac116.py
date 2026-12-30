@@ -49,6 +49,7 @@ class Broker:
     self.state, self.streak = 'waiting', 0
     self.last_poll = self.next_capture = 0.
     self.pool = self.cameras = self.cleanup = self.deadline = None
+    self.hold130 = ''
     self.epoch = self.result_ms = self.misses = 0
 
   def reset(self, state):
@@ -56,6 +57,7 @@ class Broker:
       self.deadline.cancel()
     self.pending = self.deadline = self.sample = None
     self.state, self.streak = state, 0
+    self.hold130 = 'mac' if state == 'busy' else ''
     self.epoch += 1
 
   def demand(self):
@@ -119,8 +121,8 @@ class Broker:
       pair = self.cameras.capture()
       self.misses = 0
       return pair
-    except Busy:
-      return 'busy'
+    except Busy as exc:
+      return 'busy:' + str(exc) if str(exc) in ('telemetry','vehicle','heat','memory','inference','drops','camera','cpu') else 'busy'
     except Unavailable:
       # After a camerad restart a previously connected reader can keep
       # returning no frame indefinitely. Reopen only after repeated misses.
@@ -193,6 +195,10 @@ class Broker:
     if epoch != self.epoch or self.owner is not owner or not self.demand() or not permitted(app):
       return dict(macState='idle')
     if isinstance(pair, str):
+      if pair.startswith('busy:'):
+        self.reset('busy')
+        self.hold130 = pair[5:]
+        return dict(macState='busy')
       self.reset(pair)
       return dict(macState=pair)
     elapsed = age(pair.stamp, pair.boot)
