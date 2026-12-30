@@ -7,7 +7,10 @@ import math
 from pathlib import Path
 import re
 import time
+import socket
+import ssl
 import sqlite3
+from email.utils import parsedate_to_datetime
 import xml.etree.ElementTree as ET
 
 import aiohttp
@@ -194,17 +197,65 @@ def estimate(path, steps, sources, now):
               coverage=max(1,min(100,round(100*covered/distances[-1]))), until=until)
 
 
+class TrafficError(ValueError):
+  def __init__(self, cause, status=0, retry=0):
+    super().__init__(cause)
+    self.cause, self.status, self.retry = cause, status, retry
+
+
+def reason(exc):
+  # Only return constant error categories. aiohttp errors and OAuth error
+  # descriptions can contain request URLs, user data or server response text.
+  if isinstance(exc, TrafficError):
+    return exc
+  if isinstance(exc, asyncio.TimeoutError):
+    return TrafficError('timeout')
+  if isinstance(exc, (ssl.SSLError, aiohttp.ClientSSLError)):
+    return TrafficError('tls')
+  if isinstance(getattr(exc, 'os_error', exc), socket.gaierror):
+    return TrafficError('dns')
+  if isinstance(exc, (OSError, aiohttp.ClientError)):
+    return TrafficError('network')
+  return TrafficError('invalid')
+
+
+def retry_delay(value):
+  try:
+    seconds = int(value) if value.isdigit() else math.ceil(parsedate_to_datetime(value).timestamp()-time.time())
+    return max(60, min(86400, seconds))
+  except (TypeError, ValueError, OverflowError, OSError):
+    return 60
+
+
+def credential(value):
+  if not isinstance(value, str) or len(value)>1024:
+    raise ValueError()
+  # Pasting from a line-wrapped browser field may introduce whitespace,
+  # BOM or a zero-width separator. Preserve case, punctuation and literal +.
+  value = re.sub(r'[\s\u200b\u200c\u200d\u2060\ufeff]', '', value)
+  if not 1 <= len(value) <= 256 or not value.isascii() or not value.isprintable():
+    raise ValueError()
+  return value
+
+
 async def download(http, url, token=None, form=None):
   headers = {'Authorization':'Bearer '+token} if token else {}
   async with http.request('POST' if form else 'GET',url,data=form,headers=headers,
                           timeout=aiohttp.ClientTimeout(total=12),allow_redirects=False) as response:
     if response.status != 200:
-      raise ValueError('upstream unavailable')
+      code = response.status
+      cause = {401:'unauthorized', 403:'forbidden', 429:'rate_limit'}.get(code, 'http')
+      if form and code in (400,401,403):
+        with contextlib.suppress(ValueError,TypeError,AttributeError,aiohttp.ClientError,asyncio.TimeoutError):
+          err = json.loads(await response.content.read(4096)).get('error')
+          if err in ('invalid_client','invalid_request','unauthorized_client'):
+            cause = err
+      raise TrafficError(cause, code, retry_delay(response.headers.get('Retry-After','')) if code==429 else 0)
     body = bytearray()
     async for part in response.content.iter_chunked(65536):
       body.extend(part)
-      if len(body) > 32*1024*1024:
-        raise ValueError('size')
+      if len(body) > (65536 if form else 32*1024*1024):
+        raise TrafficError('too_large',200)
     return bytes(body)
 
 
@@ -240,11 +291,16 @@ class Traffic:
       self.config = {'mode':'off'}
     self.sources, self.grids = (), {}
     self.version = 0
+    self.generation = object()
     self.task = None
     self.token = None
     self.retry = self.expiry = 0.
     self.state = 'idle'
     self.tdx = 'idle'
+    self.diag = {}
+    self.calls = []
+    self.blocked = 0.
+    self.auth_status = self.reauth = self.attempts = 0
     self.saved = self.profile_count = 0
 
   def interval(self):
@@ -254,8 +310,15 @@ class Traffic:
   def status(self):
     now = time.time()
     fresh = [name for name,_,data in self.sources if any(0 <= now-t < TTL for _,t in data.values())]
-    return dict(interval=self.interval(), mode=self.config.get('mode'),state='live' if fresh else self.state if self.state != 'live' else 'stale',
+    result = dict(interval=self.interval(), mode=self.config.get('mode'),state='live' if fresh else self.state if self.state != 'live' else 'stale',
                 sources=fresh,tdx=self.tdx,profile_count=self.profile_count)
+
+    if result['mode']=='tdx':
+      if self.state=='loading':
+        result['state']='loading'
+      if self.diag:
+        result['tdxDiag'] = dict(self.diag, retry_sec=max(0, math.ceil(self.blocked-time.monotonic())))
+    return result
 
   def configure(self, data):
     mode = data.get('mode')
@@ -270,25 +333,66 @@ class Traffic:
       if data.get('reuse') is True and self.config.get('mode') == 'tdx':
         data = self.config
       for key in ('client_id','client_secret'):
-        value = data.get(key,'')
-        if not isinstance(value,str) or not 1 <= len(value.strip()) <= 256 or not value.strip().isascii():
-          raise ValueError()
-        config[key] = value.strip()
-    sr_pair.replace(self.path,json.dumps(config).encode())
+        config[key] = credential(data.get(key))
+    if config!=self.config:
+      sr_pair.replace(self.path,json.dumps(config).encode())
+    if mode=='tdx' and self.config.get('mode')=='tdx' and all(config[k]==self.config.get(k) for k in ('client_id','client_secret')):
+      # Manual checks and cadence changes share a token, in-flight job, valid
+      # geometry and rate limits. An active refresh must not be duplicated.
+      self.config = config
+      self.retry = self.blocked
+      return
     if self.task:
       self.task.cancel()
-    version = self.version
+    version, calls, blocked = self.version, self.calls, self.blocked
     self.__init__(self.path)
-    self.version = version+1
+    self.version, self.calls, self.blocked = version+1, calls, blocked
 
   async def access(self,http):
     if self.token and time.monotonic()<self.expiry:
       return self.token
-    form = dict(grant_type='client_credentials',client_id=self.config['client_id'],client_secret=self.config['client_secret'])
-    doc = json.loads(await download(http,TOKEN,form=form))
-    self.expiry = time.monotonic()+max(0,int(doc['expires_in'])-90)
-    self.token = doc['access_token']
-    return self.token
+    self.stage = 'auth'
+    self.auth_status = 0
+    try:
+      form = dict(grant_type='client_credentials',client_id=credential(self.config.get('client_id')),
+                  client_secret=credential(self.config.get('client_secret')))
+    except ValueError:
+      raise TrafficError('missing') from None
+    raw = await download(http,TOKEN,form=form)
+    self.auth_status = 200
+    doc = json.loads(raw)
+    token = doc['access_token']
+    if not isinstance(token,str) or not token or not token.isascii() or not token.isprintable() or ' ' in token:
+      raise TrafficError('invalid',200)
+    lifetime = int(doc['expires_in'])
+    if lifetime<=0:
+      raise TrafficError('invalid',200)
+    self.expiry = time.monotonic()+lifetime-min(90,lifetime//5)
+    self.token = token
+    return token
+
+  async def data(self,http,url,token):
+    if not token:
+      return await download(http,url)
+    while True:
+      now = time.monotonic()
+      self.calls = [at for at in self.calls if now-at<60]
+      if len(self.calls)>=5:
+        raise TrafficError('rate_limit',0,math.ceil(60+self.calls[0]-now))
+      self.calls.append(now)
+      self.attempts += 1
+      try:
+        return await download(http,url,self.token)
+      except TrafficError as err:
+        if err.status!=401:
+          raise
+        self.token, self.expiry = None, 0.
+        if self.reauth:
+          raise
+        self.reauth += 1
+        stage = self.stage
+        await self.access(http)
+        self.stage = stage
 
   async def geometry(self, http, url, name, token):
     # Only cache validated public geometry. Credentials, destinations and live speeds never enter this file.
@@ -301,7 +405,7 @@ class Traffic:
           return time.monotonic()-age, await asyncio.to_thread(lambda: build(path.read_bytes()))
       except (OSError, ValueError, TypeError, KeyError, AttributeError, ET.ParseError):
         pass
-    raw = await download(http, url, token)
+    raw = await self.data(http, url, token)
     grid = await asyncio.to_thread(build, raw)
     if token:
       with contextlib.suppress(OSError):
@@ -311,25 +415,49 @@ class Traffic:
   async def source(self,http,name,token=None):
     urls = [TDX+k+'/'+name+'?$format=JSON' for k in ('SectionShape','Live')] if token else [
       PUBLIC+'SectionShape.xml',PUBLIC+'LiveTraffic.xml']
+    self.stage = 'shape'
     if name not in self.grids or time.monotonic()-self.grids[name][0]>=86400:
       self.grids[name] = await self.geometry(http,urls[0],name,token)
-    values = await asyncio.to_thread(speeds,await download(http,urls[1],token),time.time())
+    self.stage = 'live'
+    values = await asyncio.to_thread(speeds,await self.data(http,urls[1],token),time.time())
     if not values:
-      raise ValueError('no fresh data')
+      raise TrafficError('no_fresh',200)
     return name,self.grids[name][1],values
 
+  def diagnostic(self, stage, dataset, started, err=None):
+    return dict(stage=stage, dataset=dataset, cause=err.cause if err else 'ok', http=err.status if err else 200,
+                auth_http=self.auth_status, token_retries=self.reauth, calls=self.attempts,
+                elapsed_ms=max(0, round((time.monotonic()-started)*1000)))
+
   async def refresh(self,http):
+    generation = self.generation
     try:
       sources = []
       if self.config['mode']=='tdx':
-        try:
-          token = await self.access(http)
-          for dataset in ('Freeway','Highway'):
-            with contextlib.suppress(Exception):
-              sources.append(await self.source(http,dataset,token))
-          self.tdx = 'ok' if len(sources)==2 else 'partial' if sources else 'failed'
-        except Exception:
-          self.tdx = 'failed'
+        start = time.monotonic()
+        self.auth_status = self.reauth = self.attempts = 0
+        error = None
+        for dataset in ('Freeway','Highway'):
+          try:
+            if self.blocked>time.monotonic():
+              self.stage = 'config'
+              raise TrafficError('rate_limit')
+            token = await self.access(http)
+            sources.append(await self.source(http,dataset,token))
+          except Exception as exc:
+            err = reason(exc)
+            if self.stage=='auth' and err.status:
+              self.auth_status = err.status
+            if err.retry:
+              self.blocked = max(self.blocked,time.monotonic()+err.retry)
+            stop = self.stage in ('auth','config') or err.status==401 or err.cause=='rate_limit'
+            if error is None or stop:
+              error = (self.stage,'all' if self.stage in ('auth','config') else dataset,err)
+            if stop:
+              break
+        self.tdx = 'ok' if len(sources)==2 else 'partial' if sources else 'failed'
+        stage, dataset, err = error or ('ready','all',None)
+        self.diag = self.diagnostic(stage,dataset,start,err)
       if not any(entry[0]=='Freeway' for entry in sources):
         with contextlib.suppress(Exception):
           sources.append(await self.source(http,'Public'))
@@ -341,11 +469,16 @@ class Traffic:
         with contextlib.suppress(OSError,sqlite3.Error):
           self.profile_count = await asyncio.to_thread(accumulate,self.path.with_name('traffic-hours.db'),self.sources)
     finally:
-      self.retry = time.monotonic()+self.interval()
+      if self.generation is generation:
+        self.retry = max(self.blocked if self.config['mode']=='tdx' else 0, time.monotonic()+self.interval())
 
   def start(self,http):
+    if not http and self.config['mode']=='tdx' and not self.diag:
+      self.tdx, self.state = 'failed','unavailable'
+      self.diag = self.diagnostic('config','all',time.monotonic(),TrafficError('network'))
     if http and self.config['mode']!='off' and time.monotonic()>=self.retry and (not self.task or self.task.done()):
       self.state = 'loading'
+      self.diag = {}
       self.task = asyncio.create_task(self.refresh(http))
 
   async def close(self):

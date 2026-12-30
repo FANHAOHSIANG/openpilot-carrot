@@ -185,6 +185,17 @@ def snapshot(app, req, broker=None, owner=None):
   if prefer_mac and broker:
     state, objects = broker.view(owner, req['visionMode'])
     result.update(visionSource='mac' if objects else 'c4', macState=state)
+  if prefer_mac and req.get('macProbe130') is True:
+    # Maintain the paired Mac lease above. Android handles local recognition
+    # while Mac is unavailable, so do not renew this viewer's C4 workload.
+    if not objects:
+      if result.get('macState') == 'busy' and getattr(broker, 'hold130', ''):
+        result['macHold130'] = broker.hold130
+      return dict(result, status='ok', visionSource=None, macState=result.get('macState', 'unavailable'))
+    # Empty detections are still a live Mac sample. Only the requested
+    # auxiliary space/lamps pass below needs the cockpit worker.
+    if not space:
+      return dict(result, status='ok', **objects)
   if objects:
     viewer.watch(params, space=space, auxiliary=True)
   else:
