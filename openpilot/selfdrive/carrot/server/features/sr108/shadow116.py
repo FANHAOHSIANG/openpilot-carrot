@@ -122,7 +122,7 @@ class Shadow116:
       if j not in self.arcs:
         self.arcs[j] = bends(p.geometry, step, p.steps[j+1]['at']) if j+1 < len(p.steps) else []
       ego = (car.vEgo if car is not None else fix.speed)*3.6
-      review = preview(dist, limit, post, self.arcs[j], config, ego)
+      review = preview(dist, limit, post, self.arcs[j], self.pre.settings(config), ego)
       if (review and 0 <= now-fix.stamp < .8 and 0 < fix.accuracy <= 5 and
           (car is None or (car.canValid and not car.canTimeout and str(car.gearShifter) == 'drive'
                            and abs(car.vEgo-fix.speed) <= 4))):

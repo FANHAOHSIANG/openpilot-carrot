@@ -281,6 +281,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"ModelPathIndicator", {PERSISTENT, BOOL, "0"}},
     {"AutoTurnControlSpeedTurn", {PERSISTENT, INT, "20"}},
     {"AutoTurnControlAdaptiveSpeed", {PERSISTENT, BOOL, "0"}},
+    {"PreSpeedGapPercent", {PERSISTENT, INT, "20"}},
     {"SROfflineExitPre", {PERSISTENT, BOOL, "0"}},
     {"SR116RampLead", {PERSISTENT, INT, "2"}},
     {"SR116RampSpeed", {PERSISTENT, INT, "0"}},

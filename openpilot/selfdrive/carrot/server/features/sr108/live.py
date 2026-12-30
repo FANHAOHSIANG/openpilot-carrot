@@ -183,9 +183,6 @@ def main():
   while not auto or (parent != 1 and os.getppid() == parent):
     started = time.monotonic()
     try:
-      if started >= refresh:
-        config = read_config(params, extra)
-        refresh = started + 5.
       first = {}
       sample = []
       def fetch(token):
@@ -204,6 +201,9 @@ def main():
       report, _ = observer.poll(fetch, capture)
       if auto and not first:
         return
+      if started >= refresh:
+        config = read_config(params, extra, review=observer.ramp_pre, sm=sm)
+        refresh = started + 5.
       if auto:
         stamp = sample[0].stamp if sample and sample[0] else None
         if report['status'] not in ('paired', 'command_only') or last_generation != first.get('generation'):

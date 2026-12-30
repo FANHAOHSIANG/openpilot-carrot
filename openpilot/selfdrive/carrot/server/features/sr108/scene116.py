@@ -14,6 +14,16 @@ def instruments(sm, now):
   # The offline observer pauses for external navigation. Report the actual
   # winner independently, without copying free-form diagnostic strings.
   man = current('carrotMan', .35)
+  if man and getattr(man, 'preDiag', None) is not None:
+    try:
+      from openpilot.selfdrive.carrot.pre_diagnostics import read_diag
+      diag = read_diag(man)
+      if diag:
+        data['preDiag'] = diag
+        # Account for the HUD scene cache as well as time in transit.
+        data['_diagUntil'] = sm.logMonoTime['carrotMan']*1e-9 + .35
+    except Exception:
+      pass  # Old or malformed diagnostics cannot hide valid meters.
   if man and man.desiredSource:
     source = str(man.desiredSource)
     data['selected'] = source if source in ('pre', 'road', 'route', 'vturn', 'atc', 'atc2', 'turn', 'cam', 'bump') else 'other'
@@ -136,6 +146,15 @@ def snapshot(app, req, broker=None, owner=None):
     try:
       meters = reader()
       if isinstance(meters, dict):
+        if '_diagUntil' in meters:
+          meters = meters.copy()
+          remaining = min(350, int((meters.pop('_diagUntil')-time.monotonic())*1000))
+          meters['selectedMs'] = max(0, remaining)
+          if remaining > 0:
+            meters['preDiagMs'] = remaining
+          else:
+            for field in ('preDiag', 'selected', 'preHud'):
+              meters.pop(field, None)
         json.dumps(meters, allow_nan=False)
         result['meters'] = meters
     except Exception:

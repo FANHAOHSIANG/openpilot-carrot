@@ -2,12 +2,15 @@
 from dataclasses import dataclass
 import math
 
-from openpilot.selfdrive.carrot.pre_advisory_guard import GAP_LIMIT, GAP_REJECTED, NO_LIMIT_KPH, PreAdvisoryGuard
+from openpilot.selfdrive.carrot.pre_advisory_guard import (
+  GAP_KEY, GAP_REJECTED, NO_LIMIT_KPH, PreAdvisoryGuard, normalized_gap_percent,
+)
 from openpilot.selfdrive.carrot.ramp_speed import calculate_current_speed, map_fork_speed
 
 
 def envelope(distance, main, limit, curves, config, ego):
   """Apply the official fork constraint at the ramp nose and the posted limit at the entry."""
+  percent = normalized_gap_percent(config.get(GAP_KEY))
   lead = config.get('SR116RampLead', 0)
   ceiling = config.get('SR116RampSpeed', 0)
   if type(lead) is not int or not 0 <= lead <= 3 or type(ceiling) is not int or not 0 <= ceiling <= 120 or ceiling % 10:
@@ -51,7 +54,7 @@ def envelope(distance, main, limit, curves, config, ego):
   return dict(entryM=round(distance), limit=limit, forkKph=round(fork, 1), cap=round(min(main, cap), 1),
               rawKph=cap,
               lower=round(cap, 1) < min(main, round(ego, 1)) if lead else cap < min(main, ego),
-              wideGap=ego-cap > GAP_LIMIT*ego + 1.e-9,
+              wideGap=ego-cap > percent/100*ego + 1.e-9,
               basis=basis, curveKph=round(apex[2]) if apex else None, curveM=round(apex[1]) if apex else None)
 
 
@@ -80,10 +83,26 @@ class ExitFix:
 
 class RampPre:
   """One guarded comparison stream per session. Never feeds back into another speed source."""
-  def __init__(self):
-    self.guard = PreAdvisoryGuard()
+  def __init__(self, percent=None):
+    self.guard = PreAdvisoryGuard(percent=percent)
+    self.percent = self.guard.percent if percent is not None else None
     self.blocked_at = self.pending = self.confirmed = None
     self.count = 0
+
+  def bind(self, percent):
+    # Freeze only the PRE gap for this observer. Refreshes of unrelated settings,
+    # GPS interruptions and new exit confirmations must not reset its latch.
+    if self.percent is None:
+      if self.guard.session is None and self.guard.percent != normalized_gap_percent(percent):
+        self.guard = PreAdvisoryGuard(percent=percent)
+      self.percent = self.guard.percent
+    return self.percent
+
+  def settings(self, config):
+    percent = self.bind(config.get(GAP_KEY))
+    if config.get(GAP_KEY) == percent:
+      return config
+    return {**config, GAP_KEY: percent}
 
   def interrupt(self):
     # Loss of GPS or route agreement cancels confirmation, never the protection.
@@ -136,7 +155,7 @@ class RampPre:
       self.confirmed = fix
       self.blocked_at = None
       self.interrupt()
-      self.guard = PreAdvisoryGuard()  # SR review only. Recheck even this first target.
+      self.guard = PreAdvisoryGuard(percent=self.guard.percent)  # Recheck the first target at the new exit.
     # Screen rounding must not authorize a value outside the gap in either precision.
     review = review.copy()
     proposal = min(review['cap'], review.pop('rawKph', review['cap']))

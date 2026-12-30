@@ -318,7 +318,8 @@ class CarrotServ:
     self.carrot_navi_off_route = False
     self.carrot_navi_traffic_active = False
     self.carrot_navi_control = None
-    self.exit_schedule = ExitSchedule()
+    from openpilot.selfdrive.carrot.pre_advisory_guard import read_gap_percent
+    self.exit_schedule = ExitSchedule(read_gap_percent(self.params))
     self.sr_exit = None
 
     self.debugText = ""
@@ -2186,7 +2187,7 @@ class CarrotServ:
     if getattr(self, "sr_exit_enabled", False) and self.autoNaviSpeedCtrlMode > 0 and not self.external_navigation_active:
       if self.sr_exit is None:
         from openpilot.selfdrive.carrot.sr_exit_pre import SRExit
-        self.sr_exit = SRExit()
+        self.sr_exit = SRExit(self.exit_schedule.guard.percent)
       pre_speed = self.sr_exit.update(sm, gps_service, time.monotonic_ns(), self.autoNaviSpeedDecelRate, self.autoTurnControlTurnEnd)
       if self.sr_exit.distance:
         self.debugText += f" sr_exit={self.sr_exit.distance}m/{self.sr_exit.reason}"
@@ -2252,6 +2253,11 @@ class CarrotServ:
     msg.carrotMan.desiredSource = source
     from openpilot.selfdrive.carrot.pre_display import publish_pre
     publish_pre(self, msg.carrotMan, v_ego_kph)
+    try:
+      from openpilot.selfdrive.carrot.pre_diagnostics import publish_diag
+      publish_diag(self, msg.carrotMan, sm, pre_speed)
+    except Exception:
+      pass  # Diagnostics cannot interrupt normal publication, including older cereal builds.
     msg.carrotMan.atcFixedTargetKph = self.autoTurnControlSpeedTurn
     msg.carrotMan.atcCurveCandidateKph = self.atc_curve_speed[3] if self.atc_curve_speed else 0.0
     msg.carrotMan.atcAdaptiveTargetKph = self.atc_adaptive_target

@@ -9,8 +9,41 @@ import math
 from openpilot.selfdrive.carrot.exit_pre import ExitPre
 
 NO_LIMIT_KPH = 250.0
-GAP_LIMIT = 0.17
-GAP_REJECTED = 'gap_over_17pct'
+DEFAULT_GAP_PERCENT = 20
+MIN_GAP_PERCENT = 10
+MAX_GAP_PERCENT = 20
+GAP_LIMIT = DEFAULT_GAP_PERCENT / 100  # default for standalone preview callers
+GAP_REJECTED = 'gap_over_limit'
+GAP_KEY = 'PreSpeedGapPercent'
+
+
+def normalized_gap_percent(value):
+  # Only an unset key gets the default. Corrupt settings take the strictest threshold.
+  if value is None:
+    return DEFAULT_GAP_PERCENT
+  if isinstance(value, bytes):
+    if not value.isdigit():
+      return MIN_GAP_PERCENT
+    value = value.decode('ascii')
+  if isinstance(value, str) and len(value) == 2 and value.isascii() and value.isdigit():
+    value = int(value)
+  if type(value) is int and MIN_GAP_PERCENT <= value <= MAX_GAP_PERCENT:
+    return value
+  return MIN_GAP_PERCENT
+
+
+def read_gap_percent(params):
+  # Snapshot at service start, never on a control tick. Typed Params.get() can
+  # map both a malformed integer and an absent key to None. Distinguish them.
+  try:
+    if callable(getattr(params, 'get_param_path', None)):
+      with open(params.get_param_path(GAP_KEY), 'rb') as f:
+        return normalized_gap_percent(f.read(16))
+    return normalized_gap_percent(params.get(GAP_KEY))
+  except FileNotFoundError:
+    return DEFAULT_GAP_PERCENT
+  except Exception:
+    return MIN_GAP_PERCENT
 
 
 def _speed(value):
@@ -18,9 +51,11 @@ def _speed(value):
 
 
 class PreAdvisoryGuard:
-  def __init__(self):
+  def __init__(self, percent=DEFAULT_GAP_PERCENT):
+    self.percent = normalized_gap_percent(percent)
     self.session = None
     self.blocked = False
+    self.rejected_pair = None  # read-only diagnostic, never consulted by admit()
     self.reason = 'inactive'
 
   def select(self, session, ego_kph, native, shared, *, ramp=None):
@@ -36,6 +71,7 @@ class PreAdvisoryGuard:
       return NO_LIMIT_KPH
     if session != self.session:
       self.session, self.blocked = session, False
+      self.rejected_pair = None
     if not _speed(target_kph) or not 10 <= target_kph < NO_LIMIT_KPH:
       self.reason = 'inactive'
       return NO_LIMIT_KPH
@@ -45,9 +81,10 @@ class PreAdvisoryGuard:
     if not _speed(ego_kph) or ego_kph <= 0:
       self.reason = 'ego_unavailable'
       return NO_LIMIT_KPH
-    if abs(target_kph - ego_kph) > GAP_LIMIT * ego_kph + 1e-9:
+    if abs(target_kph - ego_kph) > self.percent / 100 * ego_kph + 1e-9:
       self.blocked = True
       self.reason = GAP_REJECTED
+      self.rejected_pair = (ego_kph, target_kph)
       return NO_LIMIT_KPH
     self.reason = 'within_gap'
     return float(target_kph)
@@ -64,9 +101,9 @@ class ExitSchedule:
   DOWN_PER_SEC = 3.0
   UP_PER_SEC = 2.0
 
-  def __init__(self):
+  def __init__(self, percent=DEFAULT_GAP_PERCENT):
     self.tracker = RouteExit()
-    self.guard = PreAdvisoryGuard()
+    self.guard = PreAdvisoryGuard(percent)
     self.reason = 'inactive'
     self.clear_rate()
 

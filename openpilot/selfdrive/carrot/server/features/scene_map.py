@@ -144,7 +144,7 @@ class PoseReader:
             from openpilot.common.params import Params
             params = Params()
             if params.get_int('AutoNaviSpeedCtrlMode') > 0:
-              config = read_config(params)
+              config = read_config(params, review=review.pre, sm=sm)
           except (ImportError, ValueError, RuntimeError, TypeError, OSError):
             pass
         # A fresh lower native target takes priority even when another gate vetoes it.

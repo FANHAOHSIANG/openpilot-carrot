@@ -62,6 +62,33 @@ struct CarrotMan @0x81c2f05a394cf4af {
 	externalRouteActive @47 : Bool; # connected Carrot TBT/route owner; excludes Waze speed-only input
 	vehicleNaviAtcActive @48 : Bool; # current ATC guidance comes from stock navigation
 	preHud @49 :PreHud; # present only when the published cap is PRE
+	preDiag @50 :PreDiag; # read-only PRE decision record, separate from the selected HUD
+	struct PreDiag {
+		v @0 :UInt8; # zero = absent, 1 = complete
+		source @1 :Text;
+		reason @2 :Text;
+		selected @3 :Text;
+		enabled @4 :Bool; # SR offline exit flag
+		mode @5 :UInt8;
+		longState @6 :UInt8; # 0 unknown, 1 inactive, 2 active
+		# 65535 = unavailable. Dm = decimetres, Bp = 0.01 percentage point.
+		egoKph @7 :UInt16 = 65535;
+		distanceM @8 :UInt16 = 65535;
+		routeM @9 :UInt16 = 65535;
+		targetKph @10 :UInt16 = 65535;
+		proposalKph @11 :UInt16 = 65535;
+		mainKph @12 :UInt16 = 65535;
+		capKph @13 :UInt16 = 65535;
+		desiredKph @14 :UInt16 = 65535;
+		lateralDm @15 :UInt16 = 65535;
+		gpsAccDm @16 :UInt16 = 65535;
+		gpsAgeMs @17 :UInt16 = 65535;
+		headingDeg @18 :UInt16 = 65535;
+		count @19 :UInt16 = 65535;
+		gapBp @20 :UInt16 = 65535;
+		limitBp @21 :UInt16 = 65535;
+		latchedGapBp @22 :UInt16 = 65535;
+	}
 	struct PreHud {
 		source @0 :Text; # sr or amap
 		distanceM @1 :UInt16;

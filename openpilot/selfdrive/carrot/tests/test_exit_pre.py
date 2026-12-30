@@ -94,6 +94,8 @@ def test_service_next_exit_can_win_and_immediately_withdraw(monkeypatch):
   class Params:
     def __init__(self, *_args): pass
     def get(self, key):
+      if key == 'PreSpeedGapPercent':
+        return None
       return str({'AutoNaviSpeedCtrlMode': 1, 'AutoNaviSpeedSafetyFactor': 100}.get(key, 0))
     def get_int(self, key): return int(self.get(key))
     def get_float(self, key): return float(self.get(key))
@@ -163,14 +165,14 @@ def test_current_non_exit_vetoes_even_a_valid_next_exit(turn):
 
 
 def test_gap_latch_uses_latest_vehicle_speed_between_navigation_messages():
-  policy = ExitSchedule()
+  policy = ExitSchedule(percent=17)
   for i in range(3):
     sm = sample(i)
     scheduled(policy, sm)
   assert scheduled(policy, sm, tick_ms=50) == pytest.approx(107.85)
   sm['carState'].vEgo = 110/3.6
   assert scheduled(policy, sm, tick_ms=100) == 250
-  assert policy.reason == 'gap_over_17pct'
+  assert policy.reason == 'gap_over_limit'
   assert scheduled(policy, sample(3)) == 250
   assert policy.reason == 'session_latched'
 

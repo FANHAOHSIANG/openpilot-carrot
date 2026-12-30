@@ -404,11 +404,37 @@ def shadow_setting_writable(params) -> bool:
     return False
 
 
+def pre_speed_gap_percent(value: Any) -> int:
+  # Reject invalid requests before numeric clamping or integer rounding.
+  if isinstance(value, str) and value.isascii() and value.isdigit() and len(value) == 2:
+    value = int(value)
+  if type(value) is not int or not 10 <= value <= 20:
+    raise ValueError("PRE speed gap must be an integer from 10 to 20 percent")
+  return value
+
+
+def pre_speed_gap_writable(params) -> bool:
+  # Require both manager flags. A missing signal or forced offroad is not parked.
+  try:
+    offroad = params.get("IsOffroad")
+    return (offroad is True or offroad == b"1" or offroad == "1") and shadow_setting_writable(params)
+  except Exception:
+    return False
+
+
 def set_param_value(name: str, value: Any, p: Optional[Dict[str, Any]] = None) -> None:
   from .hud_effect_settings import validate_hud_effect_update
   validate_hud_effect_update(name, value, get_param_values)
   if name in INTERNAL_SESSION_PARAMS:
     raise ValueError(f"{name} is controlled internally")
+  if name == "PreSpeedGapPercent":
+    percent = pre_speed_gap_percent(value)
+    params = Params() if HAS_PARAMS else None
+    if params is None or not pre_speed_gap_writable(params):
+      raise PermissionError("Park and go offroad before changing PRE speed gap")
+    # Require the typed key. Never fall back to memory or an unregistered file.
+    params.put_int(name, percent)
+    return
   if not HAS_PARAMS:
     _mem_store[name] = str(value)
     return

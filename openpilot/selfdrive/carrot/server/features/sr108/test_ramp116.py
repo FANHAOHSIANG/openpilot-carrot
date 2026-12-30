@@ -123,7 +123,7 @@ class PreSelectionTest(unittest.TestCase):
     self.assertEqual(pre.choose('s', 75., a, source='amap')['preKph'], 70.5)
     self.assertIsNone(pre.choose('s', 75., a, source='offline', native=70))
     self.assertIsNone(pre.choose('s', 75., None, source='amap'))
-    self.assertEqual(pre.choose('s', 75., a, source='amap', native=40)['decision'], 'gap_over_17pct')
+    self.assertEqual(pre.choose('s', 75., a, source='amap', native=40)['decision'], 'gap_over_limit')
     self.assertEqual(pre.choose('s', 75., a, source='amap')['decision'], 'session_latched')
     self.assertEqual(pre.choose('next', 75., a, source='offline')['preKph'], 70.5)
 
@@ -198,7 +198,7 @@ class RampWindowTest(unittest.TestCase):
   def test_only_confirmed_later_exit_can_recover(self):
     for source in ('offline', 'amap'):
       self.setUp()
-      self.assertEqual(self.sample(source=source)['decision'], 'gap_over_17pct')
+      self.assertEqual(self.sample(source=source)['decision'], 'gap_over_limit')
       first = self.later(0, source=source)
       self.assertEqual(first['decision'], 'checking_exit')
       self.assertIsNone(first['preKph'])
@@ -225,10 +225,11 @@ class RampWindowTest(unittest.TestCase):
     self.assertIsNone(self.later(4)['preKph'])
 
   def test_guard_rechecks_native_at_new_exit(self):
+    self.pre.bind(17)
     self.sample()
     self.later(0)
     self.later(1)
-    self.assertEqual(self.later(2, native=82.99)['decision'], 'gap_over_17pct')
+    self.assertEqual(self.later(2, native=82.99)['decision'], 'gap_over_limit')
     self.assertIsNone(self.later(3, native=85.)['preKph'])
 
   def test_window_ceiling_and_priority(self):
@@ -251,18 +252,66 @@ class RampWindowTest(unittest.TestCase):
     self.assertEqual(self.pre.choose('s', 90., calc(220, **s), source='amap', native=82.)['preKph'], 82.)
 
   def test_gap_cannot_be_rounded_away(self):
-    a = dict(entryM=100, cap=83., rawKph=82.999, lower=True)
+    a = dict(entryM=100, cap=80., rawKph=79.999, lower=True)
     result = self.pre.choose('s', 100., a, source='offline')
-    self.assertEqual(result['decision'], 'gap_over_17pct')
+    self.assertEqual(result['decision'], 'gap_over_limit')
     self.assertNotIn('rawKph', result)
     self.assertIsNone(result['preKph'])
+
+  def test_preview_gap_matches_selected_limit_for_both_sources(self):
+    from openpilot.selfdrive.carrot.ramp_pre import RampPre
+    from .live import Fix
+    from .shadow116 import Shadow116
+    r = plan()
+    fix = Fix(r['path'][3], 5., 3., 0., 100./3.6)
+    for percent, reject in [(10, True), (17, True), (20, False)]:
+      config = dict(CONFIG, PreSpeedGapPercent=percent)
+      a = preview(200, 110, 50, [], config, 100.)
+      self.assertEqual(a['wideGap'], reject)
+      pre = RampPre(percent=percent)
+      amap = pre.choose('s', 100., a, source='amap', native=82.)
+      self.assertEqual(amap['wideGap'], reject)
+      shadow = Shadow116(r, 1)
+      offline = shadow.evaluate(3, 0, fix, 5., config)['rampPreview']
+      self.assertEqual(offline['wideGap'], reject)
+      self.assertEqual(offline['decision'], 'gap_over_limit' if reject else 'lower')
+      self.assertEqual(shadow.pre.bind(20), percent)
+      self.assertEqual(shadow.pre.guard.blocked, reject)
+
+  def test_active_gap_is_fresh_and_frozen(self):
+    from unittest.mock import patch
+    from .ramp116 import _active_gap, read_config
+    class SM(dict):
+      pass
+    diag = NS(v=1, limitBp=1700)
+    sm = SM(carrotMan=NS(preDiag=diag))
+    sm.alive = sm.valid = {'carrotMan': True}
+    sm.logMonoTime = {'carrotMan': 1_000_000_000}
+    self.assertEqual(_active_gap(sm, 1.1), 17)
+    for invalid in (950, 1001, 2050, True, None):
+      diag.limitBp = invalid
+      self.assertIsNone(_active_gap(sm, 1.1))
+    diag.limitBp = 1700
+    self.assertIsNone(_active_gap(sm, 1.4))
+    params = NS(get_int=lambda k: 0, get=lambda k, return_default: 0)
+    with patch(__package__+'.ramp116.time.monotonic', return_value=1.1):
+      self.assertEqual(read_config(params, review=self.pre, sm=sm)['PreSpeedGapPercent'], 17)
+      self.assertEqual(self.sample(cap=82.)['decision'], 'gap_over_limit')
+      diag.limitBp = 2000
+      self.assertEqual(read_config(params, review=self.pre, sm=sm)['PreSpeedGapPercent'], 17)
+      self.assertIsNone(self.sample(cap=90.)['preKph'])
 
   def test_absent_values_and_explicit_zero(self):
     from .ramp116 import read_config
     values = {}
-    defaults = dict(SR116RampLead=2, SR116RampSpeed=0)
+    defaults = dict(SR116RampLead=2, SR116RampSpeed=0, PreSpeedGapPercent=20)
     params = NS(get_int=lambda k: CONFIG.get(k, 0),
-                get=lambda k, return_default: values.get(k, defaults[k] if return_default else None))
+                get=lambda k, return_default=False: values.get(k, defaults[k] if return_default else None))
+    self.assertEqual(read_config(params)['PreSpeedGapPercent'], 20)
+    values['PreSpeedGapPercent'] = 14
+    self.assertEqual(read_config(params, review=self.pre)['PreSpeedGapPercent'], 14)
+    values['PreSpeedGapPercent'] = 20
+    self.assertEqual(read_config(params, review=self.pre)['PreSpeedGapPercent'], 14)
     self.assertEqual(read_config(params)['SR116RampLead'], 2)
     values.update(SR116RampLead=0, SR116RampSpeed=40)
     offline = read_config(params, ('MapTurnSpeedFactor',))
