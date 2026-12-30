@@ -1943,7 +1943,7 @@
       "group": "PRE 속도 차이 보호",
       "name": "PreSpeedGapPercent",
       "title": "PRE 속도 차이 한도",
-      "descr": "고덕 및 SR 오프라인 공통. 기본 20%, 범위 10~20%. PRE 제안 속도와 현재 속도의 차이가 현재 속도의 설정 비율을 넘으면 고덕은 해당 연결에서, SR 오프라인은 해당 경로에서 PRE가 차단됩니다. 주차 후 오프로드 상태에서만 변경하세요. C4 서비스 재시작 후 적용되며 현재 차단은 해제되지 않습니다. 폐쇄 구간 시험용.",
+      "descr": "고덕 및 SR 오프라인 공통. 기본 20%, 범위 10~20%. 현재 속도 대비 PRE 제안 속도 차이가 설정 비율을 넘으면 고덕은 같은 연결에서, SR 오프라인은 같은 경로에서 PRE 차단. 주차 후 오프로드 상태에서만 변경 가능. C4 서비스 재시작 후 적용. 설정 변경으로 현재 차단이 해제되지 않음. 폐쇄 구간 시험용.",
       "egroup": "PRE speed gap protection",
       "etitle": "PRE speed gap limit",
       "edescr": "Shared by AMap and SR offline. Default 20%, range 10–20%. If the difference between the PRE proposal and current speed exceeds this percentage of current speed, PRE stays blocked for this AMap connection or this SR offline route. Change only when parked and offroad. Applies after the C4 service restarts and does not clear a block. Closed-course testing only.",
