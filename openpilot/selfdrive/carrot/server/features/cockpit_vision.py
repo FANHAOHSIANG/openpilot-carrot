@@ -4,19 +4,39 @@ import json
 import logging
 import os
 import sys
+import tempfile
 import time
 from pathlib import Path
 
 DEMAND = Path('/dev/shm/carrot-cockpit-viewer')
 SPACE = DEMAND.with_name('carrot-sr-space-viewer')
 IDLE = 4.
+HEALTH = DEMAND.with_name('carrot-sr-vision-health.json')
+ROAD_READY = DEMAND.with_name('carrot-sr-road-ready.json')
+
+
+def atomic_text(path, data):
+  # The reader runs in a different process. Never expose a truncated lease.
+  out = tempfile.NamedTemporaryFile('w', dir=path.parent, delete=False)
+  tmp = Path(out.name)
+  try:
+    with out:
+      out.write(data)
+    tmp.replace(path)
+  finally:
+    tmp.unlink(missing_ok=True)
+
+
+def active(path):
+  try:
+    stamp = float(path.read_text())
+    return 0 <= time.monotonic() - stamp < IDLE
+  except (OSError, ValueError):
+    return False
 
 
 def space_wanted(params):
-  try:
-    return 0 <= time.monotonic() - float(SPACE.read_text()) < IDLE and wanted(params)
-  except (OSError, ValueError):
-    return False
+  return active(SPACE) and wanted(params)
 
 
 def allowed(params):
@@ -28,13 +48,17 @@ class Vision:
   def __init__(self):
     self.next_check = self.next_space = self.retry = 0.
     self.child = self.start = None
+    self.last_demand = None
+    self.resumed = False
+    self.next_stats = 0.
+    self.stats = None
 
   def watch(self, params, *, space=False):
     now = time.monotonic()
     if space and now >= self.next_space and allowed(params):
       self.next_space = now + 1.
       try:
-        SPACE.write_text(str(now))
+        atomic_text(SPACE, str(now))
       except OSError:
         pass
     if now < self.next_check:
@@ -43,14 +67,45 @@ class Vision:
     if not allowed(params):
       return
     try:
-      DEMAND.write_text(str(now))
+      atomic_text(DEMAND, str(now))
     except OSError:
       return
+    # A clean idle stop is not a crash. The old process may still be
+    # exiting on the first poll after the gap; remember the gap until exit.
+    if self.last_demand is not None and now-self.last_demand >= IDLE:
+      self.resumed = True
+    if self.resumed and self.child is not None and self.child.returncode == 0:
+      self.retry = now
+    self.last_demand = now
     if now >= self.retry and (not self.start or self.start.done()) and (not self.child or self.child.returncode is not None):
+      self.resumed = False
       self.retry = now + 15.
       self.start = asyncio.create_task(self.launch())
 
+  def diagnostics(self):
+    # Optional counters on the already paired SR channel only. Never forward
+    # file contents or unbounded values, and never use them to extend a TTL.
+    now = time.monotonic()
+    if now < self.next_stats:
+      return self.stats
+    self.next_stats, self.stats = now + 1., None
+    try:
+      with HEALTH.open() as f:
+        row = json.loads(f.read(512))
+      if not 0 <= time.monotonic()-row['stamp'] < 3.:
+        return None
+      state = row['state']
+      if state not in ('cpu_sample', 'cooldown', 'busy', 'published', 'write_failed', 'misses', 'late'):
+        return None
+      counts = {k: row[k] for k in ('road', 'wide', 'paired', 'late', 'misses', 'faults')}
+      if all(type(v) is int and 0 <= v < 2**53 for v in counts.values()):
+        self.stats = dict(counts, state=state)
+    except (OSError, KeyError, TypeError, ValueError):
+      pass
+    return self.stats
+
   async def launch(self):
+    self.child = None
     try:
       self.child = await asyncio.create_subprocess_exec(sys.executable, '-m', __name__)
     except OSError:
@@ -71,16 +126,72 @@ class Vision:
 
 
 def wanted(params):
-  try:
-    return 0 <= time.monotonic() - float(DEMAND.read_text()) < IDLE and allowed(params)
-  except (OSError, ValueError):
-    return False
+  return active(DEMAND) and allowed(params)
 
 
 def publish(path, row):
-  tmp = path.with_suffix('.tmp')
-  tmp.write_text(json.dumps(row, allow_nan=False, separators=(',', ':')))
-  tmp.replace(path)
+  atomic_text(path, json.dumps(row, allow_nan=False, separators=(',', ':')))
+
+
+class StreamStats:
+  """One small, local, replace-only health record. No images, tracks or locations."""
+  def __init__(self):
+    self.next_write = 0.
+    self.counts = dict(road=0, wide=0, paired=0, late=0, misses=0, faults=0)
+
+  def note(self, state, sources=()):
+    if state == 'published':
+      for lens in ('road', 'wide'):
+        self.counts[lens] += int(lens in sources)
+      self.counts['paired'] += int('road' in sources and 'wide' in sources)
+    elif state in ('late', 'misses'):
+      self.counts[state] += 1
+    now = time.monotonic()
+    if now >= self.next_write:
+      self.next_write = now + 1.
+      try:
+        publish(HEALTH, dict(stamp=now, state=state, **self.counts))
+      except OSError:
+        pass
+
+
+def per_camera(lens, stats, callback, *args):
+  # One transient camera / decoder error must not kill the other lens.
+  try:
+    return callback(*args)
+  except Exception:
+    stats.counts['faults'] += 1
+    if stats.counts['faults'] in (1, 10) or stats.counts['faults'] % 100 == 0:
+      logging.exception('SR camera sample skipped: %s', lens.name)
+    return None
+
+
+def road_ready(frame, objects, now):
+  # The SR-only fallback carries no signal colour, auxiliary hints or saved
+  # tracks. Keep both exposure clocks, never stamp the time inference ended.
+  # After one SR poll period, make the first result available without
+  # replacing the merged scene used by other displays.
+  if frame.name == 'road' and .135 <= now-frame.stamp < .65:
+    publish(ROAD_READY, dict(eof=round(frame.stamp*1e9), bootEof=frame.boot_eof, objects=objects[:24]))
+
+
+def camera_budget(sm, budget, now):
+  if not sm.valid['deviceState']:
+    return 'cpu_sample'
+  usage, stamp = sm['deviceState'].cpuUsagePercent, sm.logMonoTime['deviceState'] * 1e-9
+  if not (budget.cores and max(budget.cores) < len(usage) and 0 <= now-stamp < 1.5 and
+          all(0 <= usage[c] <= 100 for c in budget.cores)):
+    return 'cpu_sample'
+  idle = sum(100-usage[c] for c in budget.cores)
+  if not budget.available(usage, stamp, now):
+    return 'busy' if idle <= 50 else 'cooldown'
+  return 'spare' if idle > 110 else 'objects'
+
+
+def finish_cycle(budget, detector, started, finished):
+  # EfficientDet has its own admission rule. The separate 'cpu' rule is
+  # the longer YOLOX cooldown and was leaving gaps even at low load.
+  budget.completed(detector.detector.last_backend, started, finished)
 
 
 def mixed_lamp(image, box):
@@ -301,41 +412,65 @@ def main():
             for name, stream in (('road', VisionStreamType.VISION_STREAM_ROAD), ('wide', VisionStreamType.VISION_STREAM_WIDE_ROAD))]
   for lens in lenses:
     lens.parking = parking
+  stats, optional_after = StreamStats(), 0.
   while wanted(params):
     time.sleep(.2)
+    if not wanted(params):
+      break
     sm.update(0)
     now = time.monotonic()
-    occupancy.poll(now, viewer=space_wanted(params))
-    if not sm.valid['deviceState'] or not budget.available(sm['deviceState'].cpuUsagePercent, sm.logMonoTime['deviceState'] * 1e-9, now):
-      occupancy.spare = False
+    space = space_wanted(params)
+    occupancy.poll(now, viewer=space)
+    slot = camera_budget(sm, budget, now)
+    if slot not in ('objects', 'spare'):
+      occupancy.admitted = occupancy.spare = False
       night.reset()
+      stats.note(slot)
       continue
-    occupancy.admitted = budget.spare(sm['deviceState'].cpuUsagePercent, sm.logMonoTime['deviceState'] * 1e-9, now)
-    detector.spare = occupancy.admitted and sum(100-sm['deviceState'].cpuUsagePercent[i] for i in cores) > 110
-    occupancy.spare = detector.spare and space_wanted(params)
+    detector.spare = slot == 'spare' and now >= optional_after
+    occupancy.admitted = occupancy.spare = detector.spare and space
     parking.tick(sm, now)
     # Acquire both images before inference. combine() rejects pairs over 80 ms apart.
     lenses[0].night_hints = detector.spare
-    frames = [(lens, lens.capture(sm, occupancy)) for lens in lenses]
+    frames = [(lens, per_camera(lens, stats, lens.capture, sm, occupancy)) for lens in lenses]
     observations = []
     for lens, frame in frames:
-      if frame is None or not wanted(params) or camera_clock() - frame.boot_eof * 1e-9 >= .35:
+      if frame is None or not wanted(params) or not 0 <= camera_clock()-frame.boot_eof*1e-9 < .35:
         continue
       parking.observe(frame.parking, frame.stamp, time.monotonic())
-      observations.append((frame, *lens.classify(frame, detector)))
-      if lens.name == 'road':
-        publish(preview.PACKET, dict(lens='road', frame=frame.frame, stamp=frame.stamp, eof=frame.boot_eof,
-                                     imageBoxes=preview.live_boxes(frame.boxes), imageSize=frame.size, labels=[]))
+      result = per_camera(lens, stats, lens.classify, frame, detector)
+      if result is None:
+        continue
+      observations.append((frame, *result))
+      if lens.name == 'road' and wanted(params):
+        try:
+          if any(other.name == 'wide' and image is not None for other, image in frames):
+            road_ready(frame, result[0], time.monotonic())
+          publish(preview.PACKET, dict(lens='road', frame=frame.frame, stamp=frame.stamp, eof=frame.boot_eof,
+                                       imageBoxes=preview.live_boxes(frame.boxes), imageSize=frame.size, labels=[]))
+        except (OSError, ValueError, TypeError):
+          stats.counts['faults'] += 1
     if observations and wanted(params):
       packet = scene.combine(observations)
       tracks.annotate(packet, [f for f, _, _ in observations])
       night.annotate(packet, observations)
       if scene.fresh_packet(packet, time.monotonic(), camera_clock()):
-        publish(scene.PACKET, packet)
+        try:
+          publish(scene.PACKET, packet)
+          stats.note('published', packet['sources'])
+        except (OSError, ValueError, TypeError):
+          stats.counts['faults'] += 1
+          stats.note('write_failed')
+      else:
+        stats.note('late')
     else:
       tracks.reset()
       night.reset()
-    budget.completed('cpu', now, time.monotonic())
+      stats.note('misses')
+    finished = time.monotonic()
+    if finished-now >= .18:
+      optional_after = finished + 5.
+    finish_cycle(budget, detector, now, finished)
 
 
 if __name__ == '__main__':
