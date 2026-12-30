@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 
 DEMAND = Path('/dev/shm/carrot-cockpit-viewer')
+AUX = DEMAND.with_name('carrot-sr-aux-viewer')
 SPACE = DEMAND.with_name('carrot-sr-space-viewer')
 IDLE = 4.
 HEALTH = DEMAND.with_name('carrot-sr-vision-health.json')
@@ -46,14 +47,14 @@ def allowed(params):
 
 class Vision:
   def __init__(self):
-    self.next_check = self.next_space = self.retry = 0.
+    self.next_check = self.next_aux = self.next_space = self.retry = 0.
     self.child = self.start = None
     self.last_demand = None
     self.resumed = False
     self.next_stats = 0.
     self.stats = None
 
-  def watch(self, params, *, space=False):
+  def watch(self, params, *, space=False, auxiliary=False):
     now = time.monotonic()
     if space and now >= self.next_space and allowed(params):
       self.next_space = now + 1.
@@ -61,13 +62,16 @@ class Vision:
         atomic_text(SPACE, str(now))
       except OSError:
         pass
-    if now < self.next_check:
+    if now < (self.next_aux if auxiliary else self.next_check):
       return
-    self.next_check = now + 1.
+    if auxiliary:
+      self.next_aux = now + 1.
+    else:
+      self.next_check = now + 1.
     if not allowed(params):
       return
     try:
-      atomic_text(DEMAND, str(now))
+      atomic_text(AUX if auxiliary else DEMAND, str(now))
     except OSError:
       return
     # A clean idle stop is not a crash. The old process may still be
@@ -126,7 +130,7 @@ class Vision:
 
 
 def wanted(params):
-  return active(DEMAND) and allowed(params)
+  return (active(DEMAND) or active(AUX)) and allowed(params)
 
 
 def publish(path, row):
@@ -412,13 +416,20 @@ def main():
             for name, stream in (('road', VisionStreamType.VISION_STREAM_ROAD), ('wide', VisionStreamType.VISION_STREAM_WIDE_ROAD))]
   for lens in lenses:
     lens.parking = parking
-  stats, optional_after = StreamStats(), 0.
+  stats, optional_after, aux_after = StreamStats(), 0., 0.
   while wanted(params):
     time.sleep(.2)
     if not wanted(params):
       break
     sm.update(0)
     now = time.monotonic()
+    # Keep a low-rate ROAD pass for local lamps and available surfaces.
+    # Another cockpit viewer or any fallback request always has precedence.
+    auxiliary = not active(DEMAND)
+    if auxiliary and now < aux_after:
+      continue
+    if auxiliary:
+      aux_after = now + .48
     space = space_wanted(params)
     occupancy.poll(now, viewer=space)
     slot = camera_budget(sm, budget, now)
@@ -432,9 +443,12 @@ def main():
     parking.tick(sm, now)
     # Acquire both images before inference. combine() rejects pairs over 80 ms apart.
     lenses[0].night_hints = detector.spare
-    frames = [(lens, per_camera(lens, stats, lens.capture, sm, occupancy)) for lens in lenses]
+    capture = lenses if not auxiliary or (space and detector.spare) else lenses[:1]
+    frames = [(lens, per_camera(lens, stats, lens.capture, sm, occupancy)) for lens in capture]
     observations = []
     for lens, frame in frames:
+      if auxiliary and lens.name == 'wide':
+        continue  # capture() already offered the optional surface
       if frame is None or not wanted(params) or not 0 <= camera_clock()-frame.boot_eof*1e-9 < .35:
         continue
       parking.observe(frame.parking, frame.stamp, time.monotonic())

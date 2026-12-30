@@ -51,8 +51,9 @@ async def beacon(app):
       transport.close()
 
 
-def agree(client):
+def agree(client, mac_vision=False):
   """P-256 ephemeral ECDH with HKDF-SHA256. Bind both encoded public keys."""
+  info = b'CarrotBridge/SR111/mac116' if mac_vision else b'CarrotBridge/SR111'
   raw = base64.b64decode(client, validate=True)
   if len(raw) != 91:
     raise ValueError('public key')
@@ -71,7 +72,7 @@ def agree(client):
     private = ec.generate_private_key(ec.SECP256R1())
     public = private.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
     material = HKDF(algorithm=hashes.SHA256(), length=32, salt=hashlib.sha256(raw+public).digest(),
-                    info=b'CarrotBridge/SR111').derive(private.exchange(ec.ECDH(), peer))
+                    info=info).derive(private.exchange(ec.ECDH(), peer))
   else:
     peer = ECC.import_key(raw)
     if peer.has_private() or peer.curve != 'NIST P-256':
@@ -79,7 +80,7 @@ def agree(client):
     private = ECC.generate(curve='P-256')
     public = private.public_key().export_key(format='DER')
     material = key_agreement(eph_priv=private, eph_pub=peer,
-      kdf=lambda z: HKDF(z, 32, hashlib.sha256(raw+public).digest(), SHA256, context=b'CarrotBridge/SR111'))
+      kdf=lambda z: HKDF(z, 32, hashlib.sha256(raw+public).digest(), SHA256, context=info))
   return base64.b64encode(public).decode(), material
 
 
@@ -113,7 +114,10 @@ class Pairing:
   def process(self, data, peer):
     now = time.monotonic()
     op = data['op']
-    if op == 'ping':
+    role = data.get('role', 'sr111')
+    if role not in ('sr111', 'mac116'):
+      raise ValueError('role')
+    if op == 'ping' and role == 'sr111':
       challenge = data['nonce']
       if not DIGITS.fullmatch(challenge):
         raise ValueError('nonce')
@@ -128,13 +132,13 @@ class Pairing:
       if self.session or now < self.next_start or self.service.feed.snapshot()['state'] == 'active':
         return {'state':'busy'}
       self.next_start = now + 2
-      public, material = agree(data['public'])
+      public, material = agree(data['public'], role == 'mac116')
       token = secrets.token_hex(16)
-      self.session = dict(id=token, peer=peer, material=material, until=now+8, shown=False)
+      self.session = dict(id=token, role=role, peer=peer, material=material, until=now+8, shown=False)
       asyncio.get_running_loop().call_later(8.1, self.expire, token)
       return {'state':'compare', 'id':token, 'public':public}
     s = self.session
-    if not s or op != 'check' or s['peer'] != peer or data['id'] != s['id']:
+    if not s or op != 'check' or s['role'] != role or s['peer'] != peer or data['id'] != s['id']:
       return {'state':'expired'}
     secret = s['material']
     if not hmac.compare_digest(mac(secret, 'check/'+s['id']), data['proof']):
@@ -144,13 +148,13 @@ class Pairing:
       s.update(until=now+55, shown=True)
       asyncio.get_running_loop().call_later(55.1, self.expire, s['id'])
       self.path.with_name('answer').unlink(missing_ok=True)
-      sr_pair.replace(self.path, json.dumps(dict(id=s['id'], until=s['until'], code=code)).encode())
+      sr_pair.replace(self.path, json.dumps(dict(id=s['id'], until=s['until'], code=code, role=role)).encode())
     try:
       answer = self.path.with_name('answer').read_text()
     except FileNotFoundError:
       return {'state':'pending'}
     if answer == s['id']+'/yes' and self.service.feed.snapshot()['state'] != 'active':
-      sr_pair.replace(self.service.key_path, secret[:16])
+      sr_pair.replace(self.service.mac_key_path if role == 'mac116' else self.service.key_path, secret[:16])
       self.clear()
       return {'state':'allowed', 'proof':mac(secret, 'allowed/'+s['id'])}
     self.clear()

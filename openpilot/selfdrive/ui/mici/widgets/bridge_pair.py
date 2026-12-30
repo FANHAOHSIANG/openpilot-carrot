@@ -60,10 +60,11 @@ class PairPrompt(BigDialogBase):
       width = rl.measure_text_ex(font, text, size, 1).x
       rl.draw_text_ex(font, text, rl.Vector2(rect.x+x-width/2, rect.y+y), size, 1, rl.WHITE)
 
-    label("Pair Carrot Bridge?", w*.5, h*.10, int(min(w/12, h*.14)))
+    mac = self.request.get("role") == "mac116"
+    label("Pair Mac Vision?" if mac else "Pair Carrot Bridge?", w*.5, h*.10, int(min(w/12, h*.14)))
     code = self.request['code']
     label(code[:4]+'  '+code[4:], w*.5, h*.26, int(min(w/7, h*.22)))
-    label("Match code to replace key", w*.5, h*.51, int(min(w/16, h*.105)))
+    label("Share ROAD + WIDE with Mac" if mac else "Match code to replace key", w*.5, h*.51, int(min(w/16, h*.105)))
     self.buttons = []
     for i, name in enumerate(('Deny', 'Allow')):
       x = (.25+.5*i)*w
