@@ -10,6 +10,13 @@ from openpilot.common.jetlink_peer import classify_auto_peer, is_mac_peer, may_p
 LINK_STATUS = Path('/dev/shm/carrot-jetlink.json')
 MODEL_STATUS = Path('/dev/shm/carrot-jetlink-model.json')
 HOST_LABELS = {'jetson': 'jetSON', 'mac': 'MAC'}
+WAIT_TEXT = {
+  'memory': '메모리 부족', 'device': '기기 상태 대기', 'vehicle': '차량 정보 대기',
+  'standstill': '정차 대기', 'park': 'P단 재시도 대기', 'controls': '제어 종료 대기',
+  'host': '호스트 응답 대기', 'identity': '모델 불일치', 'warmup': '내장 모델 준비',
+  'handshake': '추론 연결 중', 'cooldown': '재시도 대기', 'retrying': '영상 재시도 중',
+  'limit': '재시도 한도 도달',
+}
 
 
 def update_badge(value):
@@ -101,6 +108,20 @@ def preparation_text(link, model):
       return '모델 준비 보류'
     return '모델 준비 중'
   if link.get('state') == 'ready' and model:
+    reason = model.get('wait_reason')
+    if isinstance(reason, str) and reason in WAIT_TEXT:
+      text = WAIT_TEXT[reason]
+      memory = model.get('memory_percent')
+      seconds = model.get('retry_in_s')
+      if reason == 'memory' and type(memory) is int and 0 <= memory <= 100:
+        return f'{text} {memory}%'
+      if reason == 'cooldown' and type(seconds) is int and 0 < seconds <= 30:
+        if model.get('retry_cause') == 'memory':
+          return f'메모리 재시도 {seconds}s'
+        if model.get('retry_cause') == 'device':
+          return f'기기 정보 재시도 {seconds}s'
+        return f'{text} {seconds}s'
+      return text
     return '콤마 영상 준비 중' if model.get('warp_preparing') else '모델 전환 대기'
   return ''
 
