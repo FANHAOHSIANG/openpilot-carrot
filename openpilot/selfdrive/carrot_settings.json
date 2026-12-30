@@ -29,6 +29,15 @@
               ]
             },
             {
+              "id": "PRE_SPEED_GAP",
+              "ko": "PRE 속도 차이 보호",
+              "en": "PRE speed gap protection",
+              "zh": "PRE 速差保護",
+              "params": [
+                "PreSpeedGapPercent"
+              ]
+            },
+            {
               "id": "SR_OFFLINE_PRE",
               "ko": "SR 오프라인 출구 감속",
               "en": "SR offline exit speed",
@@ -1931,6 +1940,25 @@
       "risk": "high"
     },
     {
+      "group": "PRE 속도 차이 보호",
+      "name": "PreSpeedGapPercent",
+      "title": "PRE 속도 차이 한도",
+      "descr": "고덕 및 SR 오프라인 공통. 기본 20%, 범위 10~20%. PRE 제안 속도와 현재 속도의 차이가 현재 속도의 설정 비율을 넘으면 고덕은 해당 연결에서, SR 오프라인은 해당 경로에서 PRE가 차단됩니다. 주차 후 오프로드 상태에서만 변경하세요. C4 서비스 재시작 후 적용되며 현재 차단은 해제되지 않습니다. 폐쇄 구간 시험용.",
+      "egroup": "PRE speed gap protection",
+      "etitle": "PRE speed gap limit",
+      "edescr": "Shared by AMap and SR offline. Default 20%, range 10–20%. If the difference between the PRE proposal and current speed exceeds this percentage of current speed, PRE stays blocked for this AMap connection or this SR offline route. Change only when parked and offroad. Applies after the C4 service restarts and does not clear a block. Closed-course testing only.",
+      "cgroup": "PRE 速差保護",
+      "ctitle": "PRE 速差上限",
+      "cdescr": "高德與 SR 離線共用。預設 20%，可調 10～20%。PRE 建議速度與目前車速的差距若超過目前車速的設定比例，高德會鎖定同一次連線的 PRE，SR 離線導航會鎖定同一路線的 PRE。限停車並退出行駛模式後調整，下次 C4 服務重啟後生效，調整不會解除鎖定。限封閉場地測試。",
+      "min": 10,
+      "max": 20,
+      "default": 20,
+      "unit": 1,
+      "display_unit": "percent",
+      "control": "slider",
+      "risk": "high"
+    },
+    {
       "group": "SR 오프라인 출구 감속",
       "name": "SROfflineExitPre",
       "title": "SR 오프라인 출구 감속 (시험)",
@@ -1940,7 +1968,7 @@
       "edescr": "Off by default. Allows longitudinal speed reduction within 800 m of a verified exit on the paired SR route. Requires navigation speed control. Closed-course testing only.",
       "cgroup": "SR 離線導航出口預減速",
       "ctitle": "SR 離線導航出口預減速（測試）",
-      "cdescr": "預設關閉。開啟後會影響實際巡航速度，限封閉場地驗證。須已配對、啟用導航減速與縱向控制。C4 確認離線路線及定位後，距出口 800 公尺內可降低速度上限。超過 17% 速差會鎖定本次路線。請隨時準備接管。",
+      "cdescr": "預設關閉。開啟後會影響實際巡航速度，限封閉場地驗證。須已配對、啟用導航減速與縱向控制。C4 確認離線路線及定位後，距出口 800 公尺內可降低速度上限。速差超過「PRE 速差上限」時，該條離線路線的 PRE 會鎖定。請隨時準備接管。",
       "min": 0,
       "max": 1,
       "default": 0,

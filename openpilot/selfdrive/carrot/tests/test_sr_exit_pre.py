@@ -200,6 +200,8 @@ class Params:
                 AutoTurnControlTurnEnd=6, TurnSpeedControlMode=2, AutoCurveSpeedLowerLimit=30, SROfflineExitPre=1)
 
   def get(self, key):
+    if key == 'PreSpeedGapPercent':
+      return self.values.get(key)
     return str(self.values.get(key, 0))
 
   def get_int(self, key):
@@ -222,6 +224,43 @@ def planner_input():
   return env['_update_carrot_man']
 
 
+@pytest.mark.parametrize('setting, expected', [(None, 20), ('17', 17), (10, 10), (21, 10), ('invalid', 10)])
+def test_service_gap_snapshot(monkeypatch, setting, expected):
+  monkeypatch.setattr(carrot_serv, 'Params', Params)
+  monkeypatch.setitem(Params.values, 'PreSpeedGapPercent', setting)
+  trip = Trip()
+  monkeypatch.setattr(carrot_serv.time, 'monotonic_ns', lambda: round(trip.now*1e9))
+  monkeypatch.setattr(ExitReader, 'sample', lambda self, now: trip.feed.exit_snapshot())
+
+  def start():
+    service = carrot_serv.CarrotServ()
+    assert service.sr_exit is None
+    service._update_gps = lambda *args: 0.
+    service.update_nav_instruction = lambda sm: None
+    service.update_auto_turn = lambda *a, **kw: (250., 'none', 250., 0.)
+    return service
+
+  def first_frame(service, distance, limit):
+    sent = {}
+    pm = NS(send=lambda name, msg: sent.update({name: msg}))
+    service.update_navi('', trip.frame(distance), pm, 250., [], [], 250., 'gpsLocationExternal')
+    assert service.exit_schedule.guard.percent == service.sr_exit.schedule.guard.percent == limit
+    assert sent['carrotMan'].carrotMan.preDiag.limitBp == limit * 100
+
+  service = start()
+  # Offline PRE is created only on demand, and inherits the startup value.
+  monkeypatch.setitem(Params.values, 'PreSpeedGapPercent', 19)
+  first_frame(service, 405, expected)
+  assert service.exit_schedule.guard is not service.sr_exit.schedule.guard
+  # A blocked connection must not block the independent offline route.
+  assert service.exit_schedule.guard.admit('a', 110., 70.) == 250
+  assert service.sr_exit.schedule.guard.admit('a', 110., 105.) == 105
+  service.update_params()
+  assert service.exit_schedule.guard.percent == service.sr_exit.schedule.guard.percent == expected
+  assert service.exit_schedule.guard.admit('a', 110., 105.) == 250
+  first_frame(start(), 390, 19)
+
+
 def test_real_schema_service_to_planner(monkeypatch):
   trip = Trip()
   monkeypatch.setattr(carrot_serv, 'Params', Params)
@@ -241,6 +280,9 @@ def test_real_schema_service_to_planner(monkeypatch):
     svc.update_navi('', sm, pm, 250., [], [], other, 'gpsLocationExternal')
     msg = sent['carrotMan']
     assert msg.valid
+    assert msg.carrotMan.preDiag.v == 1
+    assert msg.carrotMan.preDiag.limitBp == 2000
+    assert msg.carrotMan.preDiag.source == 'sr'
     if msg.carrotMan.desiredSource == 'pre':
       hud = msg.carrotMan.preHud
       assert (hud.source, hud.distanceM, hud.targetKph, hud.progressPct) == ('sr', distance, 70, 0)

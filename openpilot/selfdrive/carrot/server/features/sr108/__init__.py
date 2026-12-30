@@ -197,7 +197,9 @@ class Service:
     if request.remote not in ('127.0.0.1', '::1') or request.headers.get('Origin') or request.headers.get('X-SR-Guidance') != '1':
       raise web.HTTPForbidden()
     if request.headers.get('X-SR-Exit') == '1':
-      return web.json_response(self.feed.exit_snapshot(), headers={'Cache-Control': 'no-store'})
+      report = request.headers.get('X-SR-Exit-Diag') == '1'
+      return web.json_response(self.feed.exit_snapshot(diag=True) if report else self.feed.exit_snapshot(),
+                               headers={'Cache-Control': 'no-store'})
     token = request.headers.get('X-SR-Observe')
     data = self.feed.snapshot() if token is None else self.feed.observe(token)
     return web.json_response(data, headers={'Cache-Control': 'no-store'})

@@ -27,7 +27,7 @@ Only the read-only curve comparison subdivides a run of gentle same-direction be
 ## SR116 ramp PRE comparison
 
 The stock ATC map-fork calculation, curvature table and distance law live in
-`ramp_speed.py`. The PRE selector applies the existing 20% gap check and session
+`ramp_speed.py`. The PRE selector applies the configured speed gap check and session
 latch after choosing a source. CarrotServ supplies its existing native and shared
 inputs. Only the isolated SR comparison supplies the optional map proposal.
 The observer never writes an instruction, route or speed into messaging, Params,
@@ -68,14 +68,14 @@ read the new parameters on a five-second refresh while active.
   These parameters never change stock ATC. The existing stock curve factor and
   curve end time are also read by the preview and still affect stock navigation.
 
-The 20% guard checks the more restrictive of the unrounded and displayed map
+The configured gap guard checks the more restrictive of the unrounded and displayed map
 speeds. An excessive gap suppresses the current exit. Speed recovery, a changed
 label, GPS loss or a timeout cannot release it. Without trustworthy location
 context, the session latch remains. Only the review may consider a subsequent
 exit in the same session, with consistent route identity and map source,
 more than 50 m of route progress beyond the original nose, at least 300 m
 between noses along the route, at least 150 m geographic separation and three
-distinct advancing fixes. Recheck the new speed against the same 20% guard.
+distinct advancing fixes. Recheck the new speed against the same configured gap guard.
 A repeated fix cannot count twice. These are review heuristics, not calibrated
 control thresholds. Neither the live PRE selector nor its session latch changes.
 
@@ -83,3 +83,27 @@ For before/after comparisons use the same recording and fixes, and the first
 accepted candidate at least 1 km/h below recorded ego speed. Report the first
 gap rejection separately. A recorded speed reduction does not demonstrate
 that a replay candidate would have caused the vehicle to brake.
+
+### PRE diagnostics in the paired SR trip log
+
+C4 adds the optional `carrotMan.preDiag` record after arbitration. Only the paired
+instruments channel can forward it to SR. SR samples the record, so a missing
+event cannot rule out a brief selection. A value of `pre` in `selected` identifies
+the published winner. Check `longActive` and measured speed separately.
+`enabled` is the SR offline switch. `source` identifies the navigation path,
+and `reason` is the decision on that path. `capKph` is the PRE cap before
+competition. `desiredKph` is the winning output. Missing values are unknown.
+
+The configurable gap guard uses the absolute difference between the current proposal
+and measured vehicle speed, divided by measured speed. The SR ramp sign
+(`targetKph`) may differ from the instantaneous `proposalKph`. Compare the
+unrounded values. The service reads `PreSpeedGapPercent` once at startup for both
+sources. An unset key means 20%, an invalid value selects 10%. Park and
+go offroad to save a whole percentage from 10 through 20. Restart C4 to
+apply it. The active threshold is `limitBp` (2000 for 20%). An exact match
+passes the gap check. Larger gaps latch the
+session. `latchedGapBp` preserves the first rejected gap on subsequent locked
+decisions. Values in basis points are rounded for diagnostics only.
+`lateralDm` uses the C4 projection in decimetres. `routeM` is an unverified
+distance along the selected plan. Only `distanceM` reflects the validated approach.
+No coordinates, road names, route IDs, keys or free-form text are added.

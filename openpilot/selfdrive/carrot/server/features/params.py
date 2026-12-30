@@ -27,6 +27,7 @@ from ..services.params import (
   get_param_values,
   get_qr_dependency_status,
   parse_params_qr_payload,
+  pre_speed_gap_percent,
   preview_param_restore_values,
   read_param_backup_values,
   restore_param_values_validated,
@@ -136,9 +137,13 @@ async def api_param_set(request: web.Request) -> web.Response:
   except Exception:
     pass
 
-  # HUD-only relational validation must precede the generic numeric clamp.
+  # Validate protected settings before the generic numeric clamp.
   from ..services.hud_effect_settings import validate_hud_effect_update
   try:
+    if name == "PreSpeedGapPercent":
+      if is_drive_engaged(request):
+        return web.json_response({"ok": False, "error": "Park and go offroad before changing PRE speed gap"}, status=409)
+      value = pre_speed_gap_percent(value)
     validate_hud_effect_update(name, value, get_param_values)
   except ValueError as exc:
     return web.json_response({"ok": False, "error": str(exc)}, status=400)

@@ -153,42 +153,58 @@ class Feed:
       result['plan'] = self.plan.geometry
     return result
 
-  def exit_snapshot(self):
+  def exit_snapshot(self, diag=False):
     """Private C4 route evidence. Only a paired, live owner can select a Valhalla plan.
 
     Progress locates a small window on the server's geometry. Neither the app nor
     the display observer supplies a speed request or a confirmation count.
     """
+    # The loopback diagnostic client can distinguish no-route from rejected
+    # geometry. A rejection never includes geometry, ownership or a speed.
+    def reject(reason):
+      return {'reject': reason} if diag else {}
+
     data = self.snapshot()
     p = self.plan
-    if (data.get('state') != 'active' or data.get('paired') is not True or data.get('source') != 'valhalla'
-        or self.owner is None or p is None or self.deadline - self.clock() <= LEASE - 1.2):
-      return {}
+    if data.get('state') != 'active':
+      state = data.get('state')
+      if state in ('off_route', 'replanning', 'waiting'):
+        return reject(state)
+      return reject('route_stale' if state == 'expired' else 'no_route')
+    if data.get('paired') is not True:
+      return reject('unpaired')
+    if data.get('source') != 'valhalla' or self.owner is None or p is None:
+      return reject('no_route')
+    if self.deadline - self.clock() <= LEASE - 1.2:
+      return reject('route_stale')
     i, fraction = self.progress
     pos = p.metres[i] + fraction * (p.metres[i+1] - p.metres[i])
     j = bisect_left(p.turns, pos + 1, lo=1)
-    if not 0 < j < len(p.steps)-1 or not 0 < p.turns[j]-pos <= 850:
-      return {}
+    if not 0 < j < len(p.steps)-1:
+      return reject('no_exit')
+    if not 0 < p.turns[j]-pos <= 850:
+      return reject('too_far')
     step = p.steps[j]
     at = step['at']
     if (step['type'] != 'off ramp' or (step['type'], step['modifier']) not in TURN
         or not i < at < p.steps[j+1]['at'] or p.steps[j-1]['at'] == at):
-      return {}
+      return reject('not_ramp')
     # Require an exact road -> ramp boundary and an uninterrupted mainline.
     profile = p.geometry.get('profile', [])
     k = bisect_left(profile, at, key=lambda row: row[0])
     if not 0 < k < len(profile) or profile[k][0] != at:
-      return {}
+      return reject('no_profile')
     begin, main, rank, use = profile[k-1]
     _, limit, _, link = profile[k]
-    if (begin > i or rank not in ('motorway', 'trunk') or use != 'road' or link != 'ramp'
-        or type(main) is not int or type(limit) is not int or not 85 < main <= 130 or not 10 <= limit < main or limit % 10):
-      return {}
+    if begin > i or rank not in ('motorway', 'trunk') or use != 'road' or link != 'ramp':
+      return reject('road_type')
+    if type(main) is not int or type(limit) is not int or not 85 < main <= 130 or not 10 <= limit < main or limit % 10:
+      return reject('invalid_limit')
     # Bound both the work and the amount of geometry shared over loopback.
     start = max(begin, bisect_left(p.metres, pos-55)-1)
     stop = min(at, bisect_left(p.metres, pos+55))
     if not 0 < stop-start <= 80:
-      return {}
+      return reject('geometry')
     window = [[*p.geometry['path'][n], p.metres[n]] for n in range(start, stop+1)]
     return dict(token=p.token, seq=self.sequence, stamp=self.deadline-LEASE, index=at,
                 pos=pos, exit=p.turns[j], main=main, limit=limit, window=window)

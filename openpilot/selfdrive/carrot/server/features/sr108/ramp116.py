@@ -7,8 +7,10 @@ from pathlib import Path
 import subprocess
 import sys
 import threading
+import time
 
 from openpilot.selfdrive.carrot.exit_pre import ExitPre
+from openpilot.selfdrive.carrot.pre_advisory_guard import GAP_KEY, MIN_GAP_PERCENT, MAX_GAP_PERCENT, read_gap_percent
 from openpilot.selfdrive.carrot.ramp_pre import ExitFix, RampPre, envelope as preview
 from openpilot.selfdrive.carrot.ramp_speed import curve_speed_for_radius
 from .guidance import Plan
@@ -20,11 +22,33 @@ CONFIG = ('AutoTurnControl', 'AutoTurnControlTurnEnd', 'AutoNaviSpeedDecelRate',
           'SR116RampLead', 'SR116RampSpeed')
 
 
-def read_config(params, extra=()):
+def _active_gap(sm, now):
+  # A preview worker can start after a setting has been edited. Prefer the
+  # current service's effective threshold when it is fresh and well formed.
+  if sm is None or not sm.valid.get('carrotMan') or not sm.alive.get('carrotMan'):
+    return None
+  if not 0 <= now - sm.logMonoTime['carrotMan'] * 1e-9 < .35:
+    return None
+  diag = getattr(sm['carrotMan'], 'preDiag', None)
+  bp = getattr(diag, 'limitBp', None)
+  if (getattr(diag, 'v', None) == 1 and type(bp) is int and bp % 100 == 0
+      and MIN_GAP_PERCENT <= bp // 100 <= MAX_GAP_PERCENT):
+    return bp // 100
+  return None
+
+
+def read_config(params, extra=(), *, review=None, sm=None):
   # New keys may not have been persisted yet. Keep explicit zero distinct from
   # an absent setting, including on an upgraded device.
-  return {name: params.get(name, return_default=True) if name in ('SR116RampLead', 'SR116RampSpeed')
-          else params.get_int(name) for name in (*CONFIG, *extra)}
+  config = {name: params.get(name, return_default=True) if name in ('SR116RampLead', 'SR116RampSpeed')
+            else params.get_int(name) for name in (*CONFIG, *extra)}
+  percent = review.percent if review is not None else None
+  if percent is None:
+    percent = _active_gap(sm, time.monotonic()) or read_gap_percent(params)
+    if review is not None:
+      percent = review.bind(percent)
+  config[GAP_KEY] = percent
+  return config
 
 
 def limits(route, step):
@@ -291,7 +315,7 @@ class ExitReview:
       self.worker = threading.Thread(target=self._run, args=(self.epoch, query), daemon=True)
       self.worker.start()
     report = self.check.update(self.geometry, fix, stamp, now, gps['horizontalAccuracy'], evidence.distance,
-                               config, car.vEgo*3.6)
+                               self.pre.settings(config), car.vEgo*3.6)
     match = None
     if report:
       route = ('amap', evidence.last.key[1], info.st_ino, info.st_mtime_ns)

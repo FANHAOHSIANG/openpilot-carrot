@@ -74,7 +74,7 @@ class Readout:
       return
     if self.evidence is None:
       self.evidence, self.review = RampExitEvidence(), ExitReview(self.root)
-    config = read_config(self.params)
+    config = read_config(self.params, review=self.review.pre, sm=sm)
     native = self.evidence.observe(sm, parse_carrot_navi_control(sm['carrotNavi']),
                                    config['AutoNaviSpeedCtrlMode'] > 0, int(now*1e9))
     result = self.review.sample(self.evidence, self.measured, sm['carState'], now, config,
