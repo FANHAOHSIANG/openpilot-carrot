@@ -54,32 +54,78 @@ def instruments(sm, now):
   return data
 
 
+def _front(data, now):
+  from openpilot.selfdrive.ui.onroad.scene_occupancy import read_surface
+  surface = read_surface(now)
+  seen = surface.display(now)
+  # Don't display an uncompensated surface after moving more than four metres.
+  deadline = surface.expires
+  if surface.motion:
+    speed, yaw = surface.motion
+    if speed:
+      deadline = min(deadline, surface.stamp+4/speed)
+    if yaw:
+      deadline = min(deadline, surface.stamp+.2/abs(yaw))
+  else:
+    deadline = min(deadline, surface.stamp+.15)
+  if seen.frame >= 0 and deadline > now:
+    def xy(points):
+      return [[round(d, 2), round(y, 2)] for d, y, _ in points if math.isfinite(d+y) and 2 <= d <= 46 and abs(y) <= 18]
+    data.update(spaceMs=int(1000*(deadline-now)), cells=xy(seen.cells), ground=xy(seen.ground))
+
+
+def _wide(data, now):
+  from .wide116 import add_wide
+  add_wide(data, now)
+
+
+def _pending_road(now):
+  # A slow second pass should not cost the first one. Never synthesize a
+  # second lens or transfer lights, tracks or space data between exposures.
+  from openpilot.selfdrive.ui.onroad import scene_objects as scene
+  if __package__ == 'sr108':
+    from cockpit_vision import ROAD_READY
+  else:
+    from ..cockpit_vision import ROAD_READY
+  try:
+    with ROAD_READY.open() as f:
+      packet = json.loads(f.read(8192))
+    boot = scene.camera_clock()
+    age = max(now-packet['eof']*1e-9, boot-packet['bootEof']*1e-9)
+    if scene.fresh_packet(packet, now, boot):
+      ttl = int((.65-age)*1000)
+      if ttl > 0:
+        return dict(objects=scene.positioned_objects(packet), ttl=ttl, lenses=['road'],
+                    lamps=[], lampMs=0, pendingWide=True)
+  except (OSError, ValueError, TypeError, KeyError, IndexError, ArithmeticError):
+    pass
+  return None
+
+
 def observations(now, space):
   from openpilot.selfdrive.ui.onroad.scene_objects import cockpit_classifications
-  from openpilot.selfdrive.ui.onroad.scene_occupancy import read_surface
   warnings = {}
   rows, ttl, heads, lamps, lenses = cockpit_classifications(now, with_lenses=True, warnings=warnings)
   data = dict(objects=rows, ttl=ttl, lamps=heads, lampMs=lamps, lenses=lenses, **warnings)
-  if space:
-    from .wide116 import add_wide
-    add_wide(data, now)
-    surface = read_surface(now)
-    seen = surface.display(now)
-    # Don't display an uncompensated surface after moving more than four metres.
-    deadline = surface.expires
-    if surface.motion:
-      speed, yaw = surface.motion
-      if speed:
-        deadline = min(deadline, surface.stamp+4/speed)
-      if yaw:
-        deadline = min(deadline, surface.stamp+.2/abs(yaw))
-    else:
-      deadline = min(deadline, surface.stamp+.15)
-    if seen.frame >= 0 and deadline > now:
-      def xy(points):
-        return [[round(d, 2), round(y, 2)] for d, y, _ in points if math.isfinite(d+y) and 2 <= d <= 46 and abs(y) <= 18]
-      data.update(spaceMs=int(1000*(deadline-now)), cells=xy(seen.cells), ground=xy(seen.ground))
+  # SR125 counts transport time against remaining validity. Where the
+  # previous pair has less than 35 ms left, prefer a newer exposure only
+  # if it is outside the 80 ms pairing window. Never displace a live signal.
+  if (ttl < 35 or not lenses) and not heads and not warnings:
+    pending = _pending_road(now)
+    if pending and (not ttl or not lenses or pending['ttl'] > ttl + 80):
+      data = pending
   json.dumps(data, allow_nan=False)
+  if space:
+    # An unavailable optional surface must not erase either lens's detections.
+    for attach in (_wide, _front):
+      extra = {}
+      try:
+        attach(extra, now)
+        if extra:
+          json.dumps(extra, allow_nan=False)
+          data.update(extra)
+      except (ImportError, OSError, ValueError, TypeError, AttributeError, KeyError, IndexError, ArithmeticError, RuntimeError):
+        continue
   return data
 
 
@@ -87,7 +133,14 @@ def snapshot(app, req):
   result = {}
   reader = app.get('sr_instruments')
   if reader:
-    result['meters'] = reader()
+    try:
+      meters = reader()
+      if isinstance(meters, dict):
+        json.dumps(meters, allow_nan=False)
+        result['meters'] = meters
+    except Exception:
+      # Preserve the demand heartbeat and live objects, never reuse old meters.
+      pass
   if req.get('scene') is not True:
     return result
   params, viewer = app.get('params'), app.get('cockpit_vision')
@@ -100,9 +153,16 @@ def snapshot(app, req):
   else:
     from ..cockpit_vision import allowed
   if not allowed(params):
-    return dict(result, status='disabled')
+    reason = 'offroad' if params is not None and params.get_bool('CarrotVisionEnabled') else 'permission'
+    return dict(result, status='disabled', reason=reason)
   space = req.get('space') is True
   viewer.watch(params, space=space)
+  try:
+    health = viewer.diagnostics()
+    if isinstance(health, dict):
+      result['visionHealth'] = health
+  except (AttributeError, OSError, ValueError, TypeError, RuntimeError):
+    pass
   try:
     data = observations(time.monotonic(), space)
     return dict(result, status='ok', **data)

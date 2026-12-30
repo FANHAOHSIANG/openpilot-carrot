@@ -255,7 +255,15 @@ class Service:
           elif req['op'] == 'gps116' and channel and plan is None:
             # Only the paired channel may ask for a raw fix. Share the cockpit's on-demand reader.
             read = request.app.get('sr_measured_fix')
-            result = {'fix': read() if read else None}
+            # Keep the paired display stream alive across a receiver fault.
+            # SR125 disconnects for one minute if 'fix' is missing or 'error' is set.
+            try:
+              fix = read() if read else None
+              if fix is not None:
+                json.dumps(fix, allow_nan=False)
+            except Exception:
+              fix = None
+            result = {'fix': fix}
             if req.get('instruments') is True:
               from .scene116 import snapshot
               # Never let optional camera support interrupt the GPS channel.
