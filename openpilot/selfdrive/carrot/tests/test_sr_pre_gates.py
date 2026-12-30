@@ -180,6 +180,94 @@ class GateTest(unittest.TestCase):
     self.assertNotIn('gapBp',self.exit.diag)
     self.assertTrue(self.exit.schedule.guard.blocked)
 
+  def test_retry_with_unmodified_distance_law(self):
+    # Measured speed drops independently while the same guided ramp approaches.
+    pos = 622.
+    self.confirm(pos)
+    self.rejected('gap_over_limit')
+    self.assertGreater(self.exit.diag['gapBp'], 2000)
+    for i, kph in enumerate((108.5, 107., 105.5), 1):
+      pos += (kph+.75)/3.6*.25
+      self.sm['carState'].vEgo = self.sm['gpsLocation'].speed = kph/3.6
+      self.locate(pos)
+      if i < 3:
+        self.rejected('session_latched')
+        self.assertEqual(self.exit.schedule.guard.retry_count, i)
+      else:
+        self.assertAlmostEqual(self.tick(), kph)
+        self.assertEqual(self.exit.diag['reason'], 'exit_rate')
+      self.assertLess(self.exit.diag['gapBp'], 2000)
+
+  def test_retry_counts_only_paired_route_progress_and_gps(self):
+    self.confirm()
+    guard = self.exit.schedule.guard
+    with patch.object(pre, 'calculate_current_speed', return_value=90.):
+      self.assertEqual(self.tick(), 110.)
+    # A gap can cross the threshold between app packets.
+    with patch.object(pre, 'calculate_current_speed', return_value=87.99):
+      self.rejected('gap_over_limit')
+    with patch.object(pre, 'calculate_current_speed', return_value=88.):
+      for i in range(3):
+        if i:
+          self.locate(450+i*7.64)
+        for _ in range(10):
+          self.rejected('session_latched')
+          self.assertEqual(guard.retry_count, i)
+      self.locate(450+3*7.64, gps_lag=.25, extra=-7.64)
+      self.rejected('session_latched')  # New progress, old fix.
+      self.assertEqual(guard.retry_count, 2)
+      self.sm['gpsLocation'].latitude += 7.64/110900
+      self.sm.logMonoTime['gpsLocation'] = self.now
+      self.assertEqual(self.tick(), 110.)
+      self.assertFalse(guard.blocked)
+      self.assertIsNone(guard.rejected_pair)
+      self.locate(450+4*7.64)
+      self.assertAlmostEqual(self.tick(), 109.25)
+
+  def test_retry_interrupted_by_nav_or_gps_veto(self):
+    for fault in ('through', 'fork', 'off_route', 'waiting', 'replanning', 'gps', 'external', 'brake', 'no_route', 'passed'):
+      with self.subTest(fault=fault):
+        self.setUp()
+        self.confirm()
+        guard = self.exit.schedule.guard
+        with patch.object(pre, 'calculate_current_speed', return_value=80.):
+          self.rejected('gap_over_limit')
+        with patch.object(pre, 'calculate_current_speed', return_value=95.):
+          for pos in (457.64, 465.28):
+            self.locate(pos)
+            self.rejected('session_latched')
+          self.assertEqual(guard.retry_count, 2)
+          for pos in (473., 481., 489.):
+            state = fault if fault in ('off_route', 'waiting', 'replanning') else 'active'
+            self.locate(1030. if fault == 'passed' else pos, state=state, offset=12. if fault == 'gps' else 0.)
+            if fault in ('through', 'fork'):
+              self.plan.steps[1]['type'] = 'continue' if fault == 'through' else 'fork'
+            elif fault == 'external':
+              self.sm['carrotNavi'].connected = True
+            elif fault == 'brake':
+              self.sm['carState'].brakePressed = True
+            elif fault == 'no_route':
+              self.feed.release(self.owner)
+            self.assertEqual(self.tick(), pre.NO_LIMIT_KPH)
+            self.assertEqual(guard.retry_count, 0)
+            self.assertIsNone(self.exit.schedule.value)
+
+  def test_new_exit_same_plan_does_not_inherit_lock_or_votes(self):
+    # Same plan, a later road-to-ramp boundary after rejoining the mainline.
+    self.plan.steps.insert(2, dict(self.plan.steps[1], at=56))
+    self.plan.geometry['profile'].extend([[42, 110, 'motorway', 'road'], [56, 60, 'motorway', 'ramp']])
+    self.plan = guidance.Plan(self.plan.geometry)
+    self.confirm()
+    with patch.object(pre, 'calculate_current_speed', return_value=80.):
+      self.rejected('gap_over_limit')
+    with patch.object(pre, 'calculate_current_speed', return_value=90.):
+      self.locate(458.)
+      self.rejected('session_latched')
+      self.assertEqual(self.exit.schedule.guard.retry_count, 1)
+      self.confirm(pos=1150.)
+      self.assertEqual(self.tick(), 110.)
+      self.assertIsNone(self.exit.schedule.guard.rejected_pair)
+
   def test_frozen_and_bad_timing(self):
     self.locate(480.)
     self.rejected('checking')
