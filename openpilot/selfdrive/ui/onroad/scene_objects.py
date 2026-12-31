@@ -251,7 +251,7 @@ def signal_hint(sm, now, started_frame=None):
   return (horizontal, color, {'red': 1/6, 'green': 5/6}.get(color, .5)), int(ttl*1000)
 
 
-def cockpit_classifications(now, *, with_stamp=False, with_lenses=False, warnings=None):
+def cockpit_classifications(now, *, with_stamp=False, with_lenses=False, warnings=None, sr_detail=None):
   """Return the same exposure as the C4 chase view, with its remaining lifetime."""
   try:
     with PACKET.open('rb') as file:
@@ -264,6 +264,11 @@ def cockpit_classifications(now, *, with_stamp=False, with_lenses=False, warning
     conflict = fresh and packet.get('srLamp') == 'conflict'
     if fresh and warnings is not None:
       age = max(now - packet['eof']*1e-9, boot - packet['bootEof']*1e-9)
+      # Same exposure and clocks as the legacy warnings. Never alter the
+      # normal lamp, planner, conflict or mixed-light path.
+      if (sr_detail is not None and 0 <= age < .35 and not conflict and not packet.get('srNight')
+          and 'road' in packet.get('sources', {}) and isinstance(packet.get('srHead131'), dict)):
+        sr_detail.update(head=packet['srHead131'], remaining=int((.35-age)*1000))
       if mixed:
         warnings['mixedMs'] = max(0, int((.35-age)*1000))
       if packet.get('srLamp') in ('paired', 'handoff', 'conflict') and age < .35:
@@ -470,6 +475,9 @@ class Lens:
       night = resized_bgr(buf, 744, 320, crop=(300, 0, 1044, 320))
     ground = self.parking.picture(buf, inverse, calib[-1], self.name, stamp) if self.parking is not None and not signal_only and calib else None
     source = CameraPixels.capture(buf, frame, boot_eof) if not signal_only and self.subtypes and not self.subtypes.disabled else None
+    detail = getattr(self, 'sr_detail', None)
+    if detail is not None and self.name == 'road' and not signal_only and source is None:
+      detail.capture(buf, frame, boot_eof, stamp)
     if buf.frame_id != frame:
       return None
     return LensFrame(self.name, frame, boot_eof, stamp, image, size, inverse, calib, focal, ego, source, standstill=stopped, parking=ground, night=night)

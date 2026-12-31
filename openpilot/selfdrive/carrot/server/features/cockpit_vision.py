@@ -11,6 +11,7 @@ from pathlib import Path
 DEMAND = Path('/dev/shm/carrot-cockpit-viewer')
 AUX = DEMAND.with_name('carrot-sr-aux-viewer')
 SPACE = DEMAND.with_name('carrot-sr-space-viewer')
+DETAIL = DEMAND.with_name('carrot-sr131-head-viewer')
 IDLE = 4.
 HEALTH = DEMAND.with_name('carrot-sr-vision-health.json')
 ROAD_READY = DEMAND.with_name('carrot-sr-road-ready.json')
@@ -86,6 +87,15 @@ class Vision:
       self.retry = now + 15.
       self.start = asyncio.create_task(self.launch())
 
+  def request_heads(self, params):
+    now = time.monotonic()
+    if now >= getattr(self, 'next_heads', 0.) and allowed(params):
+      self.next_heads = now + 1.
+      try:
+        atomic_text(DETAIL, str(now))
+      except OSError:
+        pass
+
   def diagnostics(self):
     # Optional counters on the already paired SR channel only. Never forward
     # file contents or unbounded values, and never use them to extend a TTL.
@@ -103,6 +113,9 @@ class Vision:
         return None
       counts = {k: row[k] for k in ('road', 'wide', 'paired', 'late', 'misses', 'faults')}
       if all(type(v) is int and 0 <= v < 2**53 for v in counts.values()):
+        for key in ('headRuns', 'headOK', 'headUs', 'headHolds'):
+          if type(row.get(key)) is int and 0 <= row[key] < 2**53:
+            counts[key] = row[key]
         self.stats = dict(counts, state=state)
     except (OSError, KeyError, TypeError, ValueError):
       pass
@@ -268,6 +281,7 @@ class CockpitDetector:
     self.detector = detector
     self.spare = False
     self.anchors = {}
+    self.detail = None
 
   def _reobserve(self, frame, boxes):
     # Never transfer image pixels or a lamp colour across different lenses.
@@ -338,6 +352,10 @@ class CockpitDetector:
       if (not any(k == 'traffic light' for k, _ in boxes) and 0 <= time.monotonic()-frame.stamp < .085
           and self._dark_halo_candidate(image)):
         self._horizontal_crop(image, boxes, detail=True)
+    # Tap a maximum of one existing ROI before mixed_lamp rejects it. Neither
+    # its boxes nor its verdicts are returned to vehicle or camera consumers.
+    if self.detail is not None and frame.name == 'road':
+      self.detail.observe(frame, boxes, spare, time.monotonic())
     frame.mixed_lamp = False
     checked = []
     for kind, box in boxes:
@@ -404,6 +422,7 @@ def main():
   from .sr108.wide116 import CockpitSpace
   from .sr108.tracks116 import DisplayTracks
   from .sr108.night116 import NightHints
+  from .sr108.light_heads131 import LampDetail
 
   cv2.setNumThreads(1)
   detector = CockpitDetector(scene.RoadDetector(threads=1))
@@ -412,6 +431,7 @@ def main():
   parking, occupancy = ParkingWatch(), CockpitSpace(idle_cores=cores)
   tracks = DisplayTracks()
   night = NightHints()
+  detail = LampDetail()
   lenses = [scene.Lens(name, VisionIpcClient('camerad', stream, True), signals=True)
             for name, stream in (('road', VisionStreamType.VISION_STREAM_ROAD), ('wide', VisionStreamType.VISION_STREAM_WIDE_ROAD))]
   for lens in lenses:
@@ -436,9 +456,14 @@ def main():
     if slot not in ('objects', 'spare'):
       occupancy.admitted = occupancy.spare = False
       night.reset()
+      detail.reset()
       stats.note(slot)
       continue
     detector.spare = slot == 'spare' and now >= optional_after
+    detector.detail = detail if detector.spare and active(DETAIL) else None
+    if detector.detail is None:
+      detail.reset()
+    lenses[0].sr_detail = detector.detail
     occupancy.admitted = occupancy.spare = detector.spare and space
     parking.tick(sm, now)
     # Acquire both images before inference. combine() rejects pairs over 80 ms apart.
@@ -468,6 +493,13 @@ def main():
       packet = scene.combine(observations)
       tracks.annotate(packet, [f for f, _, _ in observations])
       night.annotate(packet, observations)
+      if detector.detail is not None:
+        try:
+          detail.attach(packet, [frame for frame, _, _ in observations])
+        except Exception:
+          detail.reset()
+          stats.counts['faults'] += 1
+        stats.counts.update(detail.stats)
       if scene.fresh_packet(packet, time.monotonic(), camera_clock()):
         try:
           publish(scene.PACKET, packet)
@@ -480,6 +512,7 @@ def main():
     else:
       tracks.reset()
       night.reset()
+      detail.reset()
       stats.note('misses')
     finished = time.monotonic()
     if finished-now >= .18:
