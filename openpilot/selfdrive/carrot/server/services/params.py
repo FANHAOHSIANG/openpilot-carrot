@@ -404,6 +404,12 @@ def shadow_setting_writable(params) -> bool:
     return False
 
 
+def sr_noo_toggle(value: Any) -> int:
+  if type(value) not in (int, bool, str) or value not in (0, 1, "0", "1"):
+    raise ValueError("SR NOO expects a toggle")
+  return int(value)
+
+
 def pre_speed_gap_percent(value: Any) -> int:
   # Reject invalid requests before numeric clamping or integer rounding.
   if isinstance(value, str) and value.isascii() and value.isdigit() and len(value) == 2:
@@ -427,6 +433,12 @@ def set_param_value(name: str, value: Any, p: Optional[Dict[str, Any]] = None) -
   validate_hud_effect_update(name, value, get_param_values)
   if name in INTERNAL_SESSION_PARAMS:
     raise ValueError(f"{name} is controlled internally")
+  if name == "SROfflineNoo":
+    params = Params() if HAS_PARAMS else None
+    if params is None or not pre_speed_gap_writable(params):
+      raise PermissionError("Park and go offroad before changing SR NOO")
+    params.put_bool(name, bool(sr_noo_toggle(value)))
+    return
   if name == "PreSpeedGapPercent":
     percent = pre_speed_gap_percent(value)
     params = Params() if HAS_PARAMS else None

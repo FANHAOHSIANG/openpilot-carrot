@@ -27,6 +27,7 @@ from ..services.params import (
   get_qr_dependency_status,
   parse_params_qr_payload,
   pre_speed_gap_percent,
+  sr_noo_toggle,
   preview_param_restore_values,
   read_param_backup_values,
   restore_param_values_validated,
@@ -103,6 +104,10 @@ async def api_param_set(request: web.Request) -> web.Response:
   # Validate protected settings before the generic numeric clamp.
   from ..services.hud_effect_settings import validate_hud_effect_update
   try:
+    if name == "SROfflineNoo":
+      if is_drive_engaged(request):
+        return web.json_response({"ok": False, "error": "Park and go offroad before changing SR NOO"}, status=409)
+      value = sr_noo_toggle(value)
     if name == "PreSpeedGapPercent":
       if is_drive_engaged(request):
         return web.json_response({"ok": False, "error": "Park and go offroad before changing PRE speed gap"}, status=409)

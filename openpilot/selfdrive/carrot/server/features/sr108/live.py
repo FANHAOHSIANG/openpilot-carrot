@@ -1,4 +1,4 @@
-"""Observe only. No PubMaster, CAN, Params writes, network peers or inference on the vehicle."""
+"""SR route checks. Only the paired auto worker can return a private N16 candidate to its parent."""
 from contextlib import closing
 from dataclasses import dataclass
 import http.client
@@ -59,7 +59,7 @@ def good_fix(fix, now):
 
 
 class Observer:
-  """Compare two progress estimates on the selected plan. Return navigation tensors to tests only."""
+  """Compare two progress estimates on the selected plan. The caller decides whether to submit a verified pair."""
   def __init__(self, renderer):
     self.renderer = renderer
     self.ramp_pre = RampPre()
@@ -177,11 +177,16 @@ def main():
   observer = Observer(ValhallaRenderer(ROOT))
   print(json.dumps(dict(mode='live_shadow', publishes=False)), flush=True)
   auto = os.getenv('SR_AUTOCHECK') == '1'
+  model_pipe = auto and os.getenv('SR_MODEL_PIPE') == '1'
+  if model_pipe:
+    from openpilot.selfdrive.navigation.sr_noo import candidate
+    from .noo_replay import model_status
   parent = os.getppid()
   streak = 0
   last_stamp = last_progress = last_generation = None
   while not auto or (parent != 1 and os.getppid() == parent):
     started = time.monotonic()
+    fast = False
     try:
       first = {}
       sample = []
@@ -198,7 +203,7 @@ def main():
         sample.append(fix)
         return reason, fix
 
-      report, _ = observer.poll(fetch, capture)
+      report, tensors = observer.poll(fetch, capture)
       if auto and not first:
         return
       if started >= refresh:
@@ -227,13 +232,17 @@ def main():
             report['shadow'] = observer.shadow.evaluate(*first['progress'], sample[0], time.monotonic(), config, car=sm['carState'])
         if 'shadow' not in report:
           observer.ramp_pre.interrupt()
+        if model_pipe and model_status() == 'n16':
+          fast = True
+          if report['status'] == 'paired':
+            report['_n16'] = candidate(report, tensors, first, sample[0], time.monotonic())
         report.update(at=started, deadline=first.get('deadline', 0), generation=first.get('generation'), sequence=first.get('sequence'))
     except (ValueError, TypeError, OSError, KeyError, IndexError, RuntimeError, http.client.HTTPException) as exc:
       report, _ = observer.reject('unavailable_' + type(exc).__name__)
     print(json.dumps(report, allow_nan=False), flush=True)
     # Geometry validation requires four distinct model observations with <200 ms gaps.
-    # Keep rendering at 2 Hz. Between renders use only fresh model and car data.
-    until = max(time.monotonic() + .1, started + .5)
+    # Only a live N16 receiver needs more than the normal 2 Hz review cadence.
+    until = max(time.monotonic() + .1, started + (.2 if fast else .5))
     while time.monotonic() < until:
       time.sleep(min(.055, max(0., until-time.monotonic())))
       if not auto or not observer.shadow or time.monotonic() >= report.get('deadline', 0):
