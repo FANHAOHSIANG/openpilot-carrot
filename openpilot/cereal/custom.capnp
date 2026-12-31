@@ -63,6 +63,7 @@ struct CarrotMan @0x81c2f05a394cf4af {
 	vehicleNaviAtcActive @48 : Bool; # current ATC guidance comes from stock navigation
 	preHud @49 :PreHud; # present only when the published cap is PRE
 	preDiag @50 :PreDiag; # read-only PRE decision record, separate from the selected HUD
+	xSpdPostedKph @51 :UInt16; # posted SDI speed before the control margin, 0 if unavailable
 	struct PreDiag {
 		v @0 :UInt8; # zero = absent, 1 = complete
 		source @1 :Text;
