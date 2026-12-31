@@ -1,4 +1,10 @@
-# Parallax V4.2.2 for Carrot Cruise
+# Long Test Parallax profiles
+
+The active JetLink wire policy uses the V4.4.4 profile from `rev425/`. Both the standard profile and Springbock NOO v8 require matching host capabilities. The model identifier starts with `abd67d55d1fc`. See [the model card](rev425/heads/model_card.json) for limitations. A recognized HUD scene alone cannot establish which policy is running.
+
+The older `heads/` and `context/` tree remains available to the existing V4.2.2 regression fixtures. Keep those files together. Substituting a V4.2.5 or V4.2.6 weight file here would neither update the negotiated V4.4.4 profile nor preserve the old fixtures.
+
+## Historical V4.2.2 profile
 
 [Upstream V4.2.2](https://github.com/commaai/openpilot/commit/4b0e0822b965060efd34b51c6ee38e1c804adc31) keeps the V4.2.1 base stage and retrains the personal stage with additional driver takeovers through drive 7c, including the long highway drive 7a. The vision ONNX, feature layout and control eligibility are unchanged. Update both devices together. The standard and NOO v8 packages require `carrot_parallax_v422_bsd` and `carrot_springbock_noo_v8_px422_bsd`, respectively. The 2,214 floats in the reply include 144 scene values. Watch for highway lane drift and failure to stop for pedestrians.
 

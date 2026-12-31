@@ -323,11 +323,11 @@ Stock-navigation curve deceleration and junction acceleration assistance default
 
 [Carrot Cruise Mode](cruise-gap.md#carrot-cruise) 0 keeps standard control. In mode 3, set [LFA Button Mode](buttons-presets.md#button-modes) to 2, then tap and release LFA. Gray **Carrot** on comma four means standby. Engage regular cruise separately. With CarrotPilot controlling speed, the label turns green when Parallax assists, for example on approach to a signal stop or a guided turn.
 
-V4.2.2 highway lane centering requires eligible Parallax steering. Mode 1 and deceleration-only sections exclude it. Review the version and cautions in the [model dialog](carrot-web.md).
+V4.4.4 highway lane centering requires eligible Parallax steering. Mode 1 and deceleration-only sections exclude it. Review the version and cautions in the [model dialog](carrot-web.md).
 
 `MyDrivingMode` is `1` eco, `2` safe, `3` normal, or `4` high speed. High-speed mode ignores traffic-light control and increases acceleration tendency, so read its behavior before selecting it.
 
-Eco caps lead response at 2 and Safe at 3; Normal and High retain the selected value. Caps follow common/gap-specific selection and never raise lower choices or 0. Eco ×1.1 and Safe ×1.2 TF multipliers remain, with gradual release of mode allowance. Automatic selection uses Safe for stopping approaches and sustained slow following. Outside a stopping approach, lead acceleration above 1.0 m/s² for about 0.5 seconds restores Normal/Eco; otherwise, it requires three seconds of flow recovery or four seconds with no lead at 15 km/h or above.
+Eco caps lead response at 2. Safe, Normal and High retain the selected value. Caps follow common/gap-specific selection and never raise lower choices or 0. Eco ×1.1 and Safe ×1.2 TF multipliers remain, with gradual release of mode allowance. Automatic selection uses Safe for stopping approaches and sustained slow following. Outside a stopping approach, lead acceleration above 1.0 m/s² for about 0.5 seconds restores Normal/Eco; otherwise, it requires three seconds of flow recovery or four seconds with no lead at 15 km/h or above.
 
 `CruiseGapLevels` (Gap cycle levels) limits button cycling to 2 through the vehicle-supported maximum, which is the default. 2 uses TF1 and TF2; 3 uses TF1 through TF3. It applies on the next gap-button press and preserves unused TF and following responsiveness values. Applies with openpilot longitudinal control.
 
@@ -702,7 +702,7 @@ See [stock navigation routes and ATC](lane-change.md#stock-navigation-routes-and
 
 ## Mac HUD on the 1221 test branch
 
-- **Parallax V4.2.2 in JetLink** (`ClusterMacPxApp`, 0). Use the App USB session for PX and HUD. Select standard PX and USB. Install and restart offroad. Isolated bench only.
+- **Parallax V4.4.4 in JetLink** (`ClusterMacPxApp`, 0). Use the App USB session for PX and HUD. Select standard PX and USB. Install and restart offroad. Isolated bench only.
 - **Mac object detection** (`ClusterMacVisionObjects`, 1). Show vehicles, people, cones and crosswalks. Display only.
 - **Mac dual cameras** (`ClusterMacVisionDual`, 0). Requires object detection. Fuse calibrated captures within 80 ms.
 - **Mac 3D occupancy** (`ClusterMacVisionOccupancy`, 0). Noncommercial research only. Mac downloads 36 MB on first use. Blank areas are unknown.
