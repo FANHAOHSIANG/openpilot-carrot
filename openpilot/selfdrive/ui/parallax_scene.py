@@ -2,6 +2,22 @@
 import numpy as np
 
 
+# These heads share the UI-scene layout. V4.2.14 is also used in Long Test recordings.
+# This list is independent of the model catalog and only controls visualization.
+_SCENE_HEADS = frozenset((
+  'V4.0.7', 'V4.1.0', 'V4.1.1', 'V4.1.2', 'V4.2.0', 'V4.2.1', 'V4.2.2',
+  'V4.2.5', 'V4.2.6', 'V4.2.7', 'V4.2.8', 'V4.2.9', 'V4.2.10', 'V4.2.11',
+  'V4.2.12', 'V4.2.13', 'V4.2.14', 'V4.2.25', 'V4.3.1', 'V4.4.3', 'V4.4.4',
+  'V4.4.5', 'V4.4.6',
+))
+
+
+def scene_for_display(model):
+  if getattr(model, 'parallaxHead', '') in _SCENE_HEADS:
+    return getattr(model, 'parallaxScene', None)
+  return None
+
+
 def apply_scene(renderer, scene):
   x = np.asarray(scene.x, np.float32)
   y = np.asarray([*scene.laneLinesY, *scene.roadEdgesY], np.float32)
