@@ -120,10 +120,28 @@ def _pending_road(now):
   return None
 
 
-def observations(now, space):
+def observations(now, space, *, detailed=False):
   from openpilot.selfdrive.ui.onroad.scene_objects import cockpit_classifications
   warnings = {}
-  rows, ttl, heads, lamps, lenses = cockpit_classifications(now, with_lenses=True, warnings=warnings)
+  detail = {}
+  opts = {'sr_detail': detail} if detailed else {}
+  rows, ttl, heads, lamps, lenses = cockpit_classifications(now, with_lenses=True, warnings=warnings, **opts)
+  if (detail.get('remaining',0)>0 and ttl>0 and 'road' in lenses and not warnings.get('night116')
+      and warnings.get('lampTrack')!='conflict'):
+    # Only a verified in-housing red + arrow can disambiguate the legacy
+    # mixed-light guard for this SR viewer. Other displays keep their guard.
+    head = detail['head']
+    bulbs = head.get('bulbs')
+    red_arrow = (isinstance(bulbs,list) and ['red','disc',True] in bulbs and any(
+      ['green',d,True] in bulbs for d in ('left','straight','right')))
+    if head.get('v')==2 and head.get('verified') is True and (not warnings.get('mixedMs') or red_arrow):
+      warnings.pop('mixedMs',None)
+      warnings['signalHead131'] = head
+      heads, lamps = [], min(ttl,detail['remaining'])
+  # A colour sample alone cannot distinguish a circular green from a turn
+  # arrow. Do not show a solid green on this viewer as detail expires.
+  if detailed and 'signalHead131' not in warnings and any(len(row)>4 and row[4]=='green' for row in heads):
+    heads, lamps = [], 0
   data = dict(objects=rows, ttl=ttl, lamps=heads, lampMs=lamps, lenses=lenses, **warnings)
   # SR125 counts transport time against remaining validity. Where the
   # previous pair has less than 35 ms left, prefer a newer exposure only
@@ -215,7 +233,10 @@ def snapshot(app, req, broker=None, owner=None):
   except (AttributeError, OSError, ValueError, TypeError, RuntimeError):
     pass
   try:
-    data = observations(time.monotonic(), space)
+    detailed = req.get('lampDetail131') is True and hasattr(viewer,'request_heads')
+    if detailed:
+      viewer.request_heads(params)
+    data = observations(time.monotonic(), space, detailed=True) if detailed else observations(time.monotonic(), space)
     if objects:
       # A local object's index must not identify a different Mac detection.
       for key in ('pendingWide', 'bikes', 'bikeMs'):
