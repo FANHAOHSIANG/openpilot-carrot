@@ -9,15 +9,31 @@ from cluster_renderer import rl, rl_color
 WHITE = (247, 245, 242)
 GREEN = (82, 242, 154)
 GOLD = (255, 204, 68)
+LEAD_GOLD = (245, 200, 76)
 MUTED = (170, 182, 198)
 LINK_OFF = (126, 123, 118)
 INK = (6, 10, 14)
 FONT_DIR = Path(__file__).parent / "assets/fonts"
 
 
+def lead_text_color(vehicle, ego_kph):
+    """C4 lead_box::LeadLevel, in metres and seconds."""
+    distance = vehicle.longitudinal_m
+    if distance is None or distance < 0:
+        return WHITE
+    relative = getattr(vehicle, "relative_speed_mps", None)
+    if relative is None and vehicle.absolute_speed_kph is not None:
+        relative = (vehicle.absolute_speed_kph - ego_kph) / 3.6
+    ttc = distance / -relative if relative is not None and relative < -0.3 else float("inf")
+    if distance < 6.5 or ttc < 3.0:
+        return (242, 103, 119)  # C4 mixes danger with 25% primary text.
+    return LEAD_GOLD if distance < 11.0 or ttc < 6.0 else WHITE
+
+
 def renderer_for(base, *, live=False):
     class DriveRenderer(base):
         _drive = False
+        _ego_kph = 0.
         _faces = None
 
         def open(self, *args, **kwargs):
@@ -60,6 +76,7 @@ def renderer_for(base, *, live=False):
 
         def render(self, state, signal_lights=None):
             self._drive = self._modern(state)
+            self._ego_kph = state.speed_kph
             try:
                 super().render(state, signal_lights)
             finally:
@@ -271,12 +288,12 @@ def renderer_for(base, *, live=False):
             if vehicle.longitudinal_m is not None:
                 distance = cr.format_radar_distance(vehicle.longitudinal_m, self.is_metric)
                 lines.append(cr.VehicleMetricLine(distance, x, marker.y + marker.height + 25, 39))
-            return cr.VehicleMetricLabel(vehicle, tuple(lines), GOLD, 1.5) if lines else None
+            return cr.VehicleMetricLabel(vehicle, tuple(lines), lead_text_color(vehicle, self._ego_kph), 1.5) if lines else None
 
         def _draw_vehicle_metric_labels(self, labels, bounds=None):
             if self._drive and bounds is None:
                 labels = [
-                    replace(label, color=GOLD, lines=tuple(
+                    replace(label, color=lead_text_color(label.vehicle, self._ego_kph), lines=tuple(
                         replace(line, size=37, y=label.lines[-1].y - 8 - i * 40)
                         for i, line in enumerate(label.lines)))
                     if cr.vehicle_has_lead_one_metrics(label.vehicle) and not label.vehicle.cut_in else label
