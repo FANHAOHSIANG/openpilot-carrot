@@ -70,7 +70,7 @@ def serve(host, sock):
   session.telemetry = DisplayTelemetry(session.telemetry)
   try:
     sock.settimeout(90.)
-    sock.sendall(b"P444")
+    sock.sendall(b"P446")
     previous = None
     while True:
       kind,seq,length = HEADER.unpack(read_exact(sock, HEADER.size))
@@ -78,9 +78,11 @@ def serve(host, sock):
         raise h.LinkError("Invalid PX request")
       payload = read_exact(sock,length)
       if kind == 1:
-        hello = json.loads(payload)["client"]
-        if (hello.get(CAP) != h.px.WEIGHTS_SHA or hello.get(h.px.STANDARD_CAPABILITY) != h.px.SPEC_SHA
-            or h.px.NOO_CAPABILITY in hello):
+        try:
+          hello = json.loads(payload)["client"]
+        except (KeyError, TypeError, ValueError, RecursionError) as e:
+          raise h.LinkError("Malformed PX greeting") from e
+        if not h.standard_px_only(hello, h.px, request=True) or hello.get(CAP) != h.px.WEIGHTS_SHA:
           raise h.LinkError("Unrecognized PX profile")
       elif previous is None or seq <= previous:
         raise h.LinkError("Invalid PX request sequence")

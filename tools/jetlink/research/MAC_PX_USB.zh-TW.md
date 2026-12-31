@@ -1,22 +1,34 @@
-# Mac mini M4 與 C4 的 Parallax USB 台架測試
+# Mac mini M4 與 C4 的 Parallax V4.4.6 台架測試
 
-Mac 使用 1221 測試工具包。C4 可搭配已整合 V4.4.4 的 1221 HUD 或長期 Test。僅用於離線檢查或車輛完全斷開的實驗台。只測主機和通訊，沒有驗證轉向、接管、斷線後的實車行為或行車安全。請勿接車行駛。
+這個候選版使用 **Springbock PX 視覺模型和 Parallax V4.4.6 預測模型**。兩端都要用相符的測試分支。僅限合成資料與完全斷開車輛的 C4 實驗台，不接車行駛。此流程未驗證控制、接管、斷線後的實車行為或行車安全。
 
-## V4.4.4 配對
+| 裝置 | 對應分支 |
+| --- | --- |
+| Mac | [PX 446 測試工具包](https://github.com/FANHAOHSIANG/carrotMAC-HUD/tree/test/px446-springbock-mac-bench-20261231) |
+| C4，選其一 | [1221 HUD 候選](https://github.com/FANHAOHSIANG/openpilot-carrot/tree/test/px446-springbock-1221-bench-20261231) 或 [長期 Test 候選](https://github.com/FANHAOHSIANG/openpilot-carrot/tree/test/px446-springbock-long-bench-20261231) |
 
-Mac 的 03 更新及 06 單機檢查使用同一份 V4.4.4。舊版需要重新安裝，不能混用。標準 Springbock 的 PX 套件使用 `carrot_parallax_v444_bsd`，權重摘要開頭為 `abd67d55d1fc`，回覆為 2,214 個浮點數。舊的 V4.2.2 與 NOO v8 不適用於 Mac 共用 USB。Mac 不提供 Navigation Alpha 地圖或 SideNet 結果。螢幕顯示版本只說明已安裝的軟體。請核對測試報告中的 profile、weights 和 late_frames。
+## 核對模型
 
-## Mac 單機檢查
+| 項目 | 預期值 |
+| --- | --- |
+| 標準 Springbock PX 視覺 ONNX | `74830595ed4276e9b897b3a38bb214f93fa58e684e1d1ccd3ee47241813e8be9` |
+| V4.4.6 預測模型權重 | `b339df9b9a148a5cd162af8d749e124679d18f6e7848a74629746888d76ce60a` |
+| 連線識別 | `carrot_parallax_v446_ready1` |
+| 回覆 | 2,214 個浮點數 |
 
-取得 [Mac 配套分支](https://github.com/FANHAOHSIANG/carrotMAC-HUD/tree/test/c4-hud-upstream-candidate-20261221)。先拔除 C4，雙擊 `06-Parallax-Mac.command`。這個獨立 Python 程式使用 Apple Silicon 的 CoreML 與 ONNX Runtime。首次會下載 766,236,295 bytes 的模型，並逐一檢查 SHA-256、輸入輸出形狀、標準 PX V4.4.4 權重和通訊格式。若想用自己的模型檔，將其路徑作為參數傳入，驗證標準相同。
+V4.4.4 與 V4.4.6 共用視覺 ONNX，預測模型權重和連線識別各自不同。選用標準 Springbock PX。一般 Springbok、N16、NOO v8、舊版 PX 均不適用。這個 Mac 配對不傳入 Navigation Alpha 地圖，不提供 NOO v8 導航。
 
-以合成資料測試 81 幀。暖機後統計縱向與混合模式各 20 幀，另檢查退出巡航和重設是否清空輸出。報告中的 `late_frames` 是本機耗時達 50 ms 的次數。即使為零，也不含鏡頭、C4 排程、USB、控制器或行車延遲。CoreML provider 出現也無法證明每個算子都在 GPU 上。只保留本機統計和硬體型號，無車輛影像。報告中 `ready_for_driving` 固定為 false。
+## Mac 單機預檢
 
-## 僅限與車輛隔離的 USB 實驗台
+先拔除 C4，在 Apple Silicon Mac 用原生 Python 3.12 執行配套工具包的 `06-Parallax-Mac.command`。首次執行會下載或核對 766,236,295 bytes 的固定 ONNX，再檢查檔案雜湊、張量、權重及 CoreML。報告存於家目錄下的 `Parallax-Mac446.XXXXXXXX/report.json`，尾碼每次不同。
 
-1. Mac 退出原本的 JetLink App，避免兩個程式佔用同一 USB。專用主機不接收 HUD、模型上傳或遠端關機命令。C4 必須是這個配套測試版本、使用 USB、處於 offroad 且已在開機時選定標準 Parallax。連線過程不代改模型或巡航設定。
-2. 檢查開機時的 `parallax` 欄位符合 `signed_parallax()`，模型檔 SHA-256 為 `74830595ed4276e9b897b3a38bb214f93fa58e684e1d1ccd3ee47241813e8be9`。在開機前選定外接 `springbock`（含 Auto 配置）及 Carrot 巡航 1、2 或 3。兩端必須使用相同的 PX 模型。一般 Springbok（`833d8f…`）、NOO v8 或 Tony 固定模型都不可替代。模式 1 僅縱向，模式 2 可提供混合輸出，模式 3 由 C4 依路段決定是否請求、僅減速或提供混合輸出。所有候選仍須通過 C4 的控制條件。
-3. 在 Mac 解壓目錄執行 `bash 06-Parallax-Mac.command --usb-bench`。每次都重跑離線檢查。只允許可辨認的實體 Apple Silicon Mac、40 幀全部低於 50 ms 且重設成功時才會等候 USB，最長 60 秒。這只是進入實驗台的門檻。
-4. 必須同時確認 v2、`carrot_mac_px_v1`、`carrot_parallax_v444_bsd`、權重和模型檔相符。C4 會檢查常駐模型並送 10 幀重設暖機。主機遇到無效值、逾時運算或斷線會中止，不重送上一幀。Ctrl-C 結束，重啟才會再連。握手欄位不提供裝置身分認證，僅限可信的隔離連線。
+預檢每輪使用 81 幀合成輸入。暖機後統計兩種模式各 20 幀，再檢查退出與重設。支援運算重疊時，只有循序與並行的輸出逐值相等、中位數及 P95 都改善且逾時沒有增加，才選用並行。請核對 `profile`、`weights` 和 `late_frames`。40 幀都必須低於 50 ms，任何一幀達到 50 ms 都算逾時。這些數據不含 USB、鏡頭或車輛控制延遲。預檢報告的 `ready_for_driving` 固定為 false。
 
-此分支未改動正式 App、HUD、CAN、控制器、轉向限制或系統安全檢查。要恢復一般 Mac 使用方式，結束此程式並啟動既有 JetLink App。一般更新工具不會啟動 PX。
+## 隔離的 USB 連線檢查
+
+C4 須已選定標準 Springbock PX 與 USB，確認 `IsOffroad` 為真、`IsOnroad` 為假。每次只使用一個 Mac 主機。
+
+- 共用 App 測試請使用配套測試版的 `03-Update.command`。採用 USB 外層 v3 和內層 PX v2。App 內的 PX 工作程序使用 `P446`。日誌存於 `~/Library/Logs/CarrotMacPX446/worker.log`，預檢報告存於同目錄下的 `bench.XXXXXXXX/report.json`。
+- 獨立 USB 測試請完全退出 JetLink App，執行 `bash 06-Parallax-Mac.command --usb-bench`。主機重新執行預檢，通過後最多等候 60 秒。當次測試完成即結束專用主機。
+
+配對成功後，C4 的 PX 候選程序僅測合成資料，不提供一般 modeld 的 PX 推論或原本的 HUD 負載測試。檢查 `/dev/shm/carrot-jetlink.json` 的狀態是否為 `px-bench-complete`，並核對 `px_bench` 內的 `profile`、`weights`、`late_frames`、`max_ms` 和 `timing_pass`。中途斷線、狀態改變或未完成時均不得判為通過。握手欄位只能檢查版本配對，請使用可信任的隔離連線。
