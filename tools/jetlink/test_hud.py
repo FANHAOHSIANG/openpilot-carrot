@@ -213,3 +213,47 @@ def test_optional_eyes_never_evict_mac_or_navigation_data():
   packet = dict(record, dm_eyes=[.3, 'DM FACE', 0, 0, .9, .9])
   assert p.encode_snapshot(packet) == expected and len(expected) == 96 * 1024
   assert 'dm_eyes' in packet
+
+
+def test_jetson_speed_camera_age_is_relative_to_the_source_clock(monkeypatch):
+  from openpilot.cereal import log
+  import hud
+  key = 'carrotNavi'
+  event = log.Event.new_message(carrotNavi=dict(connected=True, speed=dict(
+    meta=dict(present=True, receivedMonoTimeNanos=98_000_000_000), sdiPresent=True,
+    sdiType=1, sdiSpeedLimitKph=90, sdiDistanceM=350)))
+  data = dict(events={key: base64.b64encode(event.to_bytes())}, sent=100., mono={key: 1},
+              alive={key: True}, valid={key: True}, received={key: 100.})
+  remote = hud.RemoteSubMaster([key])
+  for received in (40., 240.):
+    monkeypatch.setattr(hud, 'read_snapshot', lambda: (received, data))
+    data['mono'][key] += 1
+    remote.update()
+    speed = remote[key].speed
+    assert speed.meta.present and speed.meta.receivedMonoTimeNanos == (received - 2.) * 1e9
+    assert speed.sdiSpeedLimitKph == 90 and speed.sdiDistanceM == 350
+
+
+def test_jetson_speed_camera_does_not_refresh_stale_invalid_or_future_data(monkeypatch):
+  from openpilot.cereal import log
+  import hud
+
+  key = 'carrotNavi'
+  remote = hud.RemoteSubMaster([key])
+  record = dict(sent=100., mono={key: 0}, alive={key: True}, valid={key: True}, received={key: 100.})
+  for sequence, (source_ns, received, expected_ns) in enumerate((
+      (0, 11., None), (101_000_000_000, 12., None), (1_000_000_000, 13., None),
+      (98_000_000_000, 14., 12_000_000_000), (98_000_000_000, 15., 12_000_000_000),
+  ), 1):
+    event = log.Event.new_message(carrotNavi=dict(generation=sequence, connected=True, speed=dict(
+      meta=dict(present=True, receivedMonoTimeNanos=source_ns))))
+    record['events'] = {key: base64.b64encode(event.to_bytes())}
+    record['mono'][key] = sequence
+    if sequence == 5:
+      record['sent'] += 1.
+    monkeypatch.setattr(hud, 'read_snapshot', lambda: (received, record))
+    remote.update()
+    meta = remote[key].speed.meta
+    assert meta.present == (expected_ns is not None)
+    if meta.present:
+      assert meta.receivedMonoTimeNanos == expected_ns

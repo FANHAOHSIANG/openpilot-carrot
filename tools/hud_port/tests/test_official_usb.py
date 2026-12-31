@@ -2,6 +2,7 @@
 import os
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 import shutil
 import subprocess
 import sys
@@ -112,6 +113,48 @@ def test_corner_wire_flags_are_display_only_and_expire():
     assert scene.lane_marking_color_for_state(LaneMarking(-.5), bsd, offsets) == scene.RED
     assert scene.lane_marking_color_for_state(LaneMarking(.5), bsd, offsets) == (255, 134, 28)
     assert scene.cluster_scene_state_key(state) != scene.cluster_scene_state_key(replace(state, corner_blocked=(False, False)))
+
+
+@pytest.mark.parametrize(("distance", "relative", "color"), [
+    (24, 0, (247, 245, 242)), (11, 0, (247, 245, 242)), (10, 0, (245, 200, 76)),
+    (6.5, 0, (245, 200, 76)), (6, 0, (242, 103, 119)), (30, -5, (247, 245, 242)),
+    (30, -10, (245, 200, 76)), (30, -11, (242, 103, 119)), (30, None, (245, 200, 76)),
+])
+def test_usb_lead_colors_follow_c4_distance_and_closing_time(distance, relative, color):
+    from modern_usb import lead_text_color
+
+    vehicle = SimpleNamespace(longitudinal_m=distance, relative_speed_mps=relative, absolute_speed_kph=72.)
+    assert lead_text_color(vehicle, 108.) == color
+
+
+def test_usb_only_recolors_lead_one_in_drive_on_both_views():
+    import cluster_renderer as cr
+    from cluster_scene import vehicle_box
+    from cluster_config import CLUSTER_RADAR_INFO_ALL_SPEED_DISTANCE
+
+    r = renderer_for(ClusterUiRenderer)()
+    r._faces = {800: object(), 900: object()}
+    v = vehicle_box(0., 35., 0., 3.6, (255, 255, 255), False,
+                    label="L1", source="radarState", longitudinal_m=30., absolute_speed_kph=72., primary=True)
+    labels = [cr.VehicleMetricLabel(target, (cr.VehicleMetricLine("30 m", 1., 2., 3.),), (1, 2, 3))
+              for target in (v, replace(v, label="L2"), replace(v, cut_in=True))]
+    marker = SimpleNamespace(x=1., y=5., width=3., height=6.)
+
+    def display(*args, **kwargs):
+        with patch.object(ClusterUiRenderer, "_draw_vehicle_metric_labels", autospec=True) as draw:
+            r._draw_vehicle_metric_labels(labels)
+            drawn = draw.call_args.args[1]
+            assert [item.color for item in drawn] == [(245, 200, 76), (1, 2, 3), (1, 2, 3)]
+            camera = r._camera_vehicle_metric(v, CLUSTER_RADAR_INFO_ALL_SPEED_DISTANCE, marker, None, None, None)
+            assert camera.color == drawn[0].color
+            assert len(camera.lines) == 2
+
+    with patch.object(ClusterUiRenderer, "render", side_effect=display):
+        r.render(replace(drive(), speed_kph=108., display_speed_kph=120.))
+    assert not r._drive
+    with patch.object(ClusterUiRenderer, "_draw_vehicle_metric_labels", autospec=True) as draw:
+        r._draw_vehicle_metric_labels(labels)
+        assert draw.call_args.args[1] is labels
 
 
 if __name__ == "__main__":
