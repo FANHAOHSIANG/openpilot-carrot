@@ -41,7 +41,10 @@ from cluster_navi_source import (
   _H264DecodeRequest,
   _H264DecodeResult,
 )
-from cluster_models import NaviDashboardState, NaviMediaFrame, TpmsInfo
+from cluster_models import (
+  NaviDashboardState, NaviItemMeta, NaviLiveState, NaviMediaFrame, NaviStatusInfo,
+  NaviTrafficLightInfo, NaviVehicleInfo, TpmsInfo,
+)
 from cluster_renderer import (
   CAMERA_BACKGROUND_X,
   CAMERA_BACKGROUND_W,
@@ -55,7 +58,6 @@ from cluster_renderer import (
   NAV_STATUS_FONT_SIZE,
   NAVI_LIVE_PANEL_X,
   NAVI_MAP_BACKGROUND,
-  NAVI_TRAFFIC_RED,
   SIDE_GAUGE_COLUMN_GAP,
   SIDE_GAUGE_LEFT_CENTER_X,
   SIDE_GAUGE_OUTLINE,
@@ -669,7 +671,9 @@ def test_live_navi_guidance_media_is_scaled_up(monkeypatch):
   monkeypatch.setattr("cluster_renderer.rl.begin_scissor_mode", lambda *args, **kwargs: None)
   monkeypatch.setattr("cluster_renderer.rl.end_scissor_mode", lambda: None)
 
-  navi = SimpleNamespace(traffic_light=object(), route=None, vehicle=SimpleNamespace(road_name="Test road"))
+  # The image is the fallback when no fresh structured countdown is available.
+  navi = NaviLiveState(1, "test", traffic_light=NaviTrafficLightInfo(),
+                       vehicle=NaviVehicleInfo(NaviItemMeta(1, 1, 100.), 0., 0., 0., 0., road_name="Test road"))
   renderer._draw_navi_live_panel(SimpleNamespace(navi_live=navi, navi_dashboard=dashboard))
 
   assert drawn["image:tbt_current_compact"].width == pytest.approx(310.0 * 1.2)
@@ -771,11 +775,16 @@ def test_usb_hud_renders_signal_and_camera_in_summary_modes(navi_alert_renderer,
 
   renderer._draw_hud(SimpleNamespace(navi_live=navi, navi_debug=None, navi_dashboard=None), (False, False))
 
-  assert text == [("18 s", 649.0 + offset, 32.0), ("60", 755.0 + offset, 39.0),
-                  ("224 m", 835.0 + offset, 32.0)]
-  assert [circle[-1] for circle in circles[:3]] == [NAVI_TRAFFIC_RED, (91, 98, 107), (91, 98, 107)]
-  assert circles[3][-1] == WHITE
-  assert rings == [(755.0 + offset, 52.0)]
+  # Direct USB layout from 5f856829c and the pinned C4 HUD reference 99878fbb.
+  assert text == [("18 s", 840.0 + offset, 52.0), ("60", 184.0 + offset, 160.0),
+                  ("224 m", 274.0 + offset, 160.0)]
+  assert circles == [
+    (772.0 + offset, 30.0, 10.0, (255, 78, 76)),
+    (772.0 + offset, 52.0, 6.0, (65, 70, 78)),
+    (772.0 + offset, 74.0, 6.0, (65, 70, 78)),
+    (184.0 + offset, 160.0, 27.0, WHITE),
+  ]
+  assert rings == [(184.0 + offset, 160.0)]
 
 
 def test_usb_hud_green_countdown_follows_fresh_packets_past_three_seconds(navi_alert_renderer):
@@ -793,7 +802,7 @@ def test_usb_hud_shows_phone_countdown_without_assigning_lamp_color(navi_alert_r
   navi = _parse_navi_alerts(source="amap_link", lamp="green")
   renderer._draw_navi_summary_alerts(SimpleNamespace(navi_live=navi), CLUSTER_SCREEN_MODE_TRIP_REPORT)
   assert text[0][0] == "18 s"
-  assert [circle[-1] for circle in circles[:3]] == [(91, 98, 107)] * 3
+  assert [(radius, color) for _, _, radius, color in circles[:3]] == [(6.0, (65, 70, 78))] * 3
 
 
 @pytest.mark.parametrize("condition", ("passed", "withdrawn", "stale", "off_route"))
@@ -801,12 +810,38 @@ def test_usb_hud_clears_passed_and_unavailable_camera(navi_alert_renderer, monke
   renderer, text, _, rings = navi_alert_renderer
   navi = _parse_navi_alerts(distance=0 if condition == "passed" else 224, seconds=0, lamp=None)
   if condition == "off_route":
-    navi = replace(navi, status=SimpleNamespace(off_route=True))
+    status = NaviStatusInfo(NaviItemMeta(3, 3, 100.), "navigation", guidance_active=True, off_route=True, route_present=True)
+    navi = replace(navi, status=status)
   if condition == "withdrawn":
     navi = replace(navi, speed=None)
   monkeypatch.setattr("cluster_renderer.time.monotonic", lambda: 103.1 if condition == "stale" else 100.1)
   renderer._draw_navi_summary_alerts(SimpleNamespace(navi_live=navi), CLUSTER_SCREEN_MODE_TRIP_REPORT)
   assert not text and not rings
+
+
+@pytest.mark.parametrize("guidance,route", [(True, False), (False, True), (True, True)])
+def test_usb_hud_suppresses_off_route_advisories(navi_alert_renderer, guidance, route):
+  renderer, _, _, _ = navi_alert_renderer
+  status = NaviStatusInfo(NaviItemMeta(3, 3, 99.9), "navigation", guidance, True, route)
+  navi = replace(_parse_navi_alerts(), status=status)
+  assert renderer._summary_signal(navi, 100.2) is None
+  assert renderer._summary_camera(navi, 100.2) is None
+
+
+def test_usb_hud_route_cancellation_requires_new_advisories(navi_alert_renderer):
+  renderer, _, _, _ = navi_alert_renderer
+  status = NaviStatusInfo(NaviItemMeta(3, 3, 100.1), "idle", guidance_active=False, off_route=True, route_present=False)
+  navi = replace(_parse_navi_alerts(), status=status)
+  assert renderer._summary_signal(navi, 100.2) is None
+  assert renderer._summary_camera(navi, 100.2) is None
+
+  # An explicit no-route session may display newly received standalone advisories.
+  navi = replace(navi, traffic_light=replace(navi.traffic_light, meta=NaviItemMeta(4, 4, 100.3)),
+                 speed=replace(navi.speed, meta=NaviItemMeta(5, 5, 100.4)))
+  assert renderer._summary_signal(navi, 100.5) == (0, 18)
+  assert renderer._summary_camera(navi, 100.5) == (60, 224)
+  assert renderer._summary_signal(navi, 102.9) is None
+  assert renderer._summary_camera(navi, 103.5) is None
 
 
 def test_usb_hud_uses_only_active_section(navi_alert_renderer):
