@@ -39,11 +39,12 @@
             },
             {
               "id": "SR_OFFLINE_PRE",
-              "ko": "SR 오프라인 출구 감속",
-              "en": "SR offline exit speed",
-              "zh": "SR 離線導航出口預減速",
+              "ko": "SR 오프라인 경로 · PRE / NOO",
+              "en": "SR offline navigation · PRE / NOO",
+              "zh": "SR 離線導航 · PRE／NOO",
               "params": [
-                "SROfflineExitPre"
+                "SROfflineExitPre",
+                "SROfflineNoo"
               ]
             },
             {
@@ -1962,13 +1963,31 @@
       "group": "SR 오프라인 출구 감속",
       "name": "SROfflineExitPre",
       "title": "SR 오프라인 출구 감속 (시험)",
-      "descr": "기본 꺼짐. 연결된 SR 오프라인 경로와 C4 위치가 일치하면 고속도로 출구 800 m 이내에서 종방향 속도 제한. 내비 감속 모드 필요. 폐쇄 구간 시험용.",
+      "descr": "기본 켜짐. 연결된 SR 오프라인 경로와 C4 위치가 일치하면 고속도로 출구 800 m 이내에서 종방향 속도 제한. 내비 감속 모드 필요. 폐쇄 구간 시험용.",
       "egroup": "SR offline exit speed",
       "etitle": "SR offline exit PRE (test)",
-      "edescr": "Off by default. Allows longitudinal speed reduction within 800 m of a verified exit on the paired SR route. Requires navigation speed control. Closed-course testing only.",
+      "edescr": "On by default. Allows longitudinal speed reduction within 800 m of a verified exit on the paired SR route. Requires navigation speed control. Closed-course testing only.",
       "cgroup": "SR 離線導航出口預減速",
       "ctitle": "SR 離線導航出口預減速（測試）",
-      "cdescr": "預設關閉。開啟後會影響實際巡航速度，限封閉場地驗證。須已配對、啟用導航減速與縱向控制。C4 確認離線路線及定位後，距導航指定出口 800 公尺內可降低速度上限。速差超限時立即撤回，同一出口須連續 3 筆新資料合格才重新評估。請隨時準備接管。",
+      "cdescr": "預設開啟。開啟後會影響實際巡航速度，限封閉場地驗證。須已配對、啟用導航減速與縱向控制。C4 確認離線路線及定位後，距導航指定出口 800 公尺內可降低速度上限。速差超限時立即撤回，同一出口須連續 3 筆新資料合格才重新評估。請隨時準備接管。",
+      "min": 0,
+      "max": 1,
+      "default": 1,
+      "unit": 1,
+      "control": "toggle",
+      "risk": "high"
+    },
+    {
+      "group": "SR 오프라인 경로",
+      "name": "SROfflineNoo",
+      "title": "SR NOO · N16 Nav (시험)",
+      "descr": "기본 꺼짐. 연결된 SR 경로를 JetLink N16 Nav에 전달. 외부 내비 사용 시 중단. 정차 후 변경하고 C4 재시작. 폐쇄 구간 시험 전용.",
+      "egroup": "SR offline navigation",
+      "etitle": "SR NOO · N16 Nav (test)",
+      "edescr": "Off by default. Supplies paired SR guidance to JetLink N16 Nav. External navigation takes priority. Park and restart C4 after changes. Closed-course testing only.",
+      "cgroup": "SR 離線導航",
+      "ctitle": "SR NOO · N16 Nav（測試）",
+      "cdescr": "預設關閉。將已配對的 SR 離線路線與轉向指令交給 JetLink N16 Nav，可能影響行車軌跡。外部導航優先。請停妥並退出行駛模式後設定，重啟 C4 生效。僅限封閉場地驗證。",
       "min": 0,
       "max": 1,
       "default": 0,

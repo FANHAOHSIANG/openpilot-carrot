@@ -1,4 +1,4 @@
-"""One low-priority, read-only observer while authenticated progress is fresh."""
+"""One low-priority route checker per paired plan. Isolate model data from display reports."""
 import asyncio
 import contextlib
 import json
@@ -14,6 +14,17 @@ class AutoCheck:
     self.latest = {}
     self.retry = 0.
     self.instance = None
+    self.sender = None
+
+  def changed(self):
+    if self.sender is not None:
+      self.sender.changed(self.feed)
+
+  def receive(self, report):
+    item = report.pop('_n16', None)
+    if self.sender is not None:
+      self.sender.accept(self.feed, self.instance, report, item, time.monotonic())
+    self.latest = report
 
   def active(self):
     snap = self.feed.snapshot()
@@ -42,9 +53,15 @@ class AutoCheck:
   async def run(self):
     proc = None
     try:
+      from openpilot.selfdrive.navigation.sr_noo import Sender, enabled
+      if enabled():
+        # Missing private storage must not stop the ordinary SR observer.
+        with contextlib.suppress(OSError):
+          self.sender = Sender()
       script = Path(__file__).with_name('run_noo.sh')
       proc = await asyncio.create_subprocess_exec('bash', str(script), '--live',
-        env=dict(os.environ, OPENBLAS_NUM_THREADS='1', OMP_NUM_THREADS='1', SR_AUTOCHECK='1'),
+        env=dict(os.environ, OPENBLAS_NUM_THREADS='1', OMP_NUM_THREADS='1', SR_AUTOCHECK='1',
+                 SR_MODEL_PIPE='1' if self.sender is not None else '0'), limit=128*1024,
         stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
       while self.active():
         try:
@@ -56,10 +73,13 @@ class AutoCheck:
           break
         report = json.loads(line)
         if report.get('publishes') is False and report.get('status'):
-          self.latest = report
+          self.receive(report)
     except (RuntimeError, OSError, ValueError, AttributeError):
       self.retry = time.monotonic()+15
     finally:
+      if self.sender is not None:
+        self.sender.close()
+        self.sender = None
       self.latest = {}
       if proc is not None and proc.returncode is None:
         with contextlib.suppress(ProcessLookupError):

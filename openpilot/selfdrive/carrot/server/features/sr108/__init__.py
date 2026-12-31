@@ -1,4 +1,4 @@
-"""Local planning for Bridge SR. No cereal publisher, control hooks or persistent destinations."""
+"""Local planning for Bridge SR. Paired SR checks, no cereal publisher or persistent destinations."""
 from __future__ import annotations
 
 import asyncio
@@ -270,6 +270,7 @@ class Service:
             if (result.get('error') and result['error'] != 'occupied') or result.get('state') in ('end', 'arrived', 'amap', 'closed'):
               self.feed.release(owner)
               plan = None
+            self.check.changed()
           elif req['op'] == 'gps116' and channel and plan is None:
             # Only the paired channel may ask for a raw fix. Share the cockpit's on-demand reader.
             read = request.app.get('sr_measured_fix')
@@ -334,6 +335,7 @@ class Service:
                 plan = None
         except Exception:
           self.feed.release(owner, 'invalid')
+          self.check.changed()
           plan = None
           result = {'error': 'failed'}
         if secure.read_key(key_path) != secret:
@@ -358,6 +360,7 @@ class Service:
     finally:
       self.mac.release(owner)
       self.feed.release(owner)
+      self.check.changed()
       if mac:
         self.mac_clients -= 1
       else:

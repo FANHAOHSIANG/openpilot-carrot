@@ -15,6 +15,7 @@ from jetlink import parallax_wire as px
 from openpilot.selfdrive.modeld.jetlink.prepare import WarpPreparation
 from openpilot.selfdrive.modeld.jetlink.contracts import model_name, parse_outputs
 from openpilot.selfdrive.modeld.jetlink.inputs import fill_inputs
+from openpilot.selfdrive.navigation import sr_noo
 from openpilot.selfdrive.modeld.model_join import may_join
 from openpilot.selfdrive.modeld.parallax import PARALLAX_SHA
 
@@ -398,6 +399,7 @@ class JoiningModel:
       SPEC.packed_shapes.items(), np.split(self.packed, np.cumsum(SPEC.packed_sizes[:-1])), strict=True)}
     self.prev_desire = np.zeros(8, np.float32)
     self.frame = 0
+    self.sr_input = sr_noo.open_receiver()
     self.join_allowed = False
     self.next_join = 0.
     self.next_status = 0.
@@ -435,11 +437,15 @@ class JoiningModel:
       self.memory_percent = sm['deviceState'].memoryUsagePercent if fresh else None
       self.resource_wait = 'device' if not fresh else ('memory' if not 0 <= self.memory_percent < MEMORY_LIMIT else '')
       self.prepare_allowed = not self.resource_wait
-      vehicle_fresh = all(valid[k] and 0 <= now - sm.recv_time[k] < .25 for k in keys)
+      vehicle_fresh = all(valid[k] and 0 <= now - sm.recv_time.get(k, -1e6) < .25 for k in keys)
       wait = self._update_admission(vehicle_fresh, parked, idle, now)
+    sr = getattr(self, 'sr_input', None)
+    if sr is not None:
+      sr.update(sm, time.monotonic_ns(), self.active and self.client is not None and self.spec.sha256 == sr_noo.N16)
     if report:
       retry = self.park_retry
       record = {'active': self.active, 'ready': self.ready, 'model': model_name(self.spec), 'sha256': self.spec.sha256,
+                'sr_noo': sr.status if sr is not None else 'off',
                 'wait_reason': wait, 'memory_percent': self.memory_percent,
                 'retry_count': retry.attempts if retry else 0, 'retry_cause': retry.cause if retry else '',
                 'retry_in_s': retry.remaining if wait == 'cooldown' else 0,
@@ -500,6 +506,16 @@ class JoiningModel:
     for name, tensor in self.small.input_queues.items():
       if name.endswith('_q'):
         tensor._buffer().copyin(memoryview(bytearray(tensor.numel() * tensor.dtype.itemsize)))
+
+  def _fill_navigation_inputs(self, inputs, prepare_only):
+    # Never mutate the shared inputs. A USB failure can still fall back to the
+    # internal model within this same frame. Leave its native guidance intact.
+    sr = getattr(self, 'sr_input', None)
+    if sr is not None and self.active and not prepare_only and self.spec.sha256 == sr_noo.N16:
+      inputs, meta = sr.select(inputs, time.monotonic_ns())
+      if meta is not None:
+        self.set_nav_metadata(meta)
+    fill_inputs(self.views, inputs, self.prev_desire)
 
   def run(self, bufs, transforms, inputs, prepare_only):
     from openpilot.common.swaglog import cloudlog
@@ -628,7 +644,7 @@ class JoiningModel:
         # Same-frame CPU context only; Warp drains this submission even if
         # preparation fails, before the existing local-model fallback runs.
         def prepare():
-          fill_inputs(self.views, inputs, self.prev_desire)
+          self._fill_navigation_inputs(inputs, prepare_only)
           if self.spec.sha256 == PARALLAX_SHA:
             pending, self.parallax_input = self.parallax_input, None
             sample = pending() if pending is not None else None

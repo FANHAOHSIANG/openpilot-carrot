@@ -1,6 +1,35 @@
 # SR109 live navigation check on C4
 
-This opt-in process reads the active Bridge route and raw GPS on C4. It parses the same Navi V2 guidance as Carrot, independently matches C4 to the full Valhalla path and compares progress and turn identity before reporting the K and N16 input check. No controller or model receives these test inputs. It never publishes, selects a model, enables NOO, writes a route file or starts at boot.
+## Paired SR offline input on C4
+
+Use Carrot Web → 導航連動 · NAVI／vNAVI → 外部 NAVI（高德）與共用設定 → SR 離線導航 · PRE／NOO.
+Change settings while parked and offroad, then restart C4. These are experimental
+features for closed-course testing.
+
+* `SROfflineExitPre` defaults to on for an unset parameter. An existing zero
+  stays off. This can reduce the actual cruise speed cap within 800 m of a
+  verified, selected exit. Pairing, navigation speed control, active longitudinal
+  control and the existing PRE checks still apply. The default speed gap is 20%.
+* `SROfflineNoo` is an independent opt-in for JetLink N16 Nav. It does not select
+  the model or enable longitudinal control. It can change the model's trajectory.
+  The paired worker checks C4 GPS against the active Valhalla route and checks
+  the current maneuver twice. Three distinct consistent progress and GPS pairs
+  for the same step are required before delivery. A complete map and supported
+  direction must be available together. The standalone command below cannot
+  authorize delivery.
+* Modeld reads a private tmpfs snapshot only for the pinned N16 model. The
+  image and instruction expire together after at most 500 ms. Stock and external
+  navigation take priority. Cancellation, a different step, a route change or
+  invalid progress withdraws the snapshot. The internal fallback and all other
+  models keep their existing inputs. This path does not issue steering,
+  turn-signal or lane-change commands or load the separate NOO v8 models.
+* `sr_noo` in `/dev/shm/carrot-jetlink-model.json` reports receiver status.
+  `paired` indicates a valid snapshot at sampling time. It makes no claim
+  about maneuver execution. Offline tests cannot establish on-road behavior.
+
+## Standalone route check
+
+The standalone `--live` process reads the active Bridge route and raw GPS on C4. It parses the same Navi V2 guidance as Carrot, independently matches C4 to the full Valhalla path and compares progress and turn identity before reporting the K and N16 input check. No controller or model receives these test inputs. It never publishes, selects a model, enables NOO, writes a route file or starts at boot.
 
 With this checkout and its web server running, install Taiwan offline data in Bridge SR109. While parked with a GPS fix, start a Valhalla route in Bridge and run from the checkout root
 

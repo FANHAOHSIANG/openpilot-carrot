@@ -511,7 +511,7 @@ def test_atc_is_directly_accessible_and_stock_settings_source_is_first(settings)
     "AutoTurnMapChange", "AutoTurnControlAdaptiveSpeed", "UseHiPass",
   }
   assert by_name["AutoTurnControlRightLaneChange"]["detail_parent"] == "AutoTurnControl"
-  assert (general["count"], stock["count"]) == (25, 8)
+  assert (general["count"], stock["count"]) == (26, 8)
   assert [section["id"] for section in general["sections"]] == [
     "NAVI_TBT", "PRE_SPEED_GAP", "SR_OFFLINE_PRE", "SPEED_CAMERA", "SPEED_LIMIT", "SPEED_BUMP", "SPEED_CURVE",
   ]
@@ -522,13 +522,16 @@ def test_atc_is_directly_accessible_and_stock_settings_source_is_first(settings)
   assert (limit["control"], limit["display_unit"], limit["risk"]) == ("slider", "percent", "high")
   assert '{"PreSpeedGapPercent", {PERSISTENT, INT, "20"}}' in PARAMS_KEYS_PATH.read_text(encoding="utf-8")
   sr = next(section for section in general["sections"] if section["id"] == "SR_OFFLINE_PRE")
-  assert sr["items"] == ["SROfflineExitPre"]
+  assert sr["items"] == ["SROfflineExitPre", "SROfflineNoo"]
   option = by_name["SROfflineExitPre"]
-  assert (option["control"], option["default"], option["risk"]) == ("toggle", 0, "high")
-  assert '{"SROfflineExitPre", {PERSISTENT, BOOL, "0"}}' in PARAMS_KEYS_PATH.read_text(encoding="utf-8")
+  assert (option["control"], option["default"], option["risk"]) == ("toggle", 1, "high")
+  assert '{"SROfflineExitPre", {PERSISTENT, BOOL, "1"}}' in PARAMS_KEYS_PATH.read_text(encoding="utf-8")
+  noo = by_name["SROfflineNoo"]
+  assert (noo["control"], noo["default"], noo["risk"]) == ("toggle", 0, "high")
+  assert '{"SROfflineNoo", {PERSISTENT, BOOL, "0"}}' in PARAMS_KEYS_PATH.read_text(encoding="utf-8")
   assert "外部 NAVI" in general["zh"]
   external_names = [name for section in general["sections"] for name in section["items"]]
-  assert len(external_names) == len(set(external_names)) == 27
+  assert len(external_names) == len(set(external_names)) == 28
   assert {"AutoTurnControl", "AutoNaviSpeedCtrlMode", "AutoRoadSpeedLimitOffset",
           "AutoNaviSpeedBumpSpeed", "TurnSpeedControlMode", "OsmCurveSpeedEnabled"} <= set(external_names)
   assert not set(external_names).intersection(
@@ -973,3 +976,34 @@ def test_catalog_has_unique_object_keys():
     return obj
 
   json.loads(SETTINGS_PATH.read_text(encoding='utf-8'), object_pairs_hook=unique)
+
+
+def test_sr_noo_requires_real_offroad_and_strict_toggle(monkeypatch):
+  from openpilot.selfdrive.carrot.server.services import params as service
+  state = {}
+  writes = []
+
+  class FakeParams:
+    def get(self, key):
+      return state.get(key)
+
+    def get_bool(self, key):
+      return state.get(key, False)
+
+    def put_bool(self, key, value):
+      writes.append((key, value))
+
+  monkeypatch.setattr(service, "HAS_PARAMS", True)
+  monkeypatch.setattr(service, "Params", FakeParams)
+  for on, off, forced in ((None, None, False), (True, False, False), (False, True, True), (True, True, False)):
+    state.update(IsOnroad=on, IsOffroad=off, ForceOffroad=forced)
+    with pytest.raises(PermissionError):
+      service.set_param_value("SROfflineNoo", 1)
+  state.update(IsOnroad=False, IsOffroad=True, ForceOffroad=False)
+  for bad in (2, -1, "true", " 1", 1.0, None):
+    with pytest.raises(ValueError):
+      service.set_param_value("SROfflineNoo", bad)
+  assert writes == []
+  service.set_param_value("SROfflineNoo", "1")
+  service.set_param_value("SROfflineNoo", 0)
+  assert writes == [("SROfflineNoo", True), ("SROfflineNoo", False)]
