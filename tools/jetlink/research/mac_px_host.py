@@ -1,4 +1,4 @@
-"""Apple Silicon PX 4.4.4 host. Default to a self-contained, disconnected benchmark."""
+"""Apple Silicon PX 4.4.6 host. Default to a self-contained, disconnected benchmark."""
 import argparse
 import json
 import tempfile
@@ -16,7 +16,7 @@ from jetlink.client import JetlinkClient
 from jetlink.server.cache import EngineCache
 from jetlink.server.session import EngineHost, Session
 from jetlink.transport.base import LinkError, LinkTimeout, Message, Transport
-from openpilot.common.jetlink_peer import is_mac_peer
+from openpilot.common.jetlink_peer import is_mac_peer, standard_px_only
 
 MAC_CAP = 'carrot_mac_px_v1'
 BUDGET_MS = 50.
@@ -68,6 +68,13 @@ class MacSession(Session):
       raise LinkError('Unsupported Mac PX request')
     if msg.msg_type == P.Msg.HELLO_REQ:
       self.clear_history()
+      self._parallax_negotiated = False
+      try:
+        client = json.loads(bytes(msg.payload))['client']
+      except (KeyError, TypeError, ValueError, RecursionError) as e:
+        raise LinkError('Malformed Mac PX greeting') from e
+      if not standard_px_only(client, px, request=True):
+        raise LinkError('Expected only the standard V4.4.6 PX contract')
     elif not self._parallax_negotiated:
       raise LinkError('Missing Parallax handshake')
     elif msg.msg_type == P.Msg.INFER_REQ:
@@ -94,7 +101,7 @@ class MacSession(Session):
 
   def on_hello(self, msg):
     if px.V8 or self.t.protocol_version != 2 or not self._parallax_negotiated:
-      raise LinkError('Standard Parallax V4.4.4 and JetLink v2 required')
+      raise LinkError('Standard Parallax V4.4.6 and JetLink v2 required')
     super().on_hello(msg)
 
   def _send_json(self, msg_type, seq, obj, flags=0):
@@ -157,7 +164,7 @@ def benchmark(host, *, paced=True, rows=None):
   try:
     peer = client.hello()
     if (peer.get('protocol') != 2 or peer.get('backend') != 'ort' or peer.get('carrot_host') != 'mac'
-        or peer.get(MAC_CAP) != px.WEIGHTS_SHA or peer.get(px.STANDARD_CAPABILITY) != px.SPEC_SHA):
+        or peer.get(MAC_CAP) != px.WEIGHTS_SHA or not standard_px_only(peer, px)):
       raise ValueError('Unrecognized Mac backend')
     px.validate(client.ensure_engine(spec.sha256, spec.nbytes, frame_skip=spec.frame_skip))
     rng = np.random.default_rng(1221)
@@ -288,7 +295,7 @@ def run(model, report, usb, *, app_serve=None):
         raise
       metrics = calibrate(host)
       data = json.dumps({'model': spec.sha256, 'weights': px.WEIGHTS_SHA, 'profile': px.STANDARD_CAPABILITY, 'machine': machine,
-                         'providers': engine.providers, 'synthetic': True, **metrics}, indent=2, allow_nan=False)
+                         'providers': engine.providers, 'synthetic': True, 'bench_only': True, **metrics}, indent=2, allow_nan=False)
       print(data, flush=True)
       with report.open('x') as output:
         output.write(data + '\n')

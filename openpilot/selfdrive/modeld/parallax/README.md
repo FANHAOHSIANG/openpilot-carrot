@@ -1,3 +1,11 @@
+# Springbock PX + Parallax V4.4.6 USB bench
+
+Only the standard Mac bench uses the [V4.4.6 profile](rev425/heads/model_card.json) in this candidate. The head consumes features from the Springbock PX vision graph. The daemon accepts only synthetic exchanges when PX is selected, checks offroad state throughout, and does not serve PX predictions to modeld. Neither NOO v8 nor driving is supported in this experiment. See the [paired bench guide](../../../../tools/jetlink/research/MAC_PX_USB.zh-TW.md).
+
+The model files and JetLink policy come from [Carrot 26975661](https://github.com/ajouatom/openpilot/tree/26975661049bebf4f1ba059da36e83ff972cd4a8/openpilot/selfdrive/modeld/parallax). The legacy head and earlier branch notes below are retained for comparison only. The model may start early at red lights, miss people and fail at exits.
+
+---
+
 # Parallax V4.2.2 for Carrot Cruise
 
 [Upstream V4.2.2](https://github.com/commaai/openpilot/commit/4b0e0822b965060efd34b51c6ee38e1c804adc31) keeps the V4.2.1 base stage and retrains the personal stage with additional driver takeovers through drive 7c, including the long highway drive 7a. The vision ONNX, feature layout and control eligibility are unchanged. Update both devices together. The standard and NOO v8 packages require `carrot_parallax_v422_bsd` and `carrot_springbock_noo_v8_px422_bsd`, respectively. The 2,214 floats in the reply include 144 scene values. Watch for highway lane drift and failure to stop for pedestrians.

@@ -45,3 +45,14 @@ def classify_auto_peer(peer, transport):
   elif transport == 'tcp' and may_provision(peer, 'ios'):
     return 'ios'
   return None
+
+
+def standard_px_only(peer, px, *, request=False):
+  """Require one unambiguous standard PX profile on both sides of Mac HELLO."""
+  if px.V8 or not isinstance(peer, dict) or peer.get(px.STANDARD_CAPABILITY) != px.SPEC_SHA:
+    return False
+  allowed = {px.STANDARD_CAPABILITY, 'carrot_mac_px_app_v1'}
+  if not request:
+    allowed.add('carrot_mac_px_v1')
+  prefixes = ('carrot_parallax_', 'carrot_springbock_noo_', 'carrot_noo_v8_', 'carrot_mac_px_')
+  return all(isinstance(k, str) and (k in allowed or not k.startswith(prefixes)) for k in peer)

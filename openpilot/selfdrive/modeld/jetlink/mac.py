@@ -261,19 +261,19 @@ def prepare(client, peer, offroad, connected, progress, cache=CACHE, mode='usb')
 def prepare_mac_px(client, peer, offroad, connected, progress, mode):
   """Dedicated v2 USB bench. Never provision or change the App's approved model."""
   from jetlink import parallax_wire as px
-  from openpilot.common.jetlink_peer import is_mac_peer
+  from openpilot.common.jetlink_peer import is_mac_peer, standard_px_only
 
   if (mode != 'usb' or not is_mac_peer(peer) or peer.get('carrot_host') != 'mac'
       or peer.get('protocol') != 2 or not peer['device'].lower().startswith('coreml-')
-      or peer.get('stateful_v2') is not True or px.V8 or px.NOO_CAPABILITY in peer
-      or peer.get('carrot_mac_px_v1') != px.WEIGHTS_SHA or peer.get(px.STANDARD_CAPABILITY) != px.SPEC_SHA
+      or peer.get('stateful_v2') is not True or not standard_px_only(peer, px)
+      or peer.get('carrot_mac_px_v1') != px.WEIGHTS_SHA
       or peer.get('loaded') != px.MODEL_SHA or JETSON_SPEC.sha256 != px.MODEL_SHA):
     raise ValueError('Mac PX host, boot-selected model or policy does not match')
   px.validate(JETSON_SPEC)
 
   def check():
     require_setup(offroad, connected)
-    progress('prepare', None, 'Checking resident Mac Parallax V4.4.4')
+    progress('prepare', None, 'Checking resident Mac Parallax V4.4.6 (bench)')
 
   check()
   original = client.t

@@ -1,4 +1,4 @@
-"""PX V4.4.4 inside an explicitly negotiated JetLink App USB v3 connection.
+"""PX V4.4.6 inside an explicitly negotiated JetLink App USB v3 connection.
 
 Only the PX engine RPCs carry v2 payloads. The USB owner always frames v3.
 HUD and navigation stay on their normal silent App extension channels.
@@ -7,6 +7,7 @@ import json
 
 from jetlink import parallax_wire as px, protocol as P
 from jetlink.transport.base import LinkError, Message
+from openpilot.common.jetlink_peer import standard_px_only
 
 CAP = 'carrot_mac_px_app_v1'
 
@@ -32,11 +33,14 @@ class AppPX:
   def send_json(self, msg_type, seq, obj, flags=0):
     if msg_type == P.Msg.HELLO_REQ:
       self.ready = False
+      self.hello_seq = None
+      client = obj.get('client') if isinstance(obj, dict) else None
+      if (not standard_px_only(client, px, request=True) or client.get(CAP, px.WEIGHTS_SHA) != px.WEIGHTS_SHA
+          or type(seq) is not int or not 0 <= seq <= 0xffffffff):
+        raise LinkError('Missing or conflicting PX contract')
+      self.transport.send_json(msg_type, seq, {'client': {**client, CAP: px.WEIGHTS_SHA}}, flags)
       self.hello_seq = seq
-      client = obj['client']
-      if client.get(px.STANDARD_CAPABILITY) != px.SPEC_SHA or px.NOO_CAPABILITY in client:
-        raise LinkError('Missing PX contract')
-      obj = {'client': {**client, CAP: px.WEIGHTS_SHA}}
+      return
     elif not self.ready or msg_type not in (P.Msg.ENGINE_REQ, P.Msg.STATE_REQ, P.Msg.PING):
       raise LinkError('Unexpected PX App request')
     self.transport.send_json(msg_type,seq,obj,flags)
@@ -52,18 +56,20 @@ class AppPX:
       if not self.ready and msg.msg_type != P.Msg.ERROR:
         raise LinkError('PX App not negotiated')
       return msg
-    if self.hello_seq is None or msg.seq != self.hello_seq:
+    expected, self.hello_seq = self.hello_seq, None
+    self.ready = False
+    if expected is None or type(msg.seq) is not int or msg.seq != expected:
       raise LinkError('Unexpected PX App hello')
-    self.hello_seq = None
     try:
       outer = json.loads(bytes(msg.payload))
       inner = outer[CAP]
-      if (outer['protocol'] != 3 or inner['protocol'] != 2 or inner['carrot_mac_px_v1'] != px.WEIGHTS_SHA
-          or px.NOO_CAPABILITY in inner or inner['loaded'] != px.MODEL_SHA or inner[px.STANDARD_CAPABILITY] != px.SPEC_SHA
+      if (set(outer) != {'protocol', CAP} or type(outer['protocol']) is not int or outer['protocol'] != 3
+          or not standard_px_only(inner, px) or type(inner['protocol']) is not int or inner['protocol'] != 2
+          or inner.get(CAP) is not True or inner['carrot_mac_px_v1'] != px.WEIGHTS_SHA or inner['loaded'] != px.MODEL_SHA
           or inner['carrot_host'] != 'mac' or inner['carrot_hud_v1'] is not True or inner['stateful_v2'] is not True):
         raise ValueError
-    except (TypeError, KeyError, ValueError) as e:
-      raise LinkError('Update the paired V4.4.4 JetLink App and wait for PX preflight while parked') from e
+    except (TypeError, KeyError, ValueError, RecursionError) as e:
+      raise LinkError('Check the paired V4.4.6 JetLink App and isolated PX bench preflight') from e
     self.ready = True
     return Message(msg.msg_type, msg.seq, msg.flags, memoryview(json.dumps(inner).encode()))
 

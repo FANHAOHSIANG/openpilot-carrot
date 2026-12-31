@@ -52,7 +52,7 @@ def prepare(client, peer, parked=True, mode='usb'):
   return mac.prepare(client, peer, lambda: parked, lambda: True, lambda *_: None, mode=mode)
 
 
-def test_80_frames_and_recurrent_reset(host):
+def test_81_frames_and_recurrent_reset(host):
   result = h.benchmark(host, paced=False)
   assert result['measured_frames'] == 40 and result['reset_verified']
   assert (result["mode1_frames"], result["mode2_frames"]) == (20, 20) and result["disengage_verified"]
@@ -337,3 +337,28 @@ def test_calibration_rejects_regressions(monkeypatch, same, median, p95, late, u
   result = h.calibrate(NS(loaded=NS(engine=engine)))
   assert result['outputs_equal'] is same
   assert engine.prepare_px_overlap is result['policy_overlap'] is use
+
+
+@pytest.mark.parametrize('bad', [
+  {'carrot_noo_v8_map_ref_v1': True, h.px.STANDARD_CAPABILITY: h.px.SPEC_SHA},
+  {'carrot_mac_px_app_v2': h.px.WEIGHTS_SHA, h.px.STANDARD_CAPABILITY: h.px.SPEC_SHA},
+  {}, [], None, {'carrot_parallax_v444_bsd': h.px.SPEC_SHA},
+  {'carrot_parallax_v444_bsd': h.px.SPEC_SHA, h.px.STANDARD_CAPABILITY: h.px.SPEC_SHA},
+  {'carrot_springbock_noo_v8_px444_bsd': h.px.SPEC_SHA, h.px.STANDARD_CAPABILITY: h.px.SPEC_SHA},
+  {h.px.NOO_CAPABILITY: h.px.SPEC_SHA, h.px.STANDARD_CAPABILITY: h.px.SPEC_SHA},
+])
+def test_nonstandard_hello_cancels_previous_engine(host, bad):
+  client, peer = connect(host)
+  prepare(client, peer)
+  with pytest.raises(h.LinkError):
+    client.t.send(h.P.Msg.HELLO_REQ, 5, (json.dumps({'client': bad}).encode(),))
+  assert client.t.session.request is None and not client.t.session._parallax_negotiated
+  with pytest.raises(h.LinkError):
+    client.t.send(h.P.Msg.STATE_REQ, 6)
+
+
+def test_446_weights_cannot_be_replaced_with_previous_release(host, monkeypatch):
+  previous = 'abd67d55d1fc6c13bcdf71e20ba3ebe463a65edcfcb9d232c4d21ff6d53753b1'
+  monkeypatch.setattr(h.px, 'WEIGHTS_SHA', previous)
+  with pytest.raises(ValueError, match='weights'):
+    h.px.HostPolicy(host.loaded.spec)

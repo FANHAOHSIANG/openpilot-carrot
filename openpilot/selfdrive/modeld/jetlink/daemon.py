@@ -650,6 +650,13 @@ def main():
           wire_protocol = ProtocolChoice('3')
         from openpilot.selfdrive.modeld.jetlink.mac_px_app import AppPX, enabled as app_px_enabled
         app_px = app_px_enabled(TRANSPORT_MODE, JETSON_SPEC, Params())
+        from jetlink import parallax_wire as px
+        from openpilot.selfdrive.modeld.jetlink import px_mac_bench
+        boot_px = JETSON_SPEC.sha256 == px.MODEL_SHA
+        if boot_px:
+          if TRANSPORT_MODE != 'usb' or px.V8:
+            raise PreparationDeferred('V4.4.6 bench requires standard Springbock and USB')
+          px_mac_bench.check_parked(Params(), host_attached)
         if app_px:
           parked = Params()
           if not parked.get_bool('IsOffroad') or parked.get_bool('IsOnroad'):
@@ -667,6 +674,11 @@ def main():
         else:
           peer = greet(client, wire_protocol)
         preparing = True
+        if boot_px or peer.get('loaded') == px.MODEL_SHA or 'carrot_mac_px_v1' in peer:
+          if not boot_px:
+            raise PreparationDeferred('Boot selection does not match Mac PX bench')
+          px_mac_bench.check_peer(peer, TRANSPORT_MODE)
+          px_mac_bench.check_parked(Params(), host_attached)
         if TRANSPORT_MODE == 'auto':
           selected = classify_auto_peer(peer, 'tcp' if transport is not owner else 'usb')
           if selected is None and transport is owner and legacy_usb_peer(peer):
@@ -723,10 +735,18 @@ def main():
           owner.enable_read_pipeline()
         # Warm independently of camera/modeld; every real session resets state.
         usb_priority.start(peer, bulk_usb=transport is owner)
-        from jetlink import parallax_wire as px
-        if px.V8 and spec.sha256 == px.MODEL_SHA and params.get_int('CarrotCruiseMode') in (1, 2, 3):
-          from openpilot.selfdrive.modeld.jetlink.noo_v8 import warm_parallax
-          log.warning('Jetlink v8 synthetic Parallax warmup before IPC: %s', warm_parallax(client))
+        if boot_px or spec.sha256 == px.MODEL_SHA:
+          # This candidate never publishes PX to modeld, including after a failed or late bench.
+          if not boot_px or spec.sha256 != px.MODEL_SHA or tony_spec is not None:
+            raise PreparationDeferred('PX bench selection changed')
+          px_mac_bench.check_peer(peer, TRANSPORT_MODE)
+          report = px_mac_bench.measure(client, params, host_attached)
+          publish('px-bench-complete', spec=spec, peer=peer, px_bench=report)
+          log.info('PX bench complete: %s', report)
+          while host_attached():
+            px_mac_bench.check_parked(params, host_attached)
+            time.sleep(.25)
+          continue
         else:
           packed = np.zeros(spec.wire_packed_nelem, np.float32)
           if spec.extra_inputs == ('behavior_cond',):
