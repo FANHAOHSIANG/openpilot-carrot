@@ -8,6 +8,7 @@ from openpilot.common.params import Params
 from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.selfdrive.locationd.calibrationd import HEIGHT_INIT
 from openpilot.selfdrive.ui.ui_state import ui_state, UIStatus
+from openpilot.selfdrive.ui.parallax_scene import apply_scene, scene_for_display
 from openpilot.selfdrive.ui.vision_status import blindspot_source_packet, blindspot_sources
 from openpilot.selfdrive.ui.road_markings import lane_dash_segments, project_blindspot_barrier, blindspot_barrier_quads
 from openpilot.selfdrive.ui.mici.onroad import blend_colors
@@ -208,9 +209,9 @@ class ModelRenderer(Widget):
 
     self._lane_line_probs = np.array(model.laneLineProbs, dtype=np.float32)
     self._road_edge_stds = np.array(model.roadEdgeStds, dtype=np.float32)
-    if getattr(model, 'parallaxHead', '') in ('V4.0.7', 'V4.1.0', 'V4.1.1', 'V4.1.2', 'V4.2.0', 'V4.2.1', 'V4.2.2', 'V4.2.5', 'V4.2.6', 'V4.2.7', 'V4.2.8', 'V4.2.9', 'V4.2.10', 'V4.2.11', 'V4.2.12', 'V4.2.13', 'V4.2.14', 'V4.2.25', 'V4.4.4'):
-      from openpilot.selfdrive.ui.parallax_scene import apply_scene
-      apply_scene(self, model.parallaxScene)
+    scene = scene_for_display(model)
+    if scene is not None:
+      apply_scene(self, scene)
     self._acceleration_x = np.array(model.acceleration.x, dtype=np.float32)
 
   def _update_leads(self, radar_state, path_x_array):

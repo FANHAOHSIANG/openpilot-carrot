@@ -107,6 +107,16 @@ Park before opening **Tools** in [Carrot Web](carrot-web.md). If the screen says
 
 Use **Git Reset → Restore current files offline** to restore the current commit without contacting the server. This needs the local Git objects and a connection to Carrot Web. Confirming discards staged and tracked edits and may delete files that block restoration. Back up local work first.
 
+### Selecting a model and restoring files in Carrot Web
+
+Park safely before opening **Tools** in [Carrot Web](carrot-web.md).
+
+- **Change model** — If the message says the selection was saved and the status is being checked again, wait for the refresh. Check the current and next-boot models before selecting again. Saving a selection does not immediately switch the running model.
+- **Git Pull** stops before resetting files if the local and remote histories have diverged. A successful pull can discard uncommitted changes even when the device is already up to date.
+- **Git Sync** keeps local branches if the remote refresh fails. **After a successful refresh, it force-deletes all local branches except the current one.** You may lose unpushed commits.
+- **Git Reset → Restore current files offline** works without internet access if you can reach Carrot Web and the device still has the original files for the current commit. The installed version stays the same. Confirming the restore can discard uncommitted changes and delete files that block restoration.
+- **Reset Repo** lets you preview the branch list and select a target. You can cancel before the final confirmation without changing the repository. After confirmation, local changes may be lost. Losing the connection does not undo completed steps.
+
 ## Reading values and defaults
 
 Each entry in `carrot_settings.json` contains:
@@ -309,7 +319,7 @@ Stock-navigation curve deceleration and junction acceleration assistance default
 | [Longitudinal tuning](cruise-gap.md#longitudinal-tuning) | `LongTuningKpV`, `LongTuningKiV`, `LongTuningKf`, `LongActuatorDelay` | Ray EV Comma Pedal applies saved gains; other Hyundai/Kia/Genesis fix/hide `100/0/100`; Toyota/Lexus fix/hide `0/0/100`; VW MEB, including ID.4, applies saved gains |
 | [Following gap](cruise-gap.md#following-gap) | `TFollowGap1` through `TFollowGap4`, `DynamicTFollowLC`, `SpeedTFFactor`, `TFollowDecelBoost` | Gap times, lane-change relief using selected leads, and deceleration margin (default 0%) |
 | [Following responsiveness](cruise-gap.md#lead-response) | `LeadAccelResponse`, `LeadAccelResponseTF1`–`LeadAccelResponseTF4` | Lead-start, acceleration and approach response at every following-distance level |
-| [Carrot cruise](cruise-gap.md#carrot-cruise) | `CruiseEcoControl`, `CruiseCoastingPercent`, `CarrotCruiseMode`, `CarrotResearchMode`, `ParallaxLaneAssist`, `CarrotCruiseDecel`, `CarrotCruiseAtcDecel` | Economy control, coasting margin with a fixed entry reference (default 0%: existing control), and cruise deceleration limits |
+| [Carrot cruise](cruise-gap.md#carrot-cruise) | `CruiseEcoControl`, `CruiseCoastingPercent`, `CarrotCruiseMode`, `CarrotResearchMode`, `ParallaxLaneAssist`, `CarrotCruiseDecel`, `CarrotCruiseAtcDecel` | Economy control, coasting margin with a fixed entry reference (default 0%: existing control), and cruise deceleration limits. Standard steering during lane changes or driver input in modes 2 and 3 |
 
 [Carrot Cruise Mode](cruise-gap.md#carrot-cruise) 0 keeps standard control. In mode 3, set [LFA Button Mode](buttons-presets.md#button-modes) to 2, then tap and release LFA. Gray **Carrot** on comma four means standby. Engage regular cruise separately. With CarrotPilot controlling speed, the label turns green when Parallax assists, for example on approach to a signal stop or a guided turn.
 

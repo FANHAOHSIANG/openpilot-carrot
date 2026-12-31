@@ -107,6 +107,16 @@ Carrot Web 설정 화면에서는 다음 기능을 사용할 수 있습니다.
 
 **Git Reset → 오프라인 복구**로 서버에 접속하지 않고 현재 커밋의 파일을 복원할 수 있습니다. 기기에 원본 Git 데이터가 남아 있고 당근웹에 연결할 수 있어야 합니다. 확인하면 스테이징한 변경과 추적 중인 파일의 수정 내용이 사라지고 복구를 막는 파일도 삭제될 수 있습니다. 먼저 작업 내용을 백업하세요.
 
+### 당근웹 도구에서 모델 선택과 파일 복구하기
+
+차량을 안전하게 주차한 뒤 [당근웹](carrot-web.md)의 **도구**를 엽니다.
+
+- **모델 변경**에서 선택을 저장하고 적용 상태를 다시 확인한다는 안내가 나오면 같은 모델을 다시 선택하지 마십시오. 상태가 갱신되면 현재 모델과 다음 부팅에 사용할 모델을 확인하십시오. 선택을 저장해도 실행 중인 모델은 즉시 바뀌지 않습니다.
+- **Git Pull**은 기기와 원격 저장소의 이력이 갈라져 있으면 파일을 되돌리기 전에 중단합니다. 정상적으로 진행하면 이미 최신 버전이어도 커밋하지 않은 파일 변경이 사라질 수 있습니다.
+- **Git Sync**는 원격 정보 갱신에 실패하면 로컬 브랜치를 삭제하지 않습니다. **갱신에 성공하면 현재 브랜치를 제외한 로컬 브랜치를 강제로 삭제합니다.** 서버에 올리지 않은 커밋을 잃을 수 있습니다.
+- **Git Reset → 현재 버전 파일 복구(오프라인)**는 기기에 인터넷 연결이 없어도 당근웹에 접속할 수 있고 현재 버전의 원본이 기기에 남아 있으면 사용할 수 있습니다. 현재 버전은 유지됩니다. 복구를 확인하면 커밋하지 않은 변경 내용과 복구를 가로막는 파일이 삭제될 수 있습니다.
+- **Reset Repo**에서는 브랜치 목록을 보고 대상을 선택한 뒤 마지막 경고를 확인합니다. 최종 확인 전에는 취소해도 저장소가 바뀌지 않습니다. 확인 후에는 로컬 변경 사항이 삭제될 수 있으며, 연결이 끊겨도 이미 진행된 변경은 자동으로 취소되지 않습니다.
+
 ## 숫자와 기본값 읽는 법
 
 `carrot_settings.json`의 각 항목에는 다음 정보가 들어 있습니다.
@@ -311,7 +321,7 @@ VW MEB(ID.4 포함)에도 수동 조향비와 학습 비율이 적용됩니다. 
 | [가감속 튜닝](cruise-gap.md#longitudinal-tuning) | `LongTuningKpV`, `LongTuningKiV`, `LongTuningKf`, `LongActuatorDelay` | 레이 EV 콤마페달은 저장 게인 적용; 그 외 현기차 `100/0/100`, 토요타·렉서스 `0/0/100` 고정·숨김; VW MEB(ID.4 포함)는 저장 게인 적용 |
 | [차간거리](cruise-gap.md#following-gap) | `TFollowGap1`, `TFollowGap2`, `TFollowGap3`, `TFollowGap4`, `DynamicTFollowLC`, `SpeedTFFactor`, `TFollowDecelBoost` | 차간 단계별 시간, 정상 선택 앞차 기준 차로 변경 완화와 감속 여유(기본 0%) |
 | [추종응답성](cruise-gap.md#lead-response) | `LeadAccelResponse`, `LeadAccelResponseTF1`–`LeadAccelResponseTF4` | 모든 차간 단계의 앞차 출발·가속 추종과 접근 반응 |
-| [당근 크루즈](cruise-gap.md#carrot-cruise) | `CruiseEcoControl`, `CruiseCoastingPercent`, `CarrotCruiseMode`, `CarrotResearchMode`, `ParallaxLaneAssist`, `CarrotCruiseDecel`, `CarrotCruiseAtcDecel` | 연비 제어, 진입 기준속도를 고정하는 코스팅 여유(기본 0%: 기존 제어), 당근 크루즈 감속 특성 |
+| [당근 크루즈](cruise-gap.md#carrot-cruise) | `CruiseEcoControl`, `CruiseCoastingPercent`, `CarrotCruiseMode`, `CarrotResearchMode`, `ParallaxLaneAssist`, `CarrotCruiseDecel`, `CarrotCruiseAtcDecel` | 연비 제어, 진입 기준속도를 고정하는 코스팅 여유(기본 0%: 기존 제어), 당근 크루즈 감속 특성. 모드 2·3의 차로 변경·조향 개입 시 기본 조향 복귀 |
 
 [당근크루즈모드](cruise-gap.md#carrot-cruise) 0은 기존 방식입니다. 모드 3에서는 [LFA버튼작동모드](buttons-presets.md#button-modes)를 2로 설정한 뒤 LFA를 짧게 눌렀다 떼세요. 콤마4의 회색 **Carrot**은 대기 중이라는 뜻입니다. 일반 크루즈는 별도로 켜야 하며, 당근파일럿이 가감속을 제어하고 신호 정지나 회전 안내 등 조건이 맞아 Parallax가 작동하면 녹색으로 바뀝니다.
 
