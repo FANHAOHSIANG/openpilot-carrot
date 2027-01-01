@@ -16,6 +16,8 @@ from .places import Places
 from .guidance import Feed, Plan
 from . import secure, mac116
 from .ev_energy import EnergyReader
+from .obd139 import ObdReader
+from .dtc139 import FaultReader
 from openpilot.selfdrive.carrot import sr_pair
 import json
 from .automatic import AutoCheck
@@ -83,6 +85,8 @@ class Service:
     self.mac_key_path = self.key_path.with_name('sr-mac116.key')
     self.mac = mac116.Broker()
     self.energy = EnergyReader()
+    self.obd = ObdReader()
+    self.fault_reader = FaultReader()
     self.generation = 0
     self.waiter = None
     self.idle = None
@@ -206,6 +210,35 @@ class Service:
     data = self.feed.snapshot() if token is None else self.feed.observe(token)
     return web.json_response(data, headers={'Cache-Control': 'no-store'})
 
+  def _add_meters(self, display, params, req, next_corners):
+    """Merge optional readings into a paired instrument reply, keeping the scene cache unchanged."""
+    if params is None:
+      return next_corners
+    samples = {}
+
+    def add(name, reader, *args, **kwargs):
+      try:
+        value = reader(*args, **kwargs)
+      except Exception:
+        return  # A failed source must not interrupt GPS or the other instruments.
+      if value is not None:
+        samples[name] = value
+
+    add('ev', self.energy.read)
+    add('lights', self.energy.lights)
+    if req.get('diagnostics139') is True:
+      add('obd', self.obd.read, params)
+    # Only explicitly opted-in viewers receive the two permitted raw frames.
+    if req.get('corners139') is True:
+      now = asyncio.get_running_loop().time()
+      if now >= next_corners:
+        add('corners', self.energy.lights, corners=True)
+        if 'corners' in samples:
+          next_corners = now + .5
+    if samples:
+      display['meters'] = {**display.get('meters', {}), **samples}
+    return next_corners
+
   async def connect(self, request):
     ip = ipaddress.ip_address(request.remote or '0.0.0.0')
     if not (ip.is_private or ip.is_link_local) or request.headers.get('Origin') != 'http://localhost':
@@ -231,6 +264,7 @@ class Service:
     plan = None
     generation = 0
     owner = object()
+    next_corners = 0.
     overlay = None
     try:
       await ws.prepare(request)
@@ -294,16 +328,9 @@ class Service:
                 result['display'] = snapshot(request.app, req, self.mac, owner)
               except Exception:
                 result['display'] = {'status': 'unavailable'}
-              # Only paired SR instrument clients may receive battery estimates.
-              # Copy any cached meter dictionary before adding per-sample data.
-              try:
-                if request.app.get('params') is not None:
-                  ev = self.energy.read()
-                  if ev is not None:
-                    display = result['display']
-                    display['meters'] = dict(display.get('meters', {}), ev=ev)
-              except Exception:
-                pass  # EV data must never interrupt GPS, navigation or camera data.
+              next_corners = self._add_meters(result['display'], request.app.get('params'), req, next_corners)
+          elif req['op'] == 'dtc139' and channel and plan is None:
+            result = {'dtc': await self.fault_reader.read(request.app, req, self.energy.parked)}
           elif req['op'] == 'display113' and channel and plan is None:
             result = await asyncio.to_thread(self.display_prefs, req)
           elif req['op'] in ('mapCheck116', 'mapUpdate116') and channel and plan is None:
@@ -382,6 +409,7 @@ class Service:
 
   async def shutdown(self, app):
     self.energy.close()
+    await self.obd.close()
     await self.mac.close()
     if self.waiter is not None and not self.waiter.done():
       self.waiter.cancel()
