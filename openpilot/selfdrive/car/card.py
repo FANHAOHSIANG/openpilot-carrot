@@ -20,7 +20,7 @@ from opendbc.car.carlog import carlog
 from opendbc.car.fw_versions import ObdCallback
 from opendbc.car.car_helpers import get_car
 from opendbc.car.interfaces import CarInterfaceBase
-from openpilot.selfdrive.pandad import can_capnp_to_list, can_list_to_can_capnp
+from openpilot.selfdrive.pandad import can_capnp_to_list, can_list_to_can_capnp, pandad_api_impl
 from openpilot.selfdrive.car.alternative_experience import get_alternative_experience
 from openpilot.selfdrive.car.card_diagnostics import invalid_can_messages, should_log_card_diagnostics
 from openpilot.selfdrive.car.cruise import VCruiseCarrot
@@ -581,7 +581,8 @@ class Car:
     self.initialized_prev = initialized and not observe_only
     self.CS_prev = CS
     self.runtime_diagnostics.record(
-      context={'can_backend': CAN_BACKEND, 'cruise_frame': self.v_cruise_helper.frame,
+      context={'can_backend': CAN_BACKEND, 'can_rx_backend': pandad_api_impl.RX_BACKEND,
+               'cruise_frame': self.v_cruise_helper.frame,
                'cruise_params_refreshed': (self.v_cruise_helper.frame - 1) % 10 == 0,
                'state_receive_mono_ns': self.card_diag_recv_ns},
       work_ms=(time.monotonic_ns() - self.card_diag_recv_ns) / 1e6,

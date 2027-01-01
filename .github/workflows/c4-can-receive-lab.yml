@@ -23,12 +23,14 @@ jobs:
           sparse-checkout: |
             tools/c4-can-reader
             openpilot/selfdrive/pandad
+            openpilot/selfdrive/car
       - uses: actions/checkout@v4
         with:
           ref: ${{ matrix.target == 'hud' && '9dc25feb1299374f1b9b96a3dd0ac6965b57ba2f' || 'd5567eda365ac1cd386a3cc9c434b0e229ea55bd' }}
           path: source
           persist-credentials: false
           sparse-checkout: |
+            openpilot/selfdrive/controls
             openpilot/cereal
             opendbc_repo/opendbc/car
             openpilot/selfdrive/pandad
@@ -43,10 +45,12 @@ jobs:
           mkdir -p source/tools
           cp -R tools/c4-can-reader source/tools/
           cd source/tools/c4-can-reader
-          cargo build --release --quiet
+          cargo build --release --locked --quiet
           cp target/release/lib_can_rx.so "$GITHUB_WORKSPACE/_can_rx.abi3.so"
       - name: Compare receive path and fallback offline
         run: |
+          python3 tools/c4-can-reader/check_age.py source/openpilot/selfdrive/controls/controlsd.py
+          python3 -m py_compile openpilot/selfdrive/car/card.py
           python3 tools/c4-can-reader/verify.py source openpilot/selfdrive/pandad/pandad_api_impl.py _can_rx.abi3.so
           sha256sum _can_rx.abi3.so
           file _can_rx.abi3.so
