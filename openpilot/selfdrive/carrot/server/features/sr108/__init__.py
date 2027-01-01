@@ -354,6 +354,12 @@ class Service:
           break
         response = {'id': key, **result}
         if channel:
+          try:
+            from openpilot.selfdrive.vasm.hud import packet
+            if 'fix' in result and (dm := packet()):
+              response['dmWindow'] = dm
+          except Exception:
+            pass  # Optional indicators must never interrupt display transport.
           wire = await asyncio.to_thread(channel.reply, response)
           if mac and 'pair' in result and (not self.mac.pending or not self.mac.demand()
               or not mac116.permitted(request.app) or secure.read_key(key_path) != secret):

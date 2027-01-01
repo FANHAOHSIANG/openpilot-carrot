@@ -239,6 +239,12 @@ class SnapshotBuilder:
     eyes = self._drive_eyes(time.monotonic())
     if eyes:
       record['dm_eyes'] = eyes
+    try:
+      from openpilot.selfdrive.vasm.hud import packet
+      if dm := packet():
+        record['dmWindow'] = dm
+    except Exception:
+      pass  # Optional indicators must never interrupt display transport.
     return encode_snapshot(record)
 
 

@@ -226,6 +226,8 @@ def make_app() -> web.Application:
 
   from . import vault_api
   vault_api.register(app)
+  from . import vasm
+  vasm.register(app)
   features.register_all(app)
 
   # Cluster and web HUDs consume one canonical set of icons/fonts. Register the
