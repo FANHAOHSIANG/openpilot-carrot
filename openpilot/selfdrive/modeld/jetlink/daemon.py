@@ -518,6 +518,36 @@ def main():
   global TRANSPORT_MODE, SESSION_MODE, ACTIVE_UDC, SESSION_DETACHED
   logging.basicConfig(level=logging.INFO)
   from openpilot.common.params import Params
+  from openpilot.common import vault_link
+  if vault_link.active():
+    TRANSPORT_MODE = SESSION_MODE = 'ios'
+    os.environ['JETLINK_TRANSPORT'] = 'ios'
+    lock = open('/dev/shm/carrot-jetlink.lock', 'w')
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    Path(SOCKET).unlink(missing_ok=True)
+    power = UsbInputPower()
+    while True:
+      power.step()
+      if not host_attached():
+        time.sleep(1)
+        continue
+      owner = cable = None
+      try:
+        setup_gadget('ios')
+        udc = next(Path('/sys/class/udc').iterdir()).name
+        owner = CarrotTransport('/dev/ffs-jetlink', gadget=GADGET, udc=udc)
+        cable = MobileCable(owner)
+        vault_link.network_session(cable, host_attached, power)
+      except Exception:
+        log.exception('Vault NCM unavailable')
+      finally:
+        cleanup_error = close_resources(cable, owner)
+        vault_link.HEART.unlink(missing_ok=True)
+      if cleanup_error:
+        log.error('%s', cleanup_error)
+        while True:
+          time.sleep(60)
+      time.sleep(2)
   TRANSPORT_MODE = transport_mode(wifi_enabled=Params().get(JETLINK_WIFI_PARAM))
   SESSION_MODE = TRANSPORT_MODE
   ACTIVE_UDC, SESSION_DETACHED = None, False
