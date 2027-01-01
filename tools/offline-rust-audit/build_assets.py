@@ -23,6 +23,11 @@ assert digest(wheel)=='3b451852e83d62815cead999ab31073db9be60307f772650336cdd453
 ac=next((root/'packages/acados').rglob('libacados.so')).parent.parent
 print(list((ac/'lib').iterdir()),flush=True)
 for f in ac.rglob('t_renderer*'): f.chmod(0o755)
+folder=ac/'interfaces/acados_template'
+folder.mkdir(parents=True,exist_ok=True)
+link=folder/'acados_template'
+if not link.exists(): link.symlink_to(ac.parent/'acados_template',target_is_directory=True)
+print(list((ac/'bin').glob('*')),flush=True)
 os.environ.update(ACADOS_SOURCE_DIR=str(ac),PYTHONPATH=str(root/'packages')+':'+str(root/'source'),LD_LIBRARY_PATH=str(ac/'lib'))
 print(list(ac.iterdir()),flush=True)
 d=out/'mpc'

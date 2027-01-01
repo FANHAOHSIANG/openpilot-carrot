@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   build:
-    if: false
+    if: github.ref == 'refs/heads/lab/rust-offline-replay-20270101'
     runs-on: ubuntu-24.04
     timeout-minutes: 22
     env:
@@ -54,6 +54,22 @@ jobs:
             ~/.cargo/git
             source/rust/target
           key: replay-v2-0523060
+      - name: Compile file-only replay tool
+        env:
+          RUSTUP_TOOLCHAIN: '1.94.0'
+        run: |
+          cp -R tools/offline-rust-audit source/rust/crates/offline-audit
+          cd source/rust
+          sed -i 's/^members = \[/members = ["crates\/offline-audit",/' Cargo.toml
+          cargo build -j 3 -p offline-audit --quiet
+          strip target/debug/offline-audit
+          ldd target/debug/offline-audit
+          sha256sum target/debug/offline-audit
+      - uses: actions/upload-artifact@v4
+        with:
+          name: replay-linux
+          path: source/rust/target/debug/offline-audit
+          retention-days: 1
       - name: Test native libraries in isolation
         working-directory: source/rust
         env:
