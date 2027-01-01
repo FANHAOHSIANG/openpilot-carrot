@@ -68,7 +68,13 @@ fn take(r:&mut dyn Read,len:usize)->io::Result<Vec<u8>>{
  if len>32*1024*1024{return Err(io::ErrorKind::InvalidData.into());}
  let mut buf=vec![0;len];r.read_exact(&mut buf)?;Ok(buf)
 }
+// A subscriber reads at most one (the newest) sample per topic per tick.
+// Keep all IMU and CAN frames, which are separate non-conflated streams.
+fn queue(q:&mut Vec<Vec<u8>>, keys:&mut Vec<String>, k:&str,b:Vec<u8>){
+ if let Some(i)=keys.iter().position(|x| x==k){q[i]=b;}else{q.push(b);keys.push(k.to_string());}
+}
 fn main()->ResultX<()> {
+ let (mut lk,mut pk,mut ck)=(vec![],vec![],vec![]);
  let mut r=io::BufReader::new(io::stdin().lock());
  let mut loc=loc::loop_state::LoopState::new(false,false)?;
  let locnames=["carState","liveCalibration","cameraOdometry"];
@@ -120,11 +126,11 @@ fn main()->ResultX<()> {
    }
    _=>{}
   }
-  if locnames.contains(&k){lm.push(b.clone());}
-  if co::SERVICES.contains(&k)&&ctrl.is_some(){cm.push(b.clone());}
-  if pl::runtime::SERVICES.contains(&k)&&lp.is_some(){pm.push(b);}
+  if locnames.contains(&k){queue(&mut lm,&mut lk,k,b.clone());}
+  if co::SERVICES.contains(&k)&&ctrl.is_some(){queue(&mut cm,&mut ck,k,b.clone());}
+  if pl::runtime::SERVICES.contains(&k)&&lp.is_some(){queue(&mut pm,&mut pk,k,b);}
   if k=="cameraOdometry"{
-   ls.update(t,&lm)?;lm.clear();
+   ls.update(t,&lm)?;lm.clear();lk.clear();
    match loc.step(&ls,&acc,&gyr,||t){
     Ok(Some(o))=>{let a=o.pose;println!("P {} {} {} {} {}",ns,(a.filter_valid&&a.inputs_valid&&a.posenet_valid&&a.sensors_valid) as u8,a.x[3],a.x[8],a.timestamp);}
     Err(e)=>{if errors[1]==0{eprintln!("pose {e}")}errors[1]+=1;},
@@ -134,13 +140,13 @@ fn main()->ResultX<()> {
   }
   if k=="modelV2"{
    if let (Some(p),Some(s))=(&mut lp,&mut ps){
-    s.update(t,&pm)?;pm.clear();sink.0=ns;
+    s.update(t,&pm)?;pm.clear();pk.clear();sink.0=ns;
     if let Err(e)=p.process(s,&mut pp,&Time(t),&mut sink){if errors[2]==0{eprintln!("plan {e}")}errors[2]+=1;}
    }
   }
   if k=="selfdriveState"{
    if let Some(c)=&mut ctrl {
-    cs.update(t,&cm)?;cm.clear();
+    cs.update(t,&cm)?;cm.clear();ck.clear();
     if let Err(e)=control(c,&mut pc,&cs,ns){if errors[3]==0{eprintln!("ctrl {e}")}errors[3]+=1;}
    }
   }
