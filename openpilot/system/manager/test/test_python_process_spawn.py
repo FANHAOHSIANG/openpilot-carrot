@@ -45,7 +45,7 @@ def test_deferred_and_restart_sensitive_services_select_spawn():
   calls = [n for n in ast.walk(ast.parse(path.read_text(encoding='utf-8')))
            if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == 'PythonProcess']
   selected = [n.args[0].value for n in calls if any(k.arg == 'spawn' and ast.literal_eval(k.value) for k in n.keywords)]
-  assert selected == ['signalcolord', 'low_speed_oscillation_shadow', 'curve_centering_v2_observe', 'qcomgpsd',
+  assert selected == ['vasm_shadow', 'signalcolord', 'low_speed_oscillation_shadow', 'curve_centering_v2_observe', 'qcomgpsd',
                       'carrot_man', 'osmd', 'iphone_led_bridge', 'xiaoge_data', 'obdd']
 
 
@@ -87,3 +87,28 @@ def test_real_crash_restart_and_supervisor_responsiveness(tmp_path, legacy_fork,
   assert data['fork_callbacks'] == (2 if legacy_fork else 0)
   assert data['inherited_parent_state'] == [legacy_fork, legacy_fork]
   assert data['stopped']
+
+
+def test_vasm_only_onroad_opted_in_ioniq5(monkeypatch):
+  path = Path(__file__).parents[1] / 'process_config.py'
+  tree = ast.parse(path.read_text())
+  func = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'vasm_observer')
+  service = next(n for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+                 and n.func.id == 'PythonProcess' and n.args[0].value == 'vasm_shadow')
+  assert service.args[1].value == 'openpilot.selfdrive.vasm.daemon'
+  assert service.args[2].id == func.name
+  ns = {}
+  exec('from __future__ import annotations\n' + ast.unparse(func), ns)
+  opt = Mock(return_value=False)
+  monkeypatch.setitem(sys.modules, 'openpilot.selfdrive.vasm', SimpleNamespace(requested=opt))
+  car = SimpleNamespace(brand='hyundai', notCar=False, carFingerprint='HYUNDAI_IONIQ_5')
+  observe = ns[func.name]
+  assert not observe(True, None, car)
+  opt.return_value = True
+  assert observe(True, None, car)
+  assert not observe(False, None, car)
+  car.notCar = True
+  assert not observe(True, None, car)
+  car.notCar = False
+  car.carFingerprint = 'KIA_EV6'
+  assert not observe(True, None, car)
