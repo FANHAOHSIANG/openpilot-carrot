@@ -20,13 +20,16 @@ if sys.argv[1]=='numerics':
     sys.exit()
 wheel=next(Path('.').glob('comma_deps_acados*whl'))
 assert digest(wheel)=='3b451852e83d62815cead999ab31073db9be60307f772650336cdd4534f12b9e'
-ac=root/'packages/acados'
+ac=next((root/'packages/acados').rglob('libacados.so')).parent.parent
+print(list((ac/'lib').iterdir()),flush=True)
+for f in ac.rglob('t_renderer*'): f.chmod(0o755)
 os.environ.update(ACADOS_SOURCE_DIR=str(ac),PYTHONPATH=str(root/'packages')+':'+str(root/'source'),LD_LIBRARY_PATH=str(ac/'lib'))
 print(list(ac.iterdir()),flush=True)
 d=out/'mpc'
 d.mkdir()
 for f in ('libacados.so','libhpipm.so','libblasfeo.so','libqpOASES_e.so.3.1','libqpOASES_e.so'):
-    shutil.copy(ac/'lib'/f,d)
+    src=ac/'lib'/f
+    shutil.copy(src if src.is_file() else next((ac/'lib').glob('libqpOASES_e.so*')),d/f)
 for kind,name in [('lat','lateral'),('long','longitudinal')]:
     path=root/f'source/openpilot/selfdrive/controls/lib/{name}_mpc_lib/{kind}_mpc.py'
     txt=path.read_text()
