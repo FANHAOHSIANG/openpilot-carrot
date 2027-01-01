@@ -149,6 +149,11 @@ def legacy_external_enabled():
 
 
 def jetlink_enabled():
+  # The network-only USB owner needs jetlinkd, even for an internal-only profile.
+  if Path('/TICI').is_file():
+    from openpilot.common import vault_link
+    if vault_link.active():
+      return True
   selector = _selector()
   return legacy_external_enabled() or (selector is not None and selector.jetlink_spec(selector.drive_selection()) is not None)
 
