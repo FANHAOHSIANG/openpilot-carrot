@@ -228,6 +228,17 @@ async def handle(request):
       'calibrated':(ROOT/'windows.json').is_file()}, headers=HEADERS)
 
 
+async def performance(request):
+  # Numeric display-only telemetry. No camera access, tokens or setting changes.
+  from openpilot.selfdrive.vasm.link import STATS, fresh
+  peer = request.transport.get_extra_info('peername') if request.transport else None
+  if not peer or not ipaddress.ip_address(peer[0]).is_private:
+    raise web.HTTPForbidden()
+  status = fresh(STATS, 3)
+  return web.json_response(status if isinstance(status,dict) else {}, headers=HEADERS)
+
+
 def register(app):
+  app.router.add_get('/api/vasm1221/performance', performance)
   app['dm_pair'] = {}
   app.router.add_post('/api/vasm1221', handle)

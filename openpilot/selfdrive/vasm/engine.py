@@ -8,22 +8,31 @@ SIDES = ("left", "right")  # physical vehicle sides, including during replay
 
 
 class Gate:
+  """Confirm each side separately. A long confirmation window never extends display life."""
   def __init__(self):
     self.reset()
 
   def reset(self):
-    self.last = -1
-    self.count = [0, 0]
-    self.active = [False, False]
+    self.last = [-1,-1]
+    self.count = [0,0]
+    self.active = [False,False]
+    self.positive = [0,0]
 
-  def update(self, ts, scores):
-    if ts <= self.last or ts - self.last > 250_000_000:
-      self.reset()
-    self.last = ts
+  def update(self, ts, scores, horizon=250_000_000):
     for i, value in enumerate(scores):
+      if value is None:
+        continue
+      if ts <= self.last[i] or ts-self.last[i] > min(800_000_000, max(250_000_000, horizon)):
+        self.count[i] = self.positive[i] = 0
+        self.active[i] = False
+      self.last[i] = ts
       self.count[i] = max(0, min(2, self.count[i] + (1 if value >= .85 else -1)))
       if self.count[i] != 1:
         self.active[i] = self.count[i] == 2
+      if value >= .85 and self.active[i]:
+        self.positive[i] = ts
+      elif not self.active[i]:
+        self.positive[i] = 0
     return tuple(self.active)
 
 
@@ -79,7 +88,7 @@ class Detector:
       raise ValueError("invalid score")
     return score
 
-  def scores(self, data, width, height, stride, uv_offset):
+  def crops(self, data, width, height, stride, uv_offset, indices):
     if (width,height) != self.shape or stride < width or stride % 2 or uv_offset < height*stride:
       raise ValueError("uncalibrated frame or bad stride")
     raw = np.frombuffer(data, np.uint8)
@@ -87,6 +96,16 @@ class Detector:
     uv = raw[uv_offset:uv_offset+height//2*stride].reshape(height//2,stride)
     # Copy both NV12 regions before inference so the VisionIPC ring can advance.
     crops = [(np.vstack((yplane[y:y+h,x:x+w], uv[y//2:(y+h)//2,x:x+w])), mask)
-             for x,y,w,h,mask in self.regions]
-    return tuple(self.predict(cv2.bitwise_and(rgb, rgb, mask=mask))
+             for x,y,w,h,mask in (self.regions[i] for i in indices)]
+    return tuple(cv2.bitwise_and(rgb, rgb, mask=mask)
                  for crop,mask in crops for rgb in [cv2.cvtColor(crop, cv2.COLOR_YUV2RGB_NV12)])
+
+  def scores(self, data, width, height, stride, uv_offset):
+    return tuple(self.predict(rgb) for rgb in self.crops(data,width,height,stride,uv_offset,(0,1)))
+
+  def single(self, frame, side):
+    return self.predict(self.crops(frame.data,frame.width,frame.height,frame.stride,frame.uv_offset,(side,))[0])
+
+  def pair(self, frame):
+    crops = self.crops(frame.data,frame.width,frame.height,frame.stride,frame.uv_offset,(0,1))
+    return b''.join(cv2.resize(im,(352,256),interpolation=cv2.INTER_LINEAR).tobytes() for im in crops)
