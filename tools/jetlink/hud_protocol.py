@@ -218,6 +218,12 @@ class SnapshotBuilder:
       if geometry.get('road'):
         record['formosa_v2'] = geometry
     self.mac_scene.update(record, self.mac_display and self.params.get_bool('IsOnroad'), time.monotonic())
+    try:
+      from openpilot.selfdrive.vasm.hud import packet
+      if dm := packet():
+        record['dmWindow'] = dm
+    except Exception:
+      pass  # Optional indicators must never interrupt display transport.
     return encode_snapshot(record)
 
 

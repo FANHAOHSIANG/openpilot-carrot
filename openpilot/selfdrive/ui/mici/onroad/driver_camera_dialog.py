@@ -57,6 +57,7 @@ class BaseDriverCameraDialog(Widget):
   def hide_event(self):
     super().hide_event()
     ui_state.params.put_bool("IsDriverViewEnabled", False)
+    self._dm_expiry = 0
     device.set_override_interactive_timeout(None)
 
   def _handle_mouse_release(self, _):
@@ -102,6 +103,9 @@ class BaseDriverCameraDialog(Widget):
 
     # Render driver monitoring alerts
     self._render_dm_alerts(rect)
+    if isinstance(self, DriverCameraDialog) and ui_state.is_offroad():
+      from openpilot.selfdrive.vasm.pair import show
+      show(self, rl, rect)
 
     rl.end_scissor_mode()
     return

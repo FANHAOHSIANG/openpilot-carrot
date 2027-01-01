@@ -1,0 +1,114 @@
+<!doctype html><html lang="zh-Hant"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src blob:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>DM 側窗辨識 · 1221</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0c151e;color:#ecf5fa;font:16px/1.5 system-ui,-apple-system,sans-serif}main{max-width:860px;margin:auto;padding:22px 16px 44px}header,.line,.tabs{display:flex;align-items:center;justify-content:space-between;gap:10px}header{font-size:13px;letter-spacing:1px;color:#6be6d6}h1{margin:12px 0 0;font-size:27px}h2{font-size:18px;margin:0 0 10px}p{margin:6px 0;color:#b2c6d6;font-size:14px}.box{background:#142432;border:1px solid #294051;border-radius:18px;padding:16px;margin:15px 0}.line{padding:12px 0;border-bottom:1px solid #2b4354}.line:last-child{border:0;padding-bottom:0}.line p{margin:3px 0}button,select,.file{border:none;background:#243d50;color:#eef8ff;font:inherit;font-weight:550;cursor:pointer;padding:11px 14px;border-radius:11px;min-height:46px;max-width:100%}button:disabled{opacity:.5;cursor:default}.tabs>*{flex:1;text-align:center;white-space:nowrap;padding:10px 5px}.active,.main{background:#68e4d1;color:#092628}.active.right{background:#ffbf7b}small,#info{color:#a5bfce;font-size:13px}#info{margin:8px 0}#note{color:#ffce93;white-space:pre-line}#save{display:block;width:100%;margin-top:12px}canvas{background:#0a131e;display:block;width:100%;margin:12px auto;border-radius:12px;touch-action:manipulation}#left{border-bottom:3px solid #68e4d1}#right{border-bottom:3px solid #ffbf7b}#msg{position:sticky;bottom:10px;z-index:2;border-radius:10px;background:#164950;padding:10px 14px;box-shadow:0 5px 18px #0004}#msg:empty{display:none}select{width:100%;margin:10px 0}#pick{display:none}.sw{flex-shrink:0;min-width:84px}.sw.on{background:#68e4d1;color:#092628}label input{width:20px;height:20px;vertical-align:middle;accent-color:#68e4d1}#ack{display:block;margin-top:12px}a{color:#75eedd}
+@media(max-width:450px){.box{padding:12px}button,.file{font-size:14px}.tabs{gap:6px}main{padding:16px 12px}h1{font-size:25px}}
+</style></head><body><main>
+<header><b>CARROTWEB　/　1221</b><span id="mode">離線預覽</span></header>
+<h1>DM 側窗辨識</h1><p>IONIQ 5　·　HUD 提示，不介入變道或轉向</p>
+<p id="note">示意圖可試畫。要讀寫 C4，請停妥結束行程後，在 C4 設定 → 裝置 → 駕駛鏡頭預覽，保持開啟並輸入螢幕上方的配對碼。每兩分鐘換碼。只在可信任的私人 Wi-Fi 使用。</p>
+<section class="box">
+<div class="tabs"><input id="code" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="C4 六位碼" style="width:44%;padding:8px;font-size:18px;border-radius:10px"><button id="pair">連線 / 更新</button></div>
+<p>請保持 C4 駕駛鏡頭預覽開啟。若換碼請重新連線。即時預覽不需要錄影。</p>
+<button id="install" disabled>下載並驗證模型 · 9.2 MB</button>
+<div class="line"><div><b>保存 DM 影片</b><p>原生錄影含乘員，可能隨裝置設定上傳。下趟行程生效。</p></div><button class="sw" id="record" disabled>未連線</button></div>
+<div class="line"><div><b>HUD 側窗提示</b><p>可以單獨啟用，不需要保存車內影片。</p></div><button class="sw" id="display" disabled>未連線</button></div>
+<p id="info">原廠盲點與駕駛監控維持原設定。</p>
+</section>
+<section class="box"><h2>側窗範圍預覽</h2>
+<button id="live" disabled>即時預覽</button><p>按「定格校正」後再描繪兩側。重新預覽會清除未儲存的點。</p><div id="picker" hidden><select id="segments" aria-label="已錄製片段"></select></div>
+<div class="tabs"><button id="frame" disabled>讀取影片首幀</button><label class="file" for="pick">選本機原圖</label><input id="pick" type="file" accept="image/jpeg,image/png"></div>
+<p id="source">示意圖 · 車身左側在畫面右方</p>
+<canvas width="960" height="510" id="view" aria-label="點選車窗四周標定範圍"></canvas>
+<div class="tabs"><button id="left" class="active">車身左側</button><button id="right" class="right">車身右側</button></div>
+<p>選擇實車左右，再沿玻璃邊緣依序點至少 3 點。避開人臉、窗框及後視鏡。只能使用未翻轉、未裁切的 DM 原圖。</p>
+<div class="tabs"><button id="undo">上一步</button><button id="clear">清除此側</button><button id="mask">只看側窗</button></div>
+<label id="ack"><input type="checkbox" id="verified"> 已核對車身左右與原圖方向</label>
+<button class="main" id="save" disabled>儲存兩側範圍</button>
+<p>僅將座標寫入 C4，不上傳所選圖片。校正前須關閉 HUD 側窗提示。</p></section>
+<section class="box"><h2>HUD 位置試看</h2>
+<div class="tabs"><button id="testL">模擬左車</button><button id="testR">模擬右車</button><button id="none">無提示</button></div>
+<canvas id="hud" width="720" height="220" aria-label="HUD 標記示意"></canvas><p>只模擬標籤位置，沒有執行辨識。沒亮不代表側方無車。</p></section>
+<div id="msg" role="status"></div>
+</main><script>
+'use strict';
+const $=id=>document.getElementById(id),v=$('view'),ctx=v.getContext('2d'),colors={left:'#68e4d1',right:'#ffbf7b'};
+let streaming=false,timer;let real=false,pic=null,side='left',only=false,device=null,busy=false;
+let pts={left:[[633,162],[767,135],[898,235],[906,347],[640,271]],right:[[64,235],[193,135],[327,162],[320,271],[54,347]]};
+function path(points){ctx.beginPath();points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath()}
+function paint(){
+ const w=v.width,h=v.height,u=w/960;ctx.fillStyle='#0a141e';ctx.fillRect(0,0,w,h);
+ if(pic)ctx.drawImage(pic,0,0);else{
+ ctx.fillStyle='#375064';ctx.beginPath();ctx.ellipse(480,385,493,336,0,Math.PI,Math.PI*2);ctx.fill();
+ ctx.fillStyle='#1c303f';ctx.fillRect(340,120,280,195);
+ for(const x of [294,547]){ctx.fillStyle='#142331';ctx.beginPath();ctx.roundRect(x,222,119,116,27);ctx.fill();ctx.beginPath();ctx.roundRect(x-48,323,215,195,55);ctx.fill()}
+ }
+ if(only){ctx.fillStyle='#07111b';ctx.beginPath();ctx.rect(0,0,w,h);for(const a of Object.values(pts)){if(a.length<3)continue;a.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath()}ctx.fill('evenodd')}
+ for(const k of ['left','right']){
+ const a=pts[k];if(a.length){path(a);ctx.fillStyle=colors[k]+'32';ctx.fill();ctx.lineWidth=(side===k?5:3)*u;ctx.strokeStyle=colors[k];ctx.stroke();
+ ctx.fillStyle=colors[k];for(const [x,y] of a){ctx.beginPath();ctx.arc(x,y,8*u,0,2*Math.PI);ctx.fill()}
+ if(!pic){ctx.font='bold 26px sans-serif';ctx.fillText(k==='left'?'車身左側':'車身右側',k==='left'?695:140,228)}
+ }}
+ refresh()
+}
+function refresh(){
+ for(const id of ['left','right']){$(id).classList.toggle('active',id===side);$(id).textContent=(id==='left'?'車身左側':'車身右側')+' · '+pts[id].length}
+ $('mask').textContent=only?'完整畫面':'只看側窗';
+ $('live').disabled=!device; $('install').disabled=busy||!device||device.display||streaming; $('save').disabled=streaming||busy||!real||!device||device.display||!$('verified').checked||Object.values(pts).some(a=>a.length<3);
+ $('frame').disabled=busy||!device||!device.segments.length;
+ for(const id of ['record','display']){
+ const btn=$(id);btn.disabled=busy||!device||(id==='record'?device.locked:(!device.display&&(!device.model||!device.calibrated)));
+ btn.classList.toggle('on',!!device&&device[id]);btn.textContent=!device?'未連線':device[id]?'已開啟':'已關閉'
+ }}
+function changed(){$('verified').checked=false;paint()}
+for(const k of ['left','right'])$(k).onclick=()=>{side=k;paint()};
+$('undo').onclick=()=>{pts[side].pop();changed()};$('clear').onclick=()=>{pts[side]=[];changed()};
+$('mask').onclick=()=>{only=!only;paint()};$('verified').onchange=refresh;
+v.onclick=e=>{if(streaming)return;const r=v.getBoundingClientRect();if(pts[side].length<64)pts[side].push([Math.max(0,Math.min(v.width-1,Math.round((e.clientX-r.left)*v.width/r.width))),Math.max(0,Math.min(v.height-1,Math.round((e.clientY-r.top)*v.height/r.height)))]);changed()};
+async function loadPic(blob,src){
+ const img=new Image(),url=URL.createObjectURL(blob);
+ try{img.src=url;await img.decode();if(img.width>4096||img.height>4096||img.width<128||img.height<128||img.width%2||img.height%2)throw Error('解析度不符。');
+ v.width=img.naturalWidth;v.height=img.naturalHeight;pic=img;pts={left:[],right:[]};real=true;only=false;side='left';$('source').textContent=src+' · '+v.width+' × '+v.height;changed()
+ }finally{URL.revokeObjectURL(url)}
+}
+$('pick').onchange=async e=>{const f=e.target.files[0];if(f){try{await loadPic(f,'本機原圖')}catch(e){freeze();$('msg').textContent='請選用原尺寸 PNG 或 JPEG。'}}};
+async function call(action,extra={}){
+ if(busy)return;busy=true;refresh();$('msg').textContent='讀取中…';
+ try{
+ const r=await fetch('/api/vasm1221',{method:'POST',headers:{'Content-Type':'application/json','X-VASM':'1221','X-DM-Code':$('code').value},body:JSON.stringify({action,...extra}),cache:'no-store'});
+ if(!r.ok){if(r.status===403||action==='status'||r.status===409&&action!=='frame'&&(await r.clone().text()).includes('結束行程'))device=null;throw Error((await r.text()).slice(0,110))}
+ if(action==='live'&&!streaming)return; if(action==='frame'||action==='live'){await loadPic(await r.blob(),extra.segment||'DM 即時預覽');$('msg').textContent=streaming?'預覽中':'已載入單張畫面。';return}
+ device=await r.json();$('mode').textContent='C4 已連線';$('note').textContent='僅限停車設定。錄影和提示開關分開儲存。';
+ $('info').textContent='可讀 DM '+device.segments.length+' 段　·　模型'+(device.model?'已存放':'未裝')+'　·　'+(device.calibrated?'已存校正':'尚未校正')+(device.locked?'　·　錄影鎖定':'');
+ const sel=$('segments'),last=sel.value;sel.replaceChildren(...device.segments.map(k=>new Option(k,k)));if(device.segments.includes(last))sel.value=last;
+ $('picker').hidden=!device.segments.length;$('msg').textContent=action==='status'?'':'設定已儲存。'
+ }catch(e){freeze();$('msg').textContent=e.message;if(!device)$('mode').textContent='未連線'}finally{busy=false;refresh()}
+}
+$('frame').onclick=()=>call('frame',{segment:$('segments').value});
+$('record').onclick=()=>{const value=!device.record;if(value&&!confirm('可能上傳，將持續保存完整車內影片，直到關閉。已確認乘員知情同意？'))return;call('record',{value,consent:value})};
+$('display').onclick=()=>call('display',{value:!device.display});
+$('save').onclick=()=>{if(confirm('儲存新的兩側座標並覆蓋舊校正？'))call('calibrate',{physical:$('verified').checked,config:{...pts,width:v.width,height:v.height,coordinate_space:'physical_sides_raw_dm_v1'}})};
+function hud(k){
+ const c=$('hud').getContext('2d');c.fillStyle='#0b1926';c.fillRect(0,0,720,220);
+ for(const [half,color] of [[295,'#354859'],[110,'#1868a1']]){c.fillStyle=color;c.beginPath();c.moveTo(353,27);c.lineTo(367,27);c.lineTo(360+half,220);c.lineTo(360-half,220);c.fill()}
+ for(const sign of [1,-1]){c.strokeStyle='#dce8ed';c.lineWidth=3;c.setLineDash([22,12]);c.beginPath();c.moveTo(360+sign*10,30);c.lineTo(360+sign*151,225);c.stroke()}
+ if(k){const x=k==='left'?22:630;c.fillStyle='#092c39';c.beginPath();c.roundRect(x,105,64,38,9);c.fill();c.fillStyle='#ff9919';c.font='bold 22px sans-serif';c.fillText('DM',x+15,132);c.fillRect(x+(k==='left'?4:56),111,4,26)}
+ for(const [id,key] of [['testL','left'],['testR','right'],['none','']])$(id).classList.toggle('active',key===k)
+}
+$('testL').onclick=()=>hud('left');$('testR').onclick=()=>hud('right');$('none').onclick=()=>hud('');
+paint();hud('left');
+function freeze(){streaming=false;clearTimeout(timer);$('live').textContent='即時預覽';refresh()}
+async function next(){
+ if(!streaming)return;
+ await call('live');
+ if(streaming)timer=setTimeout(next,320)
+}
+$('live').onclick=()=>{if(streaming)return freeze();if(busy)return;streaming=true;$('live').textContent='定格校正';next()};
+$('pair').onclick=()=>{freeze();call('status')};
+$('install').onclick=()=>call('install');
+document.addEventListener('visibilitychange',()=>{if(document.hidden)freeze()});
+if(window.top!==window||location.protocol!=='http:')$('pair').disabled=true;
+</script></body></html>
