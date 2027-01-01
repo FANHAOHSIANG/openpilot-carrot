@@ -1,3 +1,4 @@
+import os
 import time
 from openpilot.cereal import log
 
@@ -57,7 +58,45 @@ def can_list_to_can_capnp(can_msgs, msgtype='can', valid=True):
   return dat.to_bytes()
 
 
+# Optional lab receiver only. Original code remains the default and owns TX.
+_rx_decode = None
+_rx_warmup = 32
+RX_BACKEND = 'python'
+if os.environ.get('CARROT_RUST_CAN_RX') == '1':
+  try:
+    from openpilot.selfdrive.pandad import _can_rx
+    if _can_rx.API_VERSION == 1:
+      _rx_decode = _can_rx.decode_can
+      RX_BACKEND = 'checking'
+  except (ImportError, AttributeError, OSError):
+    RX_BACKEND = 'unavailable'
+
+
 def can_capnp_to_list(strings, msgtype='can'):
+  """Decode received events, falling back to the reference for the entire call."""
+  global _rx_decode, _rx_warmup, RX_BACKEND
+  if _rx_decode is None or msgtype != 'can' or type(strings) not in (tuple, list) or not strings:
+    return _can_capnp_to_list_python(strings, msgtype)
+  try:
+    decoded = _rx_decode(strings)
+  except Exception:
+    _rx_decode = None
+    RX_BACKEND = 'fallback'
+    return _can_capnp_to_list_python(strings, msgtype)
+  if _rx_warmup:
+    reference = _can_capnp_to_list_python(strings, msgtype)
+    if decoded != reference:
+      _rx_decode = None
+      RX_BACKEND = 'mismatch'
+    elif any(frames for _, frames in reference):
+      _rx_warmup -= 1
+      if not _rx_warmup:
+        RX_BACKEND = 'rust'
+    return reference
+  return decoded
+
+
+def _can_capnp_to_list_python(strings, msgtype='can'):
   """Convert Cap'n Proto serialized bytes to list of CAN messages.
 
   Args:

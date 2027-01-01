@@ -1,0 +1,60 @@
+name: C4 CAN receive parity
+on:
+  push:
+    branches: ['lab/rust-offline-replay-20270101']
+    paths: ['tools/c4-can-reader/**', '.github/workflows/c4-can-receive-lab.yml', 'openpilot/selfdrive/pandad/pandad_api_impl.py']
+permissions:
+  contents: read
+jobs:
+  receive:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+        target: [hud, long]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      RUSTUP_TOOLCHAIN: '1.94.0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools/c4-can-reader
+            openpilot/selfdrive/pandad
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.target == 'hud' && '9dc25feb1299374f1b9b96a3dd0ac6965b57ba2f' || 'd5567eda365ac1cd386a3cc9c434b0e229ea55bd' }}
+          path: source
+          persist-credentials: false
+          sparse-checkout: |
+            openpilot/cereal
+            opendbc_repo/opendbc/car
+            openpilot/selfdrive/pandad
+      - name: Install build-only dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends capnproto
+          rustup toolchain install 1.94.0 --profile minimal
+          python3 -m pip install pycapnp==2.3.0
+      - name: Build standalone extension from the selected schema
+        run: |
+          mkdir -p source/tools
+          cp -R tools/c4-can-reader source/tools/
+          cd source/tools/c4-can-reader
+          cargo build --release --quiet
+          cp target/release/lib_can_rx.so "$GITHUB_WORKSPACE/_can_rx.abi3.so"
+      - name: Compare receive path and fallback offline
+        run: |
+          python3 tools/c4-can-reader/verify.py source openpilot/selfdrive/pandad/pandad_api_impl.py _can_rx.abi3.so
+          sha256sum _can_rx.abi3.so
+          file _can_rx.abi3.so
+          cp source/tools/c4-can-reader/Cargo.lock .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: can-rx-${{ matrix.target }}-${{ runner.arch }}
+          path: |
+            _can_rx.abi3.so
+            Cargo.lock
+          retention-days: 3
