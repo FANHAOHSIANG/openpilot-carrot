@@ -31,6 +31,10 @@ jobs:
           lfs: false
           sparse-checkout: |
             rust
+            msgq_repo
+            cereal
+            third_party
+            openpilot/tools
             rednose_repo
             openpilot/cereal
             opendbc_repo
@@ -42,6 +46,15 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends capnproto libcapnp-dev libeigen3-dev libzmq3-dev
           rustup toolchain install 1.94.0 --profile minimal
+      - name: Inspect pinned build inputs
+        run: |
+          echo "Host verification" > check.txt
+          cd source
+          ls -ld msgq_repo rednose_repo
+          find . -name neural_ff_weights.json -o -name lat_models -o -iname "*acados*" | head -40
+          grep -i "acados.*post103" uv.lock | head -4 || true
+          python3 -m pip index versions numpy | head -1 || true
+          python3 -m pip index versions acados | head -1 || true
       - name: Compile and test offline libraries without a device
         working-directory: source/rust
         run: |
@@ -50,6 +63,7 @@ jobs:
           cargo test --locked -j 3 --no-default-features -p openpilot-card -p openpilot-locationd -p openpilot-plannerd -p openpilot-controlsd --features openpilot-locationd/solver --lib --no-fail-fast --quiet
           echo 'Offline only. No routes uploaded.' > "$GITHUB_WORKSPACE/check.txt"
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: replay-check
           path: check.txt
