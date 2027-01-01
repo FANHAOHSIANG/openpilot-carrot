@@ -398,7 +398,11 @@ def main(demo=False):
     model = small_model
   # Keep the existing eGPU selection unchanged. A separate USB owner handles
   # external computers and late server startup through the selected Jetlink model.
-  if drive.jetlink and not USBGPU and (paired or not drive.jetlink_resident) and os.path.isfile('/AGNOS'):
+  from openpilot.common import vault_link
+  vault_only = vault_link.active()
+  if vault_only and not USBGPU and model is small_model and small_model is not None:
+    vault_link.local_started()
+  if not vault_only and drive.jetlink and not USBGPU and (paired or not drive.jetlink_resident) and os.path.isfile('/AGNOS'):
     phase_start = time.monotonic()
     adapter_ready = False
     try:

@@ -224,6 +224,8 @@ def make_app() -> web.Application:
   app.on_startup.append(on_startup)
   app.on_cleanup.append(on_cleanup)
 
+  from . import vault_api
+  vault_api.register(app)
   features.register_all(app)
 
   # Cluster and web HUDs consume one canonical set of icons/fonts. Register the
