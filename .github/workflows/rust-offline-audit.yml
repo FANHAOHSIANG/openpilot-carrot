@@ -46,25 +46,53 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends capnproto libcapnp-dev libeigen3-dev libzmq3-dev
           rustup toolchain install 1.94.0 --profile minimal
-      - name: Inspect pinned build inputs
-        run: |
-          echo "Host verification" > check.txt
-          cd source
-          ls -ld msgq_repo rednose_repo
-          find . -name neural_ff_weights.json -o -name lat_models -o -iname "*acados*" | head -40
-          grep -i "acados.*post103" uv.lock | head -4 || true
-          python3 -m pip index versions numpy | head -1 || true
-          python3 -m pip index versions acados | head -1 || true
-      - name: Compile and test offline libraries without a device
-        working-directory: source/rust
-        run: |
-          set -euo pipefail
-          export RUSTUP_TOOLCHAIN=1.94.0
-          cargo test --locked -j 3 --no-default-features -p openpilot-card -p openpilot-locationd -p openpilot-plannerd -p openpilot-controlsd --features openpilot-locationd/solver --lib --no-fail-fast --quiet
-          echo 'Offline only. No routes uploaded.' > "$GITHUB_WORKSPACE/check.txt"
-      - uses: actions/upload-artifact@v4
-        if: always()
+      - name: Restore pinned compiler cache
+        uses: actions/cache@v4
         with:
-          name: replay-check
-          path: check.txt
-          retention-days: 2
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            source/rust/target
+          key: replay-v2-0523060
+      - name: Test native libraries in isolation
+        working-directory: source/rust
+        env:
+          RUSTUP_TOOLCHAIN: '1.94.0'
+        run: |
+          cargo test --locked -j 3 --no-default-features -p openpilot-card -p openpilot-locationd -p openpilot-plannerd -p openpilot-controlsd --features openpilot-locationd/solver,openpilot-plannerd/native-skip-miri --lib --no-fail-fast --quiet
+  assets:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/offline-rust-audit
+      - uses: actions/checkout@v4
+        with:
+          repository: joongyu01/openpilot-optimized
+          ref: 0523060127818a6ea647c836391b97c9927a5d07
+          path: source
+          persist-credentials: false
+          sparse-checkout: |
+            opendbc_repo/opendbc/car/torque_data
+            openpilot/selfdrive/controls/lib
+            openpilot/selfdrive/modeld
+      - run: |
+          mkdir -p runtime
+          python3 -m pip install --no-deps --target packages numpy==2.5.3
+          python3 tools/offline-rust-audit/build_assets.py numerics
+          du -sh runtime/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: numerics
+          path: runtime
+          retention-days: 1
+      - run: |
+          python3 -m pip download --no-deps comma-deps-acados==0.2.2.post103
+          python3 -m pip install --no-deps --target packages comma_deps_acados*whl casadi==3.7.2 scipy future deprecated wrapt python-dateutil six pyyaml matplotlib pyparsing contourpy cycler packaging pillow fonttools kiwisolver
+          python3 tools/offline-rust-audit/build_assets.py mpc
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mpc
+          path: runtime/mpc
+          retention-days: 1
