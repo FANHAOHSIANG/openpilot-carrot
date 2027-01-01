@@ -6,16 +6,22 @@ from openpilot.selfdrive.vasm import MAX_AGE, STATE, requested
 OFF = (False, False)
 
 
-def read(now, path=STATE):
+def remaining(now, path):
   try:
-    with path.open('rb') as f:
-      stamp, left, right = json.loads(f.read(128))
-    if (type(stamp) is int and type(left) is bool and type(right) is bool and
-        0 < stamp <= now and now - stamp < MAX_AGE):
-      return left, right
+    ts, left, right, *stamps = json.loads(path.read_bytes()[:128])
+    if not stamps:
+      stamps = [ts,ts]
+    if (type(ts) is int and 0 < ts <= now and len(stamps)==2 and
+        type(left) is bool and type(right) is bool and all(type(t) is int and 0<=t<=ts for t in stamps)):
+      return tuple(max(0,(MAX_AGE-now+t)//1_000_000) if active and t else 0
+                   for active,t in zip((left,right),stamps))
   except (ValueError, TypeError, OSError):
     pass
-  return OFF
+  return 0,0
+
+
+def read(now, path=STATE):
+  return tuple(ms>0 for ms in remaining(now,path))
 
 
 def boxes(x, y, w, h, sides):
@@ -43,13 +49,8 @@ def draw(rl, rect, car=None):
 
 
 def packet():
-  """Only positive observations, with remaining lifetime in milliseconds."""
-  try:
-    ts, left, right = json.loads(STATE.read_bytes()[:128])
-    age = time.monotonic_ns()-ts
-    if (type(ts) is int and 0 <= age < MAX_AGE and type(left) is bool and type(right) is bool
-        and (left or right) and requested()):
-      return [left, right, (MAX_AGE-age)//1_000_000]
-  except (OSError, TypeError, ValueError, OverflowError):
-    pass
+  left,right = remaining(time.monotonic_ns(),STATE)
+  if (left or right) and requested():
+    # Legacy displays share one deadline. Use the earlier one.
+    return [bool(left),bool(right),min(t for t in (left,right) if t)]
   return None

@@ -10,6 +10,16 @@
 <header><b>CARROTWEB　/　1221</b><span id="mode">離線預覽</span></header>
 <h1>DM 側窗辨識</h1><p>IONIQ 5　·　HUD 提示，不介入變道或轉向</p>
 <p id="note">示意圖可試畫。要讀寫 C4，請停妥結束行程後，在 C4 設定 → 裝置 → 駕駛鏡頭預覽，保持開啟並輸入螢幕上方的配對碼。每兩分鐘換碼。只在可信任的私人 Wi-Fi 使用。</p>
+<section class="box" id="dmMetrics">
+<div class="line"><b>側窗辨識負載</b><span id="dmMode">等待資料</span></div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0">
+<div>左 / 右 FPS<br><b id="dmFps">—</b></div>
+<div>C4 單核心用量<br><b id="dmCpu">—</b></div>
+<div>C4 程序記憶體<br><b id="dmMem">—</b></div>
+<div>處理時間 / Mac 推論<br><b id="dmMs">—</b></div></div>
+<p id="dmStatus">僅顯示效能，不傳送車內畫面。</p>
+<p>啟用後，Mac JetLink 與私人區網均連通時，會加密傳送已遮罩的左右窗區域給 Mac Vision。連線不足時由 C4 執行。請確認圈選範圍沒有乘員。</p>
+</section>
 <section class="box">
 <div class="tabs"><input id="code" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="C4 六位碼" style="width:44%;padding:8px;font-size:18px;border-radius:10px"><button id="pair">連線 / 更新</button></div>
 <p>請保持 C4 駕駛鏡頭預覽開啟。若換碼請重新連線。即時預覽不需要錄影。</p>
@@ -111,4 +121,23 @@ $('pair').onclick=()=>{freeze();call('status')};
 $('install').onclick=()=>call('install');
 document.addEventListener('visibilitychange',()=>{if(document.hidden)freeze()});
 if(window.top!==window||location.protocol!=='http:')$('pair').disabled=true;
+async function monitorDM(){
+ let data={};
+ try{
+   if(document.hidden||location.protocol!=='http:')return;
+   const r=await fetch('/api/vasm1221/performance',{cache:'no-store',signal:AbortSignal.timeout(2000)});
+   if(r.ok)data=await r.json()
+ }catch(_){}finally{
+   const val=(x,u)=>Number.isFinite(x)?x+u:'—';
+   $('dmMode').textContent=({Mac:'Mac · JetLink',C4:'C4 單機',idle:'暫停'})[data.mode]||'尚無即時資料';
+   $('dmFps').textContent=data.fps?data.fps.join(' / '):'—';
+   $('dmCpu').textContent=val(data.cpu,'%');
+   $('dmMem').textContent=val(data.rss,' MB');
+   $('dmMs').textContent=val(data.latency,' ms')+' / '+val(data.mac,' ms');
+   $('dmStatus').textContent=(({active:'Mac 運算中',waiting:'等待 Mac Vision 或區網',local:'本機辨識',timeout:'Mac 逾時或連線中斷，暫用 C4',paused:'等待行駛或溫度恢復',camera:'等待鏡頭'})[data.reason]||'未啟用或尚未收到更新')+
+      (data.dropped?' · 本期捨棄 '+data.dropped+' 次':'');
+   setTimeout(monitorDM,1000)
+ }
+}
+monitorDM();
 </script></body></html>

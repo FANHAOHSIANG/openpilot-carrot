@@ -219,9 +219,11 @@ class SnapshotBuilder:
         record['formosa_v2'] = geometry
     self.mac_scene.update(record, self.mac_display and self.params.get_bool('IsOnroad'), time.monotonic())
     try:
+      from openpilot.selfdrive.vasm.link import advertise
       from openpilot.selfdrive.vasm.hud import packet
       if dm := packet():
         record['dmWindow'] = dm
+      advertise(self, record)
     except Exception:
       pass  # Optional indicators must never interrupt display transport.
     return encode_snapshot(record)
@@ -233,6 +235,10 @@ def encode_snapshot(record):
     # Older HUD bundles know the driver-indicator origin and turning reason.
     record = dict(record, indicator_display=dict(indicator, origin='manual'))
   data = json.dumps(record, separators=(',', ':')).encode()
+  if len(data) > 96 * 1024 and 'dmCompute' in record:
+    record = record.copy()
+    del record['dmCompute']
+    data = json.dumps(record, separators=(',', ':')).encode()
   if len(data) > 96 * 1024 and 'formosa_v2' in record:
     record = record.copy()
     del record['formosa_v2']
