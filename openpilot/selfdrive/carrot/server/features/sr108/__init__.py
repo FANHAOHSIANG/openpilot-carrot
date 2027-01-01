@@ -15,6 +15,7 @@ from .offline_route import OfflineRouter, STYLES, turn_text
 from .places import Places
 from .guidance import Feed, Plan
 from . import secure, mac116
+from .ev_energy import EnergyReader
 from openpilot.selfdrive.carrot import sr_pair
 import json
 from .automatic import AutoCheck
@@ -81,6 +82,7 @@ class Service:
     self.key_path = secure.KEY_FILE
     self.mac_key_path = self.key_path.with_name('sr-mac116.key')
     self.mac = mac116.Broker()
+    self.energy = EnergyReader()
     self.generation = 0
     self.waiter = None
     self.idle = None
@@ -292,6 +294,16 @@ class Service:
                 result['display'] = snapshot(request.app, req, self.mac, owner)
               except Exception:
                 result['display'] = {'status': 'unavailable'}
+              # Only paired SR instrument clients may receive battery estimates.
+              # Copy any cached meter dictionary before adding per-sample data.
+              try:
+                if request.app.get('params') is not None:
+                  ev = self.energy.read()
+                  if ev is not None:
+                    display = result['display']
+                    display['meters'] = dict(display.get('meters', {}), ev=ev)
+              except Exception:
+                pass  # EV data must never interrupt GPS, navigation or camera data.
           elif req['op'] == 'display113' and channel and plan is None:
             result = await asyncio.to_thread(self.display_prefs, req)
           elif req['op'] in ('mapCheck116', 'mapUpdate116') and channel and plan is None:
@@ -363,6 +375,7 @@ class Service:
     return ws
 
   async def shutdown(self, app):
+    self.energy.close()
     await self.mac.close()
     if self.waiter is not None and not self.waiter.done():
       self.waiter.cancel()
