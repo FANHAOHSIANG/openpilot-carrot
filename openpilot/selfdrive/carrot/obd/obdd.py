@@ -15,6 +15,7 @@ from contextlib import suppress
 import json
 import math
 import os
+import re
 import time
 
 from openpilot.common.swaglog import cloudlog
@@ -122,6 +123,15 @@ class Obdd:
       self.qps, self.q_mark = (self.nq - n0) / (now - t0), (self.nq, now)
     dev = getattr(self.link, 'dev', None) or ''
     out = {k: v for k, v in snap.items() if k != 'raw'}
+    # A classic RFCOMM link has no BlueZ dev path. Check its local socket
+    # peer against the open link and the current selection. Share only a
+    # positive match. Never expose an additional address or probe the dongle.
+    sock = getattr(self.link, 'sock', None)
+    if not dev and sock is not None and self.elm is not None and self.state == 'polling':
+      with suppress(Exception):  # a closed socket or a changed setting is unverified
+        peer = sock.getpeername()[0].upper()
+        if re.fullmatch(r'(?:[0-9A-F]{2}:){5}[0-9A-F]{2}', peer) and peer == self.link.mac == self.link.target().strip().upper():
+          out['classicConfigured'] = True
     out.update(time=time.time(), qps=round(self.qps, 2), lastError=self.last_error,  # noqa: TID251 freshness across processes
                dongle=getattr(self.link, 'name', ''), mac=dev.rsplit('dev_', 1)[-1].replace('_', ':') if dev else '',
                dids={'%03X:%04X' % k: [p.hex().upper(), round(now - t, 1)] for k, (p, t) in self.latest.items()})
@@ -227,6 +237,10 @@ class Obdd:
       except Exception as e:
         self.fail(e)
         return
+      # A newly opened adapter must not publish readings from a previous
+      # connection, even when a display missed the intervening disconnect.
+      self.latest.clear()
+      self.tires_mono = 0
       self.kind, self.schedule = kind, SCHEDULES[kind]
       self.elm, self.last_ok, self.due = elm, self.clock(), {}  # failures reset on the first reply, not on connect
       self.set_state('polling')

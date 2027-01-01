@@ -12,6 +12,8 @@ import threading
 import time
 import uuid
 
+from .lights139 import DISPLAY_IDS, DisplaySignals, packet
+
 BMS, PACK, DASH = 0x235, 0x2FA, 0x2B5
 EXPIRY = .35
 
@@ -122,14 +124,23 @@ def _speed(state, now):
   return None
 
 
-def _sample(meter, batch, speed, now):
+def _sample(meter, batch, speed, now, signals=None):
   stamp = batch.logMonoTime * 1e-9
   if speed is None or not batch.valid or not 0 <= now-stamp < EXPIRY:
     meter.reset()
+    if signals is not None:
+      signals.reset()
     return
   for frame in batch.can:
-    if frame.src == 0 and frame.address in (BMS, PACK, DASH):
-      meter.push(0, frame.address, bytes(frame.dat), stamp, speed)
+    # Avoid copying unrelated CAN payloads or calling a handler per bus frame.
+    bus = frame.src
+    if bus not in (0, 2):
+      continue
+    address = frame.address
+    if bus == 0 and address in (BMS, PACK, DASH):
+      meter.push(0, address, bytes(frame.dat), stamp, speed)
+    elif signals is not None and address in DISPLAY_IDS:
+      signals.frame(frame, stamp)
 
 
 class EnergyReader:
@@ -137,7 +148,7 @@ class EnergyReader:
   def __init__(self):
     self._lock = threading.Lock()
     self._closed = threading.Event()
-    self._thread = self._latest = None
+    self._thread = self._latest = self._signals = self._park_stamp = None
     self._retry = 0.
 
   def read(self):
@@ -151,10 +162,20 @@ class EnergyReader:
         self._thread.start()
       return fresh(self._latest, now)
 
+  def lights(self, *, corners=False):
+    with self._lock:
+      signals = self._signals
+    return packet(signals, time.monotonic(), corners=corners)
+
+  def parked(self):
+    with self._lock:
+      stamp = self._park_stamp
+      return not self._closed.is_set() and stamp is not None and 0 <= time.monotonic() - stamp < .2
+
   def close(self):
     self._closed.set()
     with self._lock:
-      self._latest = None
+      self._latest = self._signals = self._park_stamp = None
 
   def _run(self):
     try:
@@ -166,7 +187,7 @@ class EnergyReader:
       return
     finally:
       with self._lock:
-        self._latest = None
+        self._latest = self._signals = self._park_stamp = None
 
   def _collect(self, params, deserialize, messaging):
     # No passive observer until a paired display first requests instruments.
@@ -181,7 +202,7 @@ class EnergyReader:
     with decoded if hasattr(decoded, '__enter__') else nullcontext(decoded) as cp:
       if not supported(cp):
         return
-    meter, state = Meter(), None
+    meter, state, signals = Meter(), None, DisplaySignals()
     can = messaging.sub_sock('can', conflate=False)
     cs = messaging.sub_sock('carState', conflate=True)
     next_check, next_fingerprint = 0., time.monotonic() + 5.
@@ -199,14 +220,25 @@ class EnergyReader:
       if latest is not None:
         state = latest
       speed = _speed(state, time.monotonic())
+      park_stamp = None
       if speed is None:
         meter.reset()
+        signals.reset()
+      else:
+        signals.car_state(state, time.monotonic())
+        car = state.carState
+        if (getattr(car, 'gearShifter', None) == 'park' and getattr(car, 'standstill', False) is True
+            and abs(car.vEgo) < .05 and abs(getattr(car, 'vEgoRaw', math.inf)) < .05):
+          park_stamp = state.logMonoTime * 1e-9
       # Bounded work; process every queued pack sample at its source time.
       for _ in range(32):
         batch = messaging.recv_one_or_none(can)
         if batch is None:
           break
-        _sample(meter, batch, speed, time.monotonic())
+        _sample(meter, batch, speed, time.monotonic(), signals)
+      snapshot = signals.snapshot(time.monotonic())
       with self._lock:
         self._latest = meter.row
+        self._signals = snapshot
+        self._park_stamp = park_stamp
       self._closed.wait(.025)
