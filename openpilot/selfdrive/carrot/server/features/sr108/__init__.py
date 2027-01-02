@@ -441,7 +441,9 @@ class Service:
         else:
           await ws.send_json(response)
         if 'path' in result and self.waiter is not None and not self.waiter.done():
-          self.waiter.set_result(result)
+          # Replay only the delivered plan, after display normalization. Exclude
+          # the request id, optional driver-monitor metadata and internal shape flag.
+          self.waiter.set_result({k: v for k, v in response.items() if k not in ('id', 'dmWindow')})
     except (TimeoutError, ConnectionError, ValueError, TypeError, OSError):
       pass
     finally:
