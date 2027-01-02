@@ -7,7 +7,10 @@ from pathlib import Path
 import time
 
 
-from openpilot.selfdrive.carrot.server.features.pressure144 import DisplayPressure
+if __package__ == "sr108":  # Sparse navigation replay exports the features directory.
+  from pressure144 import DisplayPressure
+else:
+  from ..pressure144 import DisplayPressure
 
 
 class AutoCheck:

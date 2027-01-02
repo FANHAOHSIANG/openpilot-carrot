@@ -374,7 +374,10 @@ class Service:
                 result['display'] = {'status': 'unavailable'}
               if req.get('scene') is True and req.get('paint144') is True and result['display'].get('status') == 'ok':
                 with contextlib.suppress(Exception):
-                  from openpilot.selfdrive.carrot.server.features.paint144 import recent
+                  if __package__ == "sr108":
+                    from paint144 import recent
+                  else:
+                    from ..paint144 import recent
                   result['display']['paint144'] = recent()
               next_corners = self._add_meters(result['display'], request.app.get('params'), req, next_corners)
           elif req['op'] == 'parking143' and channel and plan is None:
