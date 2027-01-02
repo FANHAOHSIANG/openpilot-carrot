@@ -38,7 +38,7 @@ const REST_TICK: Duration = Duration::from_millis(50);
 /// 이만큼 쉬었으면 그사이 새로 온 카메라 장면이 있다. 그보다 짧으면 다음 장면을 기다린다.
 const LONG_REST: Duration = Duration::from_millis(100);
 
-pub fn run(desk: &Desk, options: &Options) -> Result<(), Failure> {
+pub fn run(desk: &Desk, options: &Options, web: &crate::web::Preview) -> Result<(), Failure> {
     let library = Library::open(options)?;
     // 막은 신호는 자식에게도 이어진다. 화면 보정 값을 묻는 명령이 끝난 뒤, 다른 스레드를 만들기 전이어야 한다.
     ingest::block_stop_signals();
@@ -93,7 +93,7 @@ pub fn run(desk: &Desk, options: &Options) -> Result<(), Failure> {
                     display.easel.output.acquire()?;
                     holding = true;
                 }
-                if display.frame(feed, desk, at_once)? {
+                if display.frame(feed, desk, at_once, web)? {
                     desk.drawing();
                 }
             }
@@ -182,7 +182,13 @@ impl<'a> Display<'a> {
     }
 
     /// 다음 장면을 기다려 한 장을 그린다. `at_once`면 기다리지 않고 가진 것으로 그린다. 화면에 걸었으면 참이다.
-    fn frame(&mut self, feed: &mut Feed, desk: &Desk, at_once: bool) -> Result<bool, Failure> {
+    fn frame(
+        &mut self,
+        feed: &mut Feed,
+        desk: &Desk,
+        at_once: bool,
+        web: &crate::web::Preview,
+    ) -> Result<bool, Failure> {
         let by_camera = self.follow == Follow::Camera;
         let eyes = self.eyes.get_or_insert_with(Eyes::open);
         let (mut spent, mut ready) = (Duration::ZERO, None);
@@ -249,6 +255,9 @@ impl<'a> Display<'a> {
         }
         // 화면은 이미 나갔다. 여기서 쓰는 시간은 다음 장면을 기다리는 동안이다.
         output.capture(visible);
+        if let Output::Panel(panel) = output {
+            panel.web_frame(web, visible && shown.is_some() && frame.is_some());
+        }
         feed.set_recording(output.recording());
         // 밝기는 천천히 바뀌므로 그림을 내보낸 뒤에 잰다.
         let due = frame.as_ref().filter(|frame| frame.frame_id % BRIGHTNESS_EVERY == 0);

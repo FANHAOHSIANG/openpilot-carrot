@@ -328,18 +328,13 @@ def renderer_button():
     modern = ui_state.params.get(rs.PARAM) == 1
     active = rs.native_active()
     name = "Modern" if modern else "1221"
-    if modern and ui_state.params.get_bool("CarrotVisionEnabled"):
-      name = "1221 · Web"
-    elif modern != active:
+    if modern != active:
       name += " · 重啟後" if zh else " · restart"
     button.set_value(name)
     return modern
 
   def pick():
     target = not refresh()
-    if target and ui_state.params.get_bool("CarrotVisionEnabled"):
-      gui_app.push_widget(BigDialog("", "Web 畫面分享使用 1221" if zh else "Web capture needs 1221"))
-      return
     name = "Modern" if target else "1221"
     def confirm():
       rs.choose_renderer(ui_state, target)

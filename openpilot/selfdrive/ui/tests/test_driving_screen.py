@@ -131,3 +131,50 @@ def test_original_web_connection_reads_only_live_driving_frames(monkeypatch, tmp
       assert response.headers['X-Frame-Id'] == str(stamp)
       assert (await client.get('/frame', headers={**headers, 'X-Last-Frame':str(stamp)})).status == 304
   asyncio.run(run())
+
+
+def test_modern_preview_demand_permissions_color_and_stale_copy(tmp_path):
+  from openpilot.selfdrive.ui.driving_screen import NativeDrivingScreen, Y_BYTES, encode_native_jpeg
+  calls = []
+  def poll(stamp, buf):
+    calls.append(stamp)
+    if not stamp or calls.count(stamp) == 1:
+      return 0
+    buf[:] = bytes([63]) * Y_BYTES + bytes([102, 240]) * (Y_BYTES // 4)
+    return 1
+  web = NativeDrivingScreen(poll, tmp_path)
+  try:
+    web.tick(lambda: True)
+    assert not calls
+    frames.request_frame(tmp_path)
+    web.next_check = 0
+    web.tick(lambda: False)
+    assert not calls
+    web.next_check = 0
+    web.tick(lambda: True)
+    web.tick(lambda: True)
+    assert calls[0] == calls[1] and web.job
+    web.job.result(timeout=5)
+    web.tick(lambda: True)
+    stamp, jpg = frames.request_frame(tmp_path)
+    with Image.open(io.BytesIO(jpg)) as image:
+      assert image.size == (536, 240)
+      r, g, b = image.getpixel((50, 80))
+      assert r > 240 and g < 10 and b < 10
+    assert frames.request_frame(tmp_path, last_frame_id=str(stamp)) == (stamp, None)
+    web.tick(lambda: False)
+    assert frames.request_frame(tmp_path) is None and web.pool is None
+    web.next_check = 0
+    web.tick(lambda: True)
+    web.stamp -= 360_000_000
+    web.tick(lambda: True)
+    assert calls[-1] == 0 and web.buffer is None
+    web.next_check = 0
+    web.tick(lambda: True)
+    web.tick(lambda: True)
+    web.job.result(timeout=5)
+    web.tick(lambda: False)
+    assert frames.request_frame(tmp_path) is None
+    assert not encode_native_jpeg(bytes(Y_BYTES * 3 // 2))
+  finally:
+    web.close()

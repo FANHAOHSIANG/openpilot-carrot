@@ -56,6 +56,12 @@ int32_t carrot_onroad_stats(void *h, carrot_onroad_stats_t *s) {
   s->uneven = 5; s->delay_ms_avg = 32.5f;
   return 0;
 }
+int32_t carrot_onroad_web_frame(void *h, uint64_t id, uint8_t *data, uint32_t len) {
+  if (!id) return 0;
+  if (!h || !data || len != 536 * 240 * 3 / 2) return -1;
+  memset(data, 128, len);
+  return 1;
+}
 int32_t carrot_onroad_record(void *h, int32_t fd) { return h && fd >= -1 ? 0 : -1; }
 int32_t carrot_onroad_recorder(int32_t fd, uint32_t device, const char *folder) {
   char byte;
@@ -129,6 +135,9 @@ class Library:
   def yield_display(self, handle, timeout_ms):
     self.calls.append('yield')
     return self.results.get('yield_display', 0)
+
+  def web_frame(self, handle, stamp, dest, size):
+    return int(bool(handle) and stamp > 0 and size == 536 * 240 * 3 // 2)
 
   def record(self, handle, fd):
     self.calls.append('record')
@@ -590,3 +599,15 @@ def test_c4_saves_the_mounting_angle_once_per_change(monkeypatch):
   calib.rpyCalib, big[0] = [0.0, -0.05, 0.05], True
   road.save_position()
   assert len(saved) == 1
+
+
+def test_web_needs_visible_road_and_does_not_own_recorder(ui):
+  host = ui.host()
+  frames = host.frames(ui.layout)
+  assert not host.road_visible(ui.layout)
+  assert next(frames) is False and host.road_visible(ui.layout)
+  assert host.web_frame(100, bytearray(536*240*3//2)) == 1
+  assert host.web_frame(0, None) == 0 and not host._recorder.on
+  ui.state.started = False
+  assert not host.road_visible(ui.layout)
+  assert next(frames) is True and host.web_frame(200, bytearray(1)) == -1

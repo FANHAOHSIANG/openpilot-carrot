@@ -25,7 +25,6 @@ if not native_requested():
 
 def main():
   from openpilot.selfdrive.ui.renderer_select import load_native
-  # Web screen sharing samples raylib. Respect an existing 1221 sharing configuration.
   native = load_native()
   try:
     run(native)
@@ -57,18 +56,24 @@ def run(native):
     layout = MainLayout()
   else:
     layout = MiciMainLayout()
-  from openpilot.selfdrive.ui.driving_screen import DrivingScreen, capture_rgba
-  screen = DrivingScreen()
+  from openpilot.selfdrive.ui.driving_screen import DrivingScreen, NativeDrivingScreen, capture_rgba
+  screen = NativeDrivingScreen(native.web_frame) if native else DrivingScreen()
   impact_prompt = ImpactDashcamPrompt()
 
   def driving_visible():
     return (not native and ui_state.started and gui_app.get_active_widget() is layout and layout.driving_view_visible()
             and ui_state.params.get_bool("CarrotVisionEnabled"))
 
+  def native_visible():
+    return (native.road_visible(layout) and ui_state.params.get_bool("CarrotVisionEnabled")
+            and ui_state.params.get_bool("IsOnroad") and not ui_state.params.get_bool("IsOffroad"))
+
   try:
     for rendered in native.frames(layout) if native else gui_app.render():
       ui_state.update()
       scheduler.update(ui_state.started)
+      if native:
+        screen.tick(native_visible)
       if rendered:
         if not native:
           screen.update(driving_visible, capture_rgba)

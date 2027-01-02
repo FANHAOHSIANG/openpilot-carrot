@@ -347,7 +347,7 @@ def test_missing_inputs_mean_legacy(device, monkeypatch):
   (True, False, False, False, True, False),
   (False, True, False, False, True, False),
   (False, False, True, False, True, False),
-  (False, False, False, True, True, False),
+  (False, False, False, True, True, True),
   (False, False, False, True, False, True),
   (False, False, False, False, True, True),
 ])
@@ -359,8 +359,8 @@ def test_parked_choice(ignition, started, engaged, web, modern, expected):
   assert values == ({rs.PARAM: int(modern)} if expected else {})
 
 
-def test_web_capture_preserves_legacy(device, host, monkeypatch):
+def test_web_capture_allows_requested_modern(device, host, monkeypatch):
   monkeypatch.setitem(sys.modules, 'openpilot.common.params',
                       NS(Params=lambda: NS(get=lambda key: 1, get_bool=lambda key: key == 'CarrotVisionEnabled')))
-  assert rs.load_native() is None
-  assert not rs.native_active() and not host and not rs.RUNNING.exists()
+  assert rs.load_native() == 'host'
+  assert rs.native_active() and host

@@ -22,6 +22,9 @@ const MAX_LATE: u32 = 10;
 /// 칸의 순서대로 버려진다. GL 로 만든 것이 먼저, 화면이 맨 마지막이어야 한다.
 pub struct Panel {
     capture: Option<Capture>,
+    web_copy: Option<gles::ScreenCopy>,
+    web_last: u64,
+    web_retry: u64,
     /// 화면에 건 색 보정. 녹화에는 되돌린 색을 적는다
     correction: Option<Correction>,
     renderer: Renderer,
@@ -60,6 +63,9 @@ impl Panel {
         renderer.set_correction(correction);
         Ok(Self {
             capture: None,
+            web_copy: None,
+            web_last: 0,
+            web_retry: 0,
             correction,
             renderer,
             stage,
@@ -83,6 +89,7 @@ impl Panel {
 
     pub fn release(&mut self) -> Result<(), Failure> {
         self.touch = None;
+        self.drop_web();
         self.record(None);
         // 쉬는 동안 카메라 버퍼가 바뀔 수 있다.
         self.camera = gles::Video::None;
@@ -153,6 +160,56 @@ impl Panel {
             eprintln!("carrot_onroad: 녹화를 그만둡니다: {error}");
             self.record(None);
         }
+    }
+
+    fn drop_web(&mut self) {
+        if self.web_copy.take().is_some() && self.capture.is_none() {
+            self.screen.forget_shown_texture();
+        }
+    }
+
+    /// Reuse the displayed texture, independent of the recorder and VisionIPC consumers.
+    pub fn web_frame(&mut self, web: &crate::web::Preview, visible: bool) {
+        let now = platform::clock::monotonic_ns();
+        let Some(stamp) = web.wanted(now) else {
+            if self.web_copy.is_some() && now.saturating_sub(self.web_last) > 2_000_000_000 {
+                self.drop_web();
+            }
+            return;
+        };
+        if now < self.web_retry {
+            return;
+        }
+        self.web_last = now;
+        if let Err(error) = self.copy_web(web, visible, stamp) {
+            self.drop_web();
+            gles::forget_errors(self.screen.gl());
+            self.web_retry = now + 5_000_000_000;
+            eprintln!("carrot_onroad: Web preview paused: {error}");
+        }
+    }
+
+    fn copy_web(
+        &mut self,
+        web: &crate::web::Preview,
+        visible: bool,
+        stamp: u64,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        if self.web_copy.is_none() && visible {
+            self.web_copy = Some(gles::ScreenCopy::new(
+                Rc::clone(self.screen.gl()),
+                crate::web::LAYOUT,
+                self.turn(),
+                self.correction,
+                true,
+            )?);
+        }
+        let Some(copy) = &mut self.web_copy else { return Ok(()) };
+        let taken = copy.take(|bytes, id| web.finish(bytes, id))?;
+        if visible && !taken && copy.is_free() {
+            copy.start(gles::Picture::External(self.screen.shown_texture()?), stamp)?;
+        }
+        Ok(())
     }
 
     pub fn recording(&self) -> bool {

@@ -11,6 +11,7 @@ mod output;
 mod record;
 mod session;
 mod stats;
+mod web;
 
 /// 더 그릴 수 없는 까닭. 번호는 C API 로 나가 기록에 남으므로 바꾸지 않는다.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

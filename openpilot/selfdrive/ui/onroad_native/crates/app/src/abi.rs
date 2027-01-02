@@ -201,6 +201,33 @@ pub unsafe extern "C" fn carrot_onroad_stats(handle: *mut c_void, out: *mut Stat
     })
 }
 
+/// Poll one preview request, or cancel with a zero timestamp.
+///
+/// # Safety
+/// The host owns a live handle. For a nonzero timestamp, out points to len writable bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn carrot_onroad_web_frame(
+    handle: *mut c_void,
+    stamp: u64,
+    out: *mut u8,
+    len: u32,
+) -> i32 {
+    guarded(|| {
+        // SAFETY: the host serializes calls to the live handle.
+        let app = unsafe { app(handle) }?;
+        let buf = if stamp == 0 {
+            &mut [][..]
+        } else {
+            if out.is_null() || len as usize != crate::web::LAYOUT.bytes() {
+                return Err(Failure::Argument);
+            }
+            // SAFETY: checked the required capacity, the host owns the output buffer during this call.
+            unsafe { std::slice::from_raw_parts_mut(out, len as usize) }
+        };
+        Ok(i32::from(app.web.poll(stamp, buf, platform::clock::monotonic_ns())))
+    })
+}
+
 /// 빌린 소켓의 복제. 음수면 `None`
 ///
 /// # Safety

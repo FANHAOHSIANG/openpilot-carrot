@@ -261,9 +261,6 @@ def load_native():
     if 'openpilot.selfdrive.ui.ui_state' in sys.modules:
       _restart_without_preimports()
     os.environ.pop(CLEAN_EXEC, None)
-    from openpilot.common.params import Params
-    if Params().get_bool('CarrotVisionEnabled'):
-      raise Unavailable('1221 Web driving-screen capture needs the legacy renderer')
     failures = Failures()
     failures.begin()
     try:
@@ -283,8 +280,6 @@ def load_native():
 def choose_renderer(state, modern: bool) -> bool:
   """Recheck at confirmation time. The next UI start applies this preference."""
   if not state.is_offroad() or state.ignition or state.started or state.engaged:
-    return False
-  if modern and state.params.get_bool('CarrotVisionEnabled'):
     return False
   state.params.put_int(PARAM, int(modern))
   return state.params.get(PARAM) == int(modern)

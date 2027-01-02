@@ -50,12 +50,15 @@ pub struct Options {
 /// C API 의 handle 하나.
 pub struct App {
     session: Session,
+    pub web: std::sync::Arc<crate::web::Preview>,
 }
 
 impl App {
     /// 글꼴과 그림만 읽는다. 화면·GPU·메시지는 [`start`](Self::start) 때 연다.
     pub fn new(options: Options) -> Result<Self, Failure> {
-        Ok(Self { session: Session::open(move |desk| engine::run(desk, &options))? })
+        let web = std::sync::Arc::new(crate::web::Preview::default());
+        let preview = web.clone();
+        Ok(Self { web, session: Session::open(move |desk| engine::run(desk, &options, &preview))? })
     }
 
     pub fn start(&mut self, drm_fd: RawFd) -> Result<(), Failure> {
@@ -63,6 +66,7 @@ impl App {
     }
 
     pub fn yield_display(&mut self, timeout: Duration) -> Result<(), Failure> {
+        self.web.poll(0, &mut [], 0);
         self.session.rest(timeout)
     }
 

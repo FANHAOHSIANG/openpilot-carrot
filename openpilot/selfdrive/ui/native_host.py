@@ -59,6 +59,7 @@ class Stats(ctypes.Structure):
 
 SIGNATURES = {
   'abi_version': ([], ctypes.c_uint32),
+  'web_frame': ([ctypes.c_void_p, ctypes.c_uint64, ctypes.c_void_p, ctypes.c_uint32], ctypes.c_int32),
   'create': ([ctypes.POINTER(Config), ctypes.POINTER(ctypes.c_void_p)], ctypes.c_int32),
   'start': ([ctypes.c_void_p, ctypes.c_int32], ctypes.c_int32),
   'wait_event': ([ctypes.c_void_p, ctypes.c_uint32, ctypes.POINTER(Event)], ctypes.c_int32),
@@ -106,6 +107,7 @@ class NativeHost:
     self._next_tick = 0.0
     self._debug = None
     self._drawn = (0, 0.0)  # 지난번에 알린 장 수와 그린 시간의 합
+    self._held = False
     self._functions = _load(library)
     device = DEVICE.get(HARDWARE.get_device_type(), 0)
     self._recorder = Recorder(library, device, lambda fd: self._functions['record'](self._handle, fd))
@@ -202,10 +204,21 @@ class NativeHost:
     result = self._functions['start'](self._handle, self._drm_fd)
     if result != 0:
       self._fail(f'start failed ({result})')
+    self._held = True
     if recording:
       self._recorder.start_recording()
 
+  def road_visible(self, layout) -> bool:
+    return self._held and self._should_draw(layout)
+
+  def web_frame(self, stamp, buffer):
+    if not self._held or not self._handle:
+      return -1
+    dest = (ctypes.c_uint8 * len(buffer)).from_buffer(buffer) if buffer is not None else None
+    return self._functions['web_frame'](self._handle, stamp, dest, len(buffer) if dest is not None else 0)
+
   def _return_display(self) -> None:
+    self._held = False
     self._log_stats()
     recording = self._recorder.is_recording()
     self._recorder.stop_recording()
@@ -278,6 +291,7 @@ class NativeHost:
 
   def _stop(self, reason: str) -> None:
     """멈추고 해제한다. 네이티브가 응답하지 않으면 돌아오지 않고 프로세스를 끝낸다."""
+    self._held = False
     if self._stopper is None:
       handle, self._handle = self._handle, None
       if not handle:
