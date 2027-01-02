@@ -7,11 +7,18 @@ from pathlib import Path
 import time
 
 
+if __package__ == "sr108":  # Sparse navigation replay exports the features directory.
+  from pressure144 import DisplayPressure
+else:
+  from ..pressure144 import DisplayPressure
+
+
 class AutoCheck:
   def __init__(self, feed):
     self.feed = feed
     self.task = None
     self.latest = {}
+    self.pressure144 = DisplayPressure()
     self.retry = 0.
     self.instance = None
     self.sender = None
@@ -54,7 +61,12 @@ class AutoCheck:
     proc = None
     try:
       from openpilot.selfdrive.navigation.sr_noo import Sender, enabled
-      if enabled():
+      # Only skip independent shadow checks. Keep the entire N16 path unchanged.
+      observe_only = not enabled()
+      if observe_only and not self.pressure144.allow(observer=True):
+        self.retry = time.monotonic() + 5.
+        return
+      if not observe_only:
         # Missing private storage must not stop the ordinary SR observer.
         with contextlib.suppress(OSError):
           self.sender = Sender()
@@ -64,6 +76,9 @@ class AutoCheck:
                  SR_MODEL_PIPE='1' if self.sender is not None else '0'), limit=128*1024,
         stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
       while self.active():
+        if observe_only and not self.pressure144.allow(running=True, observer=True):
+          self.retry = time.monotonic() + 30.
+          return
         try:
           line = await asyncio.wait_for(proc.stdout.readline(), .6)
         except asyncio.TimeoutError:

@@ -14,9 +14,14 @@ from openpilot.common.params import Params
 from openpilot.common.swaglog import cloudlog
 from openpilot.system.hardware import TICI
 from openpilot.common.gpio import gpio_init, gpio_set
+from openpilot.system.ubloxd import gnss_choice, sr_gnss144
 from openpilot.system.hardware.tici.pins import GPIO
 
 UBLOX_TTY = "/dev/ttyHS0"
+choice = gnss_choice.GnssChoice()
+requested144 = 'auto'
+applied144 = None
+gnss_state = ''  # also told once a minute, a recording of a drive rarely has its start
 
 UBLOX_ACK = b"\xb5\x62\x05\x01\x02\x00"
 UBLOX_NACK = b"\xb5\x62\x05\x00\x02\x00"
@@ -46,7 +51,7 @@ def get_assistnow_messages(token: str) -> list[bytes]:
   # TODO: implement adding the last known location
   r = requests.get("https://online-live2.services.u-blox.com/GetOnlineData.ashx", params=urllib.parse.urlencode({
     'token': token,
-    'gnss': 'gps,glo',
+    'gnss': 'gps,qzss,gal,bds' if choice.running else 'gps,glo',
     'datatype': 'eph,alm,aux',
   }, safe=':,'), timeout=5)
   assert r.status_code == 200, "Got invalid status code"
@@ -157,6 +162,59 @@ def init_baudrate(pigeon: TTYPigeon):
   pigeon.set_baud(460800)
 
 
+def select_gnss(pigeon: TTYPigeon) -> None:
+  """What the receiver refuses stays as it was."""
+  global gnss_state, choice, requested144, applied144
+  requested144 = sr_gnss144.mode()
+  choice = gnss_choice.GnssChoice()
+  applied144 = None
+  sr_gnss144.publish(requested144, None)
+  if requested144 == 'stock':
+    gnss_state = 'satellite systems: stock, no extra configuration'
+    choice.started('')
+    applied144 = 'stock'
+    return
+  if requested144 == 'auto':
+    choice.name = sr_gnss144.recommend(choice.decided, choice.name)
+  if requested144 != 'auto':
+    choice.name, choice.decided = requested144, True
+  pigeon.send(gnss_choice.ASK)
+  data, until = b'', time.monotonic() + 0.5
+  while (has := gnss_choice.answer(data)) is None and time.monotonic() < until:
+    data += pigeon.receive()
+    time.sleep(0.001)
+  time.sleep(0.05)
+  pigeon.receive()  # the acknowledgement of the question
+  known = 'no answer' if has is None else ' '.join(f"{system}:{reserved}-{most}:{flags:x}" for system, (reserved, most, flags) in has.items())
+  # Do not try unknown UART hardware. Keep the receiver's current settings
+  # unless the capability reply identifies an enabled GPS signal.
+  if not has or not (has.get(gnss_choice.GPS, (0, 0, 0))[2] & 1):
+    gnss_state = 'satellite systems unchanged: no valid capabilities'
+    choice.started('')
+    return
+  refused = 0
+  for name, message in gnss_choice.attempts(choice.name, has):
+    if requested144 != 'auto' and name != requested144:
+      continue
+    pigeon.send(message)
+    try:
+      # Only an acknowledgement for CFG-GNSS can confirm this change.
+      taken = pigeon.wait_for_ack(ack=add_ubx_checksum(UBLOX_ACK + bytes([6, 62])),
+                                  nack=add_ubx_checksum(UBLOX_NACK + bytes([6, 62])))
+    except TimeoutError:
+      taken = False
+    time.sleep(0.5)  # it starts the satellite part again
+    if taken:
+      gnss_state = f"satellite systems: {name}, refused {refused}, has {known}"
+      cloudlog.warning(gnss_state)
+      applied144 = name
+      choice.started(name)
+      return
+    refused += 1
+  gnss_state = f"satellite systems stay as delivered, refused {refused}, has {known}"
+  cloudlog.error(gnss_state)
+  choice.started('')
+
 def init_pigeon(pigeon: TTYPigeon) -> bool:
   # try initializing a few times
   for _ in range(10):
@@ -171,6 +229,14 @@ def init_pigeon(pigeon: TTYPigeon) -> bool:
       pigeon.send_with_ack(b"\xb5\x62\x06\x00\x01\x00\x01\x08\x22")
       pigeon.send_with_ack(b"\xb5\x62\x06\x00\x01\x00\x03\x0A\x24")
 
+      try:
+        select_gnss(pigeon)
+      except Exception:
+        choice.started('')
+        cloudlog.exception('optional GNSS selection skipped')
+      sr_gnss144.publish(requested144, applied144 or 'unchanged')
+
+      # Preserve the existing 10 Hz rate and downstream timing contracts.
       # UBX-CFG-RATE (0x06 0x08)
       pigeon.send_with_ack(b"\xB5\x62\x06\x08\x06\x00\x64\x00\x01\x00\x00\x00\x79\x10")
 
@@ -278,7 +344,7 @@ def run_receiving(duration: int = 0):
   init(pigeon)
 
   start_time = time.monotonic()
-  last_almanac_save = time.monotonic()
+  last_almanac_save = last_told = time.monotonic()
   while (duration == 0) or (time.monotonic() - start_time < duration):
     dat = pigeon.receive()
     if len(dat) > 0:
@@ -291,6 +357,18 @@ def run_receiving(duration: int = 0):
       msg = messaging.new_message('ubloxRaw', len(dat), valid=True)
       msg.ubloxRaw = dat[:]
       pm.send('ubloxRaw', msg)
+
+      try:
+        if (name := choice.listen(dat)) is not None:
+          sr_gnss144.publish(requested144, applied144, name)
+          cloudlog.warning(f"satellite systems from the next start: {name}")
+      except Exception:
+        choice.decided = True
+        cloudlog.exception("counting satellites failed")
+
+      if time.monotonic() - last_told > 60:
+        cloudlog.warning(gnss_state)
+        last_told = time.monotonic()
 
       # save almanac every 5 minutes
       if (time.monotonic() - last_almanac_save) > 60*5:
