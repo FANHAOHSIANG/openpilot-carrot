@@ -8,6 +8,8 @@ import tempfile
 import time
 from pathlib import Path
 
+from .pressure144 import DisplayPressure
+
 DEMAND = Path('/dev/shm/carrot-cockpit-viewer')
 AUX = DEMAND.with_name('carrot-sr-aux-viewer')
 SPACE = DEMAND.with_name('carrot-sr-space-viewer')
@@ -51,12 +53,16 @@ class Vision:
     self.next_check = self.next_aux = self.next_space = self.retry = 0.
     self.child = self.start = None
     self.last_demand = None
+    self.pressure144 = DisplayPressure()
     self.resumed = False
     self.next_stats = 0.
     self.stats = None
 
   def watch(self, params, *, space=False, auxiliary=False):
     now = time.monotonic()
+    live = self.child is not None and self.child.returncode is None
+    if not self.pressure144.allow(running=live or bool(self.start and not self.start.done())):
+      return
     if space and now >= self.next_space and allowed(params):
       self.next_space = now + 1.
       try:
@@ -406,7 +412,7 @@ class CockpitDetector:
 def main():
   from openpilot.common.params import Params
   params = Params()
-  if not wanted(params):
+  if not wanted(params) or not DisplayPressure().allow():
     return
   os.nice(15)
   cores = os.sched_getaffinity(0) & {1, 2, 3}
@@ -437,7 +443,9 @@ def main():
   for lens in lenses:
     lens.parking = parking
   stats, optional_after, aux_after = StreamStats(), 0., 0.
-  while wanted(params):
+  paint_after = 0.
+  pressure = DisplayPressure()
+  while wanted(params) and pressure.allow(running=True):
     time.sleep(.2)
     if not wanted(params):
       break
@@ -481,6 +489,16 @@ def main():
       if result is None:
         continue
       observations.append((frame, *result))
+      if lens.name == 'road' and detector.spare and now >= paint_after and not frame.standstill:
+        paint_after = now + .20
+        try:
+          from . import paint144
+          stamp144 = time.monotonic() - (camera_clock()-frame.boot_eof*1e-9)
+          marks144 = paint144.sample(frame)
+          if marks144 and time.monotonic() - stamp144 < .35:
+            atomic_text(paint144.FILE, json.dumps([stamp144, marks144]))
+        except Exception:
+          paint_after = now + 10.
       if lens.name == 'road' and wanted(params):
         try:
           if any(other.name == 'wide' and image is not None for other, image in frames):
