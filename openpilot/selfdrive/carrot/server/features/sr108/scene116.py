@@ -13,6 +13,11 @@ def instruments(sm, now):
   data = {}
   # Only a real, current lateral-control decision may light up a mode.
   car = current('carState')
+  # A display-only deadline from the actual event, never the cached meter read.
+  # Compact HUD frames carry neither CAN validity field. Do not infer them from speed.
+  if (car is not None and getattr(car, 'canValid', None) is True and
+      getattr(car, 'canTimeout', None) is False and getattr(car, 'gearShifter', None) == 'drive'):
+    data['_signalDriveUntil143'] = float(sm.logMonoTime['carState']) * 1e-9 + .5
   cc, controls = current('carControl', .35), current('controlsState', .35)
   if car and car.canValid and not car.canTimeout and cc is not None and controls is not None:
     source = str(getattr(controls, 'steeringTargetSource', 'unknown'))
@@ -167,13 +172,16 @@ def observations(now, space, *, detailed=False):
 
 def snapshot(app, req, broker=None, owner=None):
   result = {}
+  signal_until = None
   reader = app.get('sr_instruments')
   if reader:
     try:
       meters = reader()
       if isinstance(meters, dict):
-        if '_diagUntil' in meters:
+        if '_signalDriveUntil143' in meters or '_diagUntil' in meters:
           meters = meters.copy()
+          signal_until = meters.pop('_signalDriveUntil143', None)
+        if '_diagUntil' in meters:
           remaining = min(350, int((meters.pop('_diagUntil')-time.monotonic())*1000))
           meters['selectedMs'] = max(0, remaining)
           if remaining > 0:
@@ -184,8 +192,8 @@ def snapshot(app, req, broker=None, owner=None):
         json.dumps(meters, allow_nan=False)
         result['meters'] = meters
     except Exception:
-      # Preserve the demand heartbeat and live objects, never reuse old meters.
-      pass
+      # Neither a cached decision nor a malformed instrument reply grants permission.
+      signal_until = None
   prefer_mac = req.get('visionMode') in ('mac', 'auto')
   scene = req.get('scene') is True and req.get('visionMode') not in ('android', 'off')
   if broker and not (prefer_mac and scene):
@@ -211,7 +219,18 @@ def snapshot(app, req, broker=None, owner=None):
   if prefer_mac and broker:
     state, objects = broker.view(owner, req['visionMode'])
     result.update(visionSource='mac' if objects else 'c4', macState=state)
-  if prefer_mac and req.get('macProbe130') is True:
+  # Only the paired SR signal fallback needs proof of a current D sample.
+  # Recheck it on every request, including the one following a successful probe.
+  probe = req.get('macProbe130') is True
+  if (prefer_mac and not objects and req.get('signalDrive143') is True
+      and req.get('lampDetail131') is True):
+    remaining = signal_until - time.monotonic() if type(signal_until) is float else 0.
+    ms = int(remaining * 1000) if 0 < remaining <= .5 else 0
+    result['signalDriveMs143'] = ms
+    if not ms or result.get('macState') not in ('waiting', 'idle', 'off', 'stale', 'unavailable', 'warming'):
+      probe = True
+    space = False
+  if prefer_mac and probe:
     # Maintain the paired Mac lease above. Android handles local recognition
     # while Mac is unavailable, so do not renew this viewer's C4 workload.
     if not objects:
