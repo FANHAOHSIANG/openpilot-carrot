@@ -7,7 +7,7 @@ from pathlib import Path
 import time
 
 
-from ..pressure144 import DisplayPressure
+from openpilot.selfdrive.carrot.server.features.pressure144 import DisplayPressure
 
 
 class AutoCheck:
