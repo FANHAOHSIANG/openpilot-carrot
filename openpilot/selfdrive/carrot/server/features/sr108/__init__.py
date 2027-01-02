@@ -357,6 +357,12 @@ class Service:
             except Exception:
               fix = None
             result = {'fix': fix}
+            if 'gnss144' in req:
+              try:
+                from openpilot.system.ubloxd.sr_gnss144 import paired
+                result['gnss144'] = paired(req['gnss144'], req.get('quality144'))
+              except Exception:
+                result['gnss144'] = {'error': 'unavailable'}
             if req.get('instruments') is not True:
               self.mac.release(owner)
             if req.get('instruments') is True:
@@ -366,6 +372,10 @@ class Service:
                 result['display'] = snapshot(request.app, req, self.mac, owner)
               except Exception:
                 result['display'] = {'status': 'unavailable'}
+              if req.get('scene') is True and req.get('paint144') is True and result['display'].get('status') == 'ok':
+                with contextlib.suppress(Exception):
+                  from ..paint144 import recent
+                  result['display']['paint144'] = recent()
               next_corners = self._add_meters(result['display'], request.app.get('params'), req, next_corners)
           elif req['op'] == 'parking143' and channel and plan is None:
             result = await self.parking143.query(request.app.get('http'), req)
