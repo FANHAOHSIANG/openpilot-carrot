@@ -22,6 +22,7 @@ from openpilot.selfdrive.carrot import sr_pair
 import json
 from .automatic import AutoCheck
 from .traffic import Traffic, OnRoute, apply_choices
+from .parking143 import Parking143
 
 ROOT = Path(os.environ.get('CARROT_SR108_DIR', '/data/media/0/carrot/sr108'))
 PROTOCOL = 'carrot-sr108'
@@ -35,6 +36,42 @@ def valid_xy(p):
 def search(root, query, near):
   with contextlib.closing(Places(root / 'taiwan.places')) as db:
     return db.search(query, tuple(reversed(near)) if near else None, limit=16)
+
+
+def _display_shape143(steps, path):
+  # trace_attributes joins the first line and each following line[1:].
+  # directions also de-duplicates coordinates. Verify every retained index
+  # against the actual source geometry; an interior duplicate shifts all
+  # subsequent attributes. Never repair it by cutting a row off the end.
+  cursor = 0
+  for i, step in enumerate(steps):
+    line = step['geometry']['coordinates']
+    if not line or (i and line[0] != path[cursor-1]):
+      return 'shape'
+    if (i and i == len(steps)-1 and step['maneuver'].get('type') == 'arrive'
+        and cursor == len(path) and line == [path[-1], path[-1]]):
+      return 'arrival'
+    for point in (line[1:] if i else line):
+      if cursor >= len(path) or point != path[cursor]:
+        return 'shape'
+      cursor += 1
+  return 'aligned' if cursor == len(path) else 'shape'
+
+
+def _display_route143(response):
+  # This is a separate response dict, after Plan takes ownership. Do not
+  # mutate the route, PRE metadata or progress indices used by the vehicle.
+  shape = response.pop('_display_shape143', None)
+  if shape == 'shape':
+    response.update(profile=[], profileState143='profile_shape')
+  elif shape == 'arrival':
+    profile = response.get('profile')
+    if (isinstance(profile, list) and len(profile) >= 2
+        and profile[-1] == [len(response['path'])-1, None, '', '']
+        and type(profile[-1][0]) is int):
+      # This start index has no outgoing segment, even on the original
+      # geometry. No real, unknown or conflicting segment is rewritten.
+      response['profile'] = profile[:-1]
 
 
 def directions(router, points, bearing, style):
@@ -69,7 +106,7 @@ def directions(router, points, bearing, style):
     raise ValueError('invalid geometry')
   profile = route['legs'][0].get('annotation', {}).get('srProfile', [])
   return {'path': path, 'steps': steps, 'duration': round(route['duration']), 'distance': round(route['distance']),
-          'style': style, 'profile': profile}
+          'style': style, 'profile': profile, '_display_shape143': _display_shape143(route['legs'][0]['steps'], path)}
 
 
 class Service:
@@ -77,6 +114,7 @@ class Service:
     self.data = NavigationData(root)
     self.router = OfflineRouter(root)
     self.traffic = Traffic()
+    self.parking143 = Parking143(root, self.traffic)
     self.lock = asyncio.Lock()
     self.clients = self.mac_clients = 0
     self.feed = Feed()
@@ -329,6 +367,8 @@ class Service:
               except Exception:
                 result['display'] = {'status': 'unavailable'}
               next_corners = self._add_meters(result['display'], request.app.get('params'), req, next_corners)
+          elif req['op'] == 'parking143' and channel and plan is None:
+            result = await self.parking143.query(request.app.get('http'), req)
           elif req['op'] == 'dtc139' and channel and plan is None:
             result = {'dtc': await self.fault_reader.read(request.app, req, self.energy.parked)}
           elif req['op'] == 'display113' and channel and plan is None:
@@ -373,6 +413,8 @@ class Service:
         if secure.read_key(key_path) != secret:
           break
         response = {'id': key, **result}
+        if '_display_shape143' in response:
+          _display_route143(response)
         if channel:
           try:
             from openpilot.selfdrive.vasm.hud import packet
