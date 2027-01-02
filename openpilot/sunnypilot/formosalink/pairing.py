@@ -6,7 +6,7 @@ from urllib.parse import urlencode
 
 import requests
 
-from openpilot.sunnypilot.formosalink.identity import create, read
+from openpilot.sunnypilot.formosalink.identity import create, read, replace_revoked
 from openpilot.sunnypilot.formosalink.protocol import MAX_FRAME_BYTES, fingerprint, sign, validate_origin
 
 DEFAULT_ORIGIN = "https://formosapilot.dinglu-t.com"
@@ -52,11 +52,22 @@ def request_pairing(directory, origin=None):
   origin = origin or identity["origin"]
   if identity["origin"] != origin:
     raise ValueError("identity belongs to another server")
-  result = response_json(requests.post(origin + "/api/v1/agent/enroll",
-    json=sign(private, identity["device_id"], "enroll", {"public_key": public}), timeout=(5, 15)))
+  response = requests.post(origin + "/api/v1/agent/enroll",
+    json=sign(private, identity["device_id"], "enroll", {"public_key": public}), timeout=(5, 15))
+  if response.status_code == 400 and pairing_status(directory)["state"] == "revoked":
+    return {"state": "revoked", "url": None}  # somebody at the device has to want a new identity, see pair_again()
+  result = response_json(response)
   if result.get("fingerprint") != fingerprint(public) or result.get("state") not in ("pending", "paired"):
     raise ValueError("invalid enrollment identity")
   return {**result, "url": pairing_url(origin, result) if result["state"] == "pending" else None}
+
+
+def pair_again(directory):
+  """After the account has let this device go: a new identity and its code. Never for a device that still belongs to somebody."""
+  if pairing_status(directory)["state"] != "revoked":
+    raise ValueError("device is not revoked")
+  replace_revoked(directory)
+  return request_pairing(directory)
 
 
 def pairing_status(directory):

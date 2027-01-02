@@ -39,6 +39,8 @@ export function createLinkGuide(doc,win,{panel,json,post,tr=t=>t,now=()=>Date.no
       // Whoever did not keep the address finds the way back. Only the address, it binds nothing
       const text=make('div');text.append(make('b','','用手機掃描，開啟 FormosaLink 網站'),make('small','','用原本綁定的 GitHub 帳號登入，就會看到這台車'));
       way.append(code(value.site||SITE,'FormosaLink 網站的 QR Code'),text);
+    }else if(state==='revoked'){
+      const text=make('div');text.append(make('b','','這台車機可以綁定新的帳戶'),make('small','','之前的行程、停車位置、哨兵片段和移車 PIN 會收起來，不會給新帳戶'),again());way.append(text);
     }else if(value){
       const list=make('ol');for(const t of ['車子熄火，車機連上網路','按「綁定帳戶」，用手機掃描 QR Code','登入 GitHub 帳號並確認'])list.append(make('li','',t));
       way.append(list,again());
@@ -49,13 +51,13 @@ export function createLinkGuide(doc,win,{panel,json,post,tr=t=>t,now=()=>Date.no
     const get=make('section','link-get');get.append(link('開啟 FormosaLink 網站',value?.site||SITE),link('下載 Android APP',APP_PAGE),make('small','','iPhone 用 Safari 開啟網站，再加入主畫面'));
     panel.replaceChildren(head,way,make('h3','','可以做什麼'),uses,get);
   }
-  function again(){const b=make('button','link-go',offer?'重新產生':value?.state==='unknown'?'檢查綁定':'綁定帳戶');b.disabled=busy||value?.offroad===false&&value?.state!=='unknown';b.onclick=()=>void(value?.state==='unknown'&&!offer?read(true):bind());
+  function again(){const b=make('button','link-go',offer?'重新產生':value?.state==='unknown'?'檢查綁定':value?.state==='revoked'?'重新綁定':'綁定帳戶');b.disabled=busy||value?.offroad===false&&value?.state!=='unknown';b.onclick=()=>void(value?.state==='unknown'&&!offer?read(true):bind());
     if(value?.offroad===false&&value?.state!=='unknown')b.textContent=tr('熄火後才能綁定');return b;}
   async function read(ask=false){try{value=await json('/api/formosalink'+(ask?'?ask=1':''));problem='';}catch{value=null;problem='讀不到車機，請確認連線';}if(value?.state==='paired')offer=null;draw();}
   async function bind(){
     if(busy)return;
     busy=true;problem='';draw();
-    try{const row=await post('/api/formosalink/pair',{});offer=row.url?{url:row.url,expires:row.expires}:null;if(row.state==='paired')await read(true);}
+    try{const row=await post('/api/formosalink/pair',value?.state==='revoked'&&!offer?{again:true}:{});offer=row.url?{url:row.url,expires:row.expires}:null;if(row.state==='paired'||row.state==='revoked')await read(true);}
     catch(e){problem=ERRORS[e.message]||ERRORS.unreachable;}
     busy=false;draw();
   }

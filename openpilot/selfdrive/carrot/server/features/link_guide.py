@@ -59,12 +59,20 @@ async def pair(request):
   if time.monotonic() - clock['at'] < PAUSE:
     return web.json_response({'ok': False, 'error': 'busy'}, status=409, headers=NO_STORE)
   clock['at'] = time.monotonic()
-  from openpilot.sunnypilot.formosalink.pairing import request_pairing
+  from openpilot.sunnypilot.formosalink.pairing import pair_again, request_pairing
   try:
-    result = await asyncio.to_thread(request_pairing, _folder(request.app))
+    body = await request.json() if request.can_read_body else {}
+  except ValueError:
+    body = {}
+  again = isinstance(body, dict) and body.get('again') is True
+  try:
+    result = await asyncio.to_thread(pair_again if again else request_pairing, _folder(request.app))
   except Exception:  # never log identity material or the link
     return web.json_response({'ok': False, 'error': 'unreachable'}, status=502, headers=NO_STORE)
-  params.put_bool('FormosaLinkEnabled', True)
+  if again:
+    params.put_bool('FormosaLinkRemoteWeb', False)  # that was allowed to the account before
+  if result['state'] != 'revoked':
+    params.put_bool('FormosaLinkEnabled', True)
   return web.json_response({'ok': True, 'state': result['state'], 'url': result.get('url'), 'expires': result.get('expires_at')}, headers=NO_STORE)
 
 

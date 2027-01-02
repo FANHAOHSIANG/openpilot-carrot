@@ -9,7 +9,7 @@ import pyray as rl
 from openpilot.common.qrcode import make_texture
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.sunnypilot.formosalink.identity import default_directory
-from openpilot.sunnypilot.formosalink.pairing import request_pairing, pairing_status, site_url
+from openpilot.sunnypilot.formosalink.pairing import pair_again, pairing_status, request_pairing, site_url
 from openpilot.system.ui.lib.application import FontWeight, gui_app, font_fallback
 from openpilot.sunnypilot.formosalink.profile import CARROT
 from openpilot.system.ui.lib.multilang import multilang
@@ -49,6 +49,9 @@ if CARROT:
 TEXT["zh-TW"].update(paired="已綁定帳戶。手機掃描 QR 開啟網站，用原本綁定的 GitHub 帳號登入。", check="重新檢查")
 TEXT["en"].update(paired="Bound to an account. Scan to open the website and sign in with the GitHub account it was bound with.", check="Check again")
 TEXT["ja"].update(paired="登録済みです。QR でサイトを開き、登録した GitHub アカウントでログインしてください。", check="再確認")
+TEXT["zh-TW"].update(revoked="已在網站解除綁定，可以重新綁定。之前的行程、停車位置、片段和移車 PIN 會收起來，不會給新帳號。", again="重新綁定")
+TEXT["en"].update(revoked="Released on the website. Bind it again: earlier trips, places, clips and the moving PIN are put away and never reach the new account.", again="Bind again")
+TEXT["ja"].update(revoked="サイトで登録解除されました。再登録できます。以前の走行記録、駐車位置、映像、移動 PIN は新しいアカウントに渡されません。", again="再登録")
 REMOTE_KEY = "FormosaLinkRemoteWeb" if CARROT else "FormosaLinkRemoteSettings"
 
 
@@ -129,7 +132,7 @@ class FormosaPairingDialog(Widget):
     action = SettingsAction if self.compact else Button
     padding = 20 if big else 8
     self._close = action(lambda: text("close"), self._close_dialog, font_size=40 if big else 14, text_padding=padding, button_style=ButtonStyle.NORMAL)
-    self._start = action(lambda: text("check" if self._state == "paired" else "start"), self._request, font_size=40 if big else 14, text_padding=padding, button_style=ButtonStyle.PRIMARY)
+    self._start = action(lambda: text({"paired": "check", "revoked": "again"}.get(self._state, "start")), self._request, font_size=40 if big else 14, text_padding=padding, button_style=ButtonStyle.PRIMARY)
     self._start.set_enabled(lambda: not self._busy and ui_state.is_offroad())
     self._remote = action(lambda: text("remote_on" if ui_state.params.get_bool(REMOTE_KEY) else "remote_off"), self._toggle_remote,
                           font_size=34 if big else 11, text_padding=padding)
@@ -185,7 +188,7 @@ class FormosaPairingDialog(Widget):
     generation = self._generation
     def work():
       try:
-        result = request_pairing(self.directory) if kind == "enroll" else pairing_status(self.directory)
+        result = {"enroll": request_pairing, "again": pair_again}.get(kind, pairing_status)(self.directory)
         if result["state"] == "paired":
           result = {**result, "site": site_url(self.directory)}
       except Exception:
@@ -197,8 +200,11 @@ class FormosaPairingDialog(Widget):
   def _request(self):
     if ui_state.is_offroad() and not self._busy:
       self._clear_qr()
+      kind = "again" if self._state == "revoked" else "enroll"
+      if kind == "again":
+        ui_state.params.put_bool(REMOTE_KEY, False)  # that was allowed to the account before
       self._state = "loading"
-      self._worker("enroll")
+      self._worker(kind)
 
   def _disable_monitoring(self):
     if not ui_state.is_offroad():
@@ -246,7 +252,7 @@ class FormosaPairingDialog(Widget):
         ui_state.params.put_bool("FormosaLinkEnabled", False)
       elif kind == "look":
         pass  # not confirmed yet, a new code is needed anyway
-      elif kind == "enroll":
+      elif kind in ("enroll", "again"):
         self._show_qr(result["url"])
         self._expires = result["expires_at"]
         self._state = "pending"

@@ -87,3 +87,18 @@ def test_the_link_is_never_in_an_error(tmp_path, monkeypatch):
 
 def test_params_that_do_not_answer():
   assert link_guide._flag(None, 'x') is False and link_guide._flag(SimpleNamespace(get_bool=lambda k: 1 / 0), 'x') is False
+
+
+def test_a_released_device_is_bound_again_only_when_asked(tmp_path, monkeypatch):
+  calls = []
+  monkeypatch.setattr(pairing, 'request_pairing', lambda folder: calls.append('first') or {'state': 'revoked', 'url': None})
+  monkeypatch.setattr(pairing, 'pair_again', lambda folder: calls.append('again') or {'state': 'pending', 'url': 'x', 'expires_at': 1})
+
+  def steps(body):
+    async def go(client, own):
+      return await (await client.post('/api/formosalink/pair', headers=own, json=body)).json()
+    return go
+  row, params = ask(tmp_path, steps({}), IsOffroad=True, FormosaLinkRemoteWeb=True)
+  assert row['state'] == 'revoked' and calls == ['first'] and params['FormosaLinkRemoteWeb'] is True and 'FormosaLinkEnabled' not in params
+  row, params = ask(tmp_path, steps({'again': True}), IsOffroad=True, FormosaLinkRemoteWeb=True)
+  assert row['state'] == 'pending' and calls[1:] == ['again'] and params['FormosaLinkRemoteWeb'] is False and params['FormosaLinkEnabled'] is True

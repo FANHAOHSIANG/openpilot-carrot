@@ -41,6 +41,7 @@ def answer(monkeypatch, state):
     return {'state': state}
   monkeypatch.setattr(ui, 'pairing_status', reply)
   monkeypatch.setattr(ui, 'request_pairing', reply)
+  monkeypatch.setattr(ui, 'pair_again', lambda _: {'state': 'pending', 'url': 'new', 'expires_at': ui.time.time() + 600})
 
 
 def test_a_bound_device_shows_the_way_to_the_website(page, monkeypatch, tmp_path):
@@ -75,3 +76,16 @@ def test_without_a_network_it_still_says_so_when_asked(page, monkeypatch, tmp_pa
   page._request()
   page._update_state()
   assert page._state == 'error' and page._qr_texture is None
+
+
+def test_a_released_device_is_bound_again_only_with_the_key(page, monkeypatch, tmp_path):
+  create(tmp_path, pairing.DEFAULT_ORIGIN)
+  answer(monkeypatch, 'revoked')
+  page.test_params[ui.REMOTE_KEY] = True
+  page._worker('look')
+  page._update_state()
+  assert page._state == 'revoked' and page._qr_texture is None
+  page._request()
+  page._update_state()
+  assert page._state == 'pending' and page._qr_texture.url == 'new' and page.test_params['FormosaLinkEnabled'] is True
+  assert page.test_params[ui.REMOTE_KEY] is False  # the web page was allowed to the old account

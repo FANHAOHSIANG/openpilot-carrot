@@ -884,6 +884,9 @@ FormosaLink|FormosaLink|FormosaLink|FormosaLink
 用手機掃描，或直接在這裡開啟|Scan it with your phone, or open it here|用手机扫描，或直接在这里打开|휴대폰으로 스캔하거나 여기서 여세요
 用手機掃描，開啟 FormosaLink 網站|Scan with your phone to open the FormosaLink website|用手机扫描，打开 FormosaLink 网站|휴대폰으로 스캔하여 FormosaLink 웹사이트 열기
 用原本綁定的 GitHub 帳號登入，就會看到這台車|Sign in with the GitHub account it was bound with to see this car|用原本绑定的 GitHub 账号登录，就会看到这台车|연결할 때 쓴 GitHub 계정으로 로그인하면 이 차가 보입니다
+這台車機可以綁定新的帳戶|This device can be bound to a new account|这台车机可以绑定新的账户|이 기기를 새 계정에 연결할 수 있습니다
+之前的行程、停車位置、哨兵片段和移車 PIN 會收起來，不會給新帳戶|Earlier trips, parking places, clips and the moving PIN are put away and never reach the new account|之前的行程、停车位置、哨兵片段和移车 PIN 会收起来，不会给新账户|이전 주행, 주차 위치, 영상, 이동 PIN은 따로 보관되며 새 계정에 전달되지 않습니다
+重新綁定|Bind again|重新绑定|다시 연결
 FormosaLink 網站的 QR Code|QR code of the FormosaLink website|FormosaLink 网站的 QR Code|FormosaLink 웹사이트 QR 코드
 登入 GitHub 帳號，按下確認就完成|Sign in with GitHub and confirm|登录 GitHub 账号，按下确认就完成|GitHub로 로그인하고 확인하면 끝납니다
 分鐘內有效|min left|分钟内有效|분 동안 유효

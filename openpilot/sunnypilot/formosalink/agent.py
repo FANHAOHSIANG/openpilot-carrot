@@ -4,7 +4,7 @@ import logging
 import random
 import time
 
-from openpilot.sunnypilot.formosalink.identity import default_directory, read
+from openpilot.sunnypilot.formosalink.identity import claim, default_directory, read
 from openpilot.sunnypilot.formosalink.connection_status import acknowledge
 from openpilot.sunnypilot.formosalink.service_policy import self_hosted_origin
 from openpilot.sunnypilot.formosalink.protocol import MAX_FRAME_BYTES, SAMPLE_INTERVAL, VERSION, canonical, sign
@@ -75,6 +75,7 @@ def run(directory=None, demo=False, stop=None):
   stop = stop or threading.Event()
   directory = directory or default_directory()
   if not demo:
+    threading.Thread(target=follow_identity, args=(directory, stop), name="formosalink-identity", daemon=True).start()
     from openpilot.sunnypilot.formosalink.support import start as start_support
     start_support(directory,stop)
     start_management(directory,stop)
@@ -120,6 +121,38 @@ def run(directory=None, demo=False, stop=None):
         time.sleep(delay)
 
 
+def prepare(directory):
+  """Fails rather than going on with the files of somebody else."""
+  try:
+    read(directory)
+  except (OSError, ValueError, KeyError, TypeError):
+    return  # nobody has paired yet, nothing can be sent
+  if claim(directory):
+    log.warning("FormosaLink: files of the previous account put away")
+
+
+def start_anew():
+  import os
+  import sys
+  os.execv(sys.executable, [sys.executable, "-m", "openpilot.sunnypilot.formosalink.agent"])
+
+
+def follow_identity(directory, stop, again=start_anew, every=2.):
+  """Trips, places and consents are held in memory all over this process. With another identity it starts anew instead of passing them on."""
+  def device():
+    try:
+      return read(directory)[0]["device_id"]
+    except (OSError, ValueError, KeyError, TypeError):
+      return None
+  ours = device()
+  while not stop.wait(every):
+    now = device()
+    if ours is not None and now is not None and now != ours:
+      again()
+      return
+    ours = now or ours
+
+
 def background_scheduling(os_api):
   # Apply only to the dedicated agent, before creating any upload or video threads.
   try:
@@ -137,6 +170,7 @@ def main():
   import os
   background_scheduling(os)
   logging.basicConfig(level=logging.INFO)
+  prepare(default_directory())
   run()
 
 
