@@ -1,0 +1,49 @@
+name: Native UI 1221 camera verification
+on:
+  push:
+    branches: ['ci/native-ui-1221-camera-7fe6d9b-20270102']
+permissions:
+  contents: read
+jobs:
+  camera:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+        working-directory: openpilot/selfdrive/ui/onroad_native
+    env:
+      CARROT_ONROAD_PC: "1"
+      CARROT_REQUIRE_GLES: "1"
+      EGL_PLATFORM: surfaceless
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      RUST_TEST_THREADS: "2"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify exact candidate and C4 manifest
+        run: |
+          test "$(git rev-parse HEAD^1^{tree})" = '48b0264ebdb44b576d68787f95f62d0e3f183250'
+          test "$(git diff --name-only HEAD^1 HEAD)" = '.github/workflows/ci-native-ui-1221-camera.yml'
+          python3 tools/input_hash.py check prebuilt/aarch64 --arch aarch64
+      - name: Prepare Rust and Mesa
+        id: prepare
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get install -y --no-install-recommends capnproto clang ffmpeg libegl1 libegl-mesa0 libgl1-mesa-dri libgles2
+          rustup toolchain install 1.94.1 --profile minimal
+          cargo --version
+      - name: VisionIPC messages and camera frames
+        run: |
+          cargo test --locked --offline -p ingest --features native --test native messages_and_frames_arrive -- --exact --nocapture 2>&1 | tee "$RUNNER_TEMP/vision.log"
+          grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored;' "$RUNNER_TEMP/vision.log"
+      - name: EGL NV12 buffer color and session switch
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        run: |
+          cargo test --locked --offline -p platform --lib egl::image::tests::an_imported_buffer_shows_its_color_until_the_session_changes -- --exact --nocapture 2>&1 | tee "$RUNNER_TEMP/nv12.log"
+          grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored;' "$RUNNER_TEMP/nv12.log"
+          if grep -F '건너뜀' "$RUNNER_TEMP/nv12.log"; then exit 1; fi
+      - name: Full native regression suite
+        run: cargo test --locked --offline --workspace --no-fail-fast
