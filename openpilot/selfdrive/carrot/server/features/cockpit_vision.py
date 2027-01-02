@@ -8,7 +8,10 @@ import tempfile
 import time
 from pathlib import Path
 
-from .pressure144 import DisplayPressure
+if __package__:
+  from .pressure144 import DisplayPressure
+else:  # Standalone SR replay places the features directory on sys.path.
+  from pressure144 import DisplayPressure
 
 DEMAND = Path('/dev/shm/carrot-cockpit-viewer')
 AUX = DEMAND.with_name('carrot-sr-aux-viewer')
@@ -492,7 +495,10 @@ def main():
       if lens.name == 'road' and detector.spare and now >= paint_after and not frame.standstill:
         paint_after = now + .20
         try:
-          from . import paint144
+          if __package__:
+            from . import paint144
+          else:
+            import paint144
           stamp144 = time.monotonic() - (camera_clock()-frame.boot_eof*1e-9)
           marks144 = paint144.sample(frame)
           if marks144 and time.monotonic() - stamp144 < .35:

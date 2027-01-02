@@ -15,7 +15,8 @@ def load(name, source):
 
 
 scene = load('sr108.scene116', 'scene116.py')
-vision = load('cockpit_vision', '../cockpit_vision.py')
+with patch.dict(sys.modules, {'pressure144': load('pressure144', '../pressure144.py')}):
+  vision = load('cockpit_vision', '../cockpit_vision.py')
 
 
 class Sample(dict):
