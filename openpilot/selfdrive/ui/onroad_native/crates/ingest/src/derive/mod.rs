@@ -80,11 +80,35 @@ pub(crate) fn update(out: &mut UiSnapshot, frame: &Frame, watch: &DriverCameraWa
     if frame.changed(&[S::CarrotMan, S::CarrotNavi, S::ControlsState, S::CarState, S::LongitudinalPlan]) {
         guide::update(&mut out.navigation, frame);
     }
+    out.steering_source = if frame.this_drive(S::ControlsState)
+        && frame.link.healthy(S::ControlsState)
+        && (0.0..=0.2).contains(&frame.link.logged_age(S::ControlsState))
+    {
+        frame.msg.controls.source
+    } else {
+        None
+    };
+    out.pre = if frame.this_drive(S::CarrotMan)
+        && frame.link.healthy(S::CarrotMan)
+        && (0.0..0.35).contains(&frame.link.received_age(S::CarrotMan))
+    {
+        frame.msg.man.pre
+    } else {
+        None
+    };
+    if frame.msg.man.desired_source == "pre" && out.pre.is_none() {
+        out.navigation.speed_override = None;
+    }
     guide::lanes(&mut out.navigation.lanes, frame);
     guide::signals(&mut out.navigation, frame);
     out.plan = car::plan(frame);
     out.monitor.state = driver::monitor(frame, watch);
     device::update(out, frame);
     shell::update(&mut out.shell, frame);
+    out.mac.clone_from(&frame.inputs.files.mac);
+    if out.mac.as_ref().is_some_and(|m| !(0.0..0.75).contains(&(frame.link.now_ns() as f64 * 1e-9 - m.stamp)))
+    {
+        out.mac = None;
+    }
     out.plot = plot::sample(frame);
 }

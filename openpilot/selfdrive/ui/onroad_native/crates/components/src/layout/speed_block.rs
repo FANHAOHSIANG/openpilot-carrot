@@ -170,7 +170,13 @@ impl SpeedBlock {
         let w = ui.text_width(&text, t.size, weight::TEXT);
         if !ui.is_c3() {
             let x = set_speed.x + column + speed_reason::c4::GAP;
-            return Some(Placed { x, y: set_speed.y, size: t.size, w, text, color });
+            let size = if ui.now.pre.is_some() && ui.now.drive.alert.is_none() {
+                fitted(t.size, w, 340.0 - x)
+            } else {
+                t.size
+            };
+            let w = ui.text_width(&text, size, weight::TEXT);
+            return Some(Placed { x, y: set_speed.y, size, w, text, color });
         }
         let size = fitted(t.size, w, column);
         let y = set_speed.y - set_speed.size * speed_block::C3.cap - speed_block::c3::STACK;

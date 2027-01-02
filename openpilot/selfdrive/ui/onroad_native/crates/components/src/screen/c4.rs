@@ -114,6 +114,21 @@ impl Parts {
         if has(Layer::GapBar) {
             self.gap_bar.draw(ui, &layout.speed, p);
         }
+        if has(Layer::DriveMode)
+            && !frame.layers.picked
+            && ui.now.drive.alert.is_none()
+            && !layout.speed.is_reason_covered
+            && upper > 0.99
+        {
+            mac_inset(ui, p);
+            let block = &layout.speed;
+            let x = block.gap.as_ref().map_or(block.mode.right(), |g| g.rect.right()) + 8.0;
+            let source = ui.now.steering_source.unwrap_or("--");
+            let w = ui.text_width(source, 14.0, weight::TEXT);
+            if x + w < 275.0 {
+                ui.text(p, source, x, block.mode.y, crate::Look::text(14.0, scene::Rgba::hex(0x98defe)));
+            }
+        }
         if has(Layer::TurnGuide) {
             self.turn_guide.draw(ui, &layout, p);
         }
@@ -158,6 +173,45 @@ impl Parts {
         if has(Layer::DriverMonitor) {
             safety::driver_monitor::draw(ui, layout, p);
         }
+    }
+}
+
+fn mac_inset(ui: &Ui<'_>, p: &mut Painter<'_>) {
+    use scene::{Point, Rgba};
+    let Some(view) = &ui.now.mac else { return };
+    if (view.points.is_empty() && view.cells.is_empty() && view.spans.is_empty())
+        || ui.now.navigation.turn.is_some()
+        || ui.now.navigation.lanes.is_some()
+        || ui.now.plot.is_some()
+        || ui.now.car.blindspot.right.any()
+        || ui.now.shell.hide_road
+    {
+        return;
+    }
+    let ink = Rgba::hex(if view.light { 0x1c3655 } else { 0xb2e5f2 });
+    let panel = Rgba::hex(if view.light { 0xecf0f5 } else { 0x081421 });
+    p.fill_rounded(Rect::new(385., 112., 84., 74.), 7., panel.alpha(0.86));
+    ui.text(p, "M4", 394., 127., crate::Look::value(13., ink));
+    let project = |x: f32, y: f32| {
+        let depth = 1. - (y / 60.).powf(0.55);
+        Point::new(427. + (x * (1.1 + 1.8 * depth)).clamp(-38., 38.), 135. + depth * 41.)
+    };
+    for &(x, y, h) in &view.cells {
+        p.fill_circle(
+            project(f32::from(x) + 0.5, f32::from(y) + 0.5),
+            1.,
+            Rgba::hex(0x16d6ec).alpha(if h > 0 { 0.9 } else { 0.4 }),
+        );
+    }
+    for &[x, y, u, v] in &view.spans {
+        for i in 0..=10 {
+            let t = i as f32 * 0.1;
+            p.fill_circle(project(x + t * (u - x), y + t * (v - y)), 1., Rgba::hex(0xbe91f8));
+        }
+    }
+    p.fill_rect(Rect::new(424., 177., 7., 6.), ink);
+    for &(x, y, c) in &view.points {
+        p.fill_circle(project(x, y), 4. - y / 30., Rgba::hex(c));
     }
 }
 

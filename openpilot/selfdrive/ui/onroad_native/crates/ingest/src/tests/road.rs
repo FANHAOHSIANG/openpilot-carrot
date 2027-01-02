@@ -178,6 +178,21 @@ fn display_points_replace_the_grouped_cars() {
     assert!(bench.next().road.radar.is_empty());
 }
 
+#[cfg(not(has_corner_flags))]
+#[test]
+fn absent_corner_flags_do_not_shadow_oem_blindspots() {
+    let mut bench = Bench::driving();
+    model(&mut bench, |_| {});
+    bench.car_state(|mut m| {
+        m.set_gear_shifter(crate::car_capnp::car_state::GearShifter::Drive);
+        m.set_right_blindspot(true);
+    });
+    let car = &bench.next().car;
+    assert_eq!(car.corner_blocked, [false; 2]);
+    assert!(car.blindspot.right.oem && !car.blindspot.left.any());
+}
+
+#[cfg(has_corner_flags)]
 #[test]
 fn corner_requires_fresh_drive_data_and_never_creates_bsd() {
     use crate::car_capnp::car_state::GearShifter;

@@ -18,6 +18,7 @@ pub(crate) struct ControlsState {
     pub angle_control: bool,
     /// 패럴랙스가 고른 조향을 쓰는 중
     pub parallax_steering: bool,
+    pub source: Option<&'static str>,
 }
 
 impl ControlsState {
@@ -28,6 +29,18 @@ impl ControlsState {
         self.v_cruise = finite(m.get_deprecated().get_v_cruise()).unwrap_or_default();
         self.active_lane_line = m.get_active_lane_line();
         self.parallax_steering = m.get_parallax_steering_active();
+        use controls_state::SteeringTargetSource as Source;
+        let delta = m.get_model_curve_centering_delta();
+        self.source = match m.get_steering_target_source() {
+            _ if !m.get_parallax_steering_status_valid() => None,
+            Ok(Source::Parallax) if self.parallax_steering => Some("PX"),
+            _ if self.parallax_steering => None,
+            Ok(Source::Model) => Some("MODEL"),
+            Ok(Source::Lane) => Some("LANE"),
+            Ok(Source::Off) => Some("OFF"),
+            Ok(Source::Centering) if delta.is_finite() && delta != 0.0 => Some("V1.5"),
+            _ => None,
+        };
         self.angle_control = matches!(m.get_lateral_control_state().which()?, Which::AngleState(_));
         Ok(())
     }

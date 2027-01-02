@@ -30,7 +30,14 @@ fn generate_schema(root: &Path) {
         command.file(file);
     }
     println!("cargo:rerun-if-changed={}", car.join("include/c++.capnp").display());
+    println!("cargo:rustc-check-cfg=cfg(has_corner_flags)");
     command.run().expect("capnp 스키마를 바꾸지 못했다");
+    // Older 1221 ModelDataV2 has neither field. Inspect generated accessors, never wire offsets.
+    let generated = PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("log_capnp.rs");
+    let bindings = std::fs::read_to_string(generated).expect("generated log schema");
+    if ["left", "right"].iter().all(|side| bindings.contains(&format!("fn get_corner_blocked_{side}("))) {
+        println!("cargo:rustc-cfg=has_corner_flags");
+    }
 }
 
 /// SCons 가 만든 라이브러리에 기대지 않고 msgq 소스를 함께 컴파일한다.

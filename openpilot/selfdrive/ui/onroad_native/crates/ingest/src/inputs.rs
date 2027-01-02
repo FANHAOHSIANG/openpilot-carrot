@@ -36,6 +36,7 @@ pub struct Brightness {
 /// 설정과, 다른 프로그램이 파일로 남기는 상태.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct FileValues {
+    pub mac: Option<model::MacInset>,
     pub settings: Settings,
     pub clock: Clock,
     /// 크루즈를 켜지 않아도 운전자를 살피도록 설정했다

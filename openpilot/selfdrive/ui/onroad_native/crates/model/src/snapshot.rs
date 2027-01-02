@@ -52,9 +52,22 @@ pub struct PlotSample {
     pub values: [Option<f32>; 3],
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PreHud {
+    pub source: &'static str,
+    pub distance: u16,
+    pub target: u16,
+    pub cap: i32,
+    pub progress: u8,
+}
+
 /// 한 순간의 차와 길과 기기. 화면은 이것과 시각만 보고 그린다.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct UiSnapshot {
+    pub mac: Option<MacInset>,
+    /// HUD-only telemetry. No settings or commands are derived from it.
+    pub steering_source: Option<&'static str>,
+    pub pre: Option<PreHud>,
     pub drive: Drive,
     pub car: Car,
     pub lateral: Lateral,
@@ -74,4 +87,13 @@ pub struct UiSnapshot {
     pub shell: Shell,
     /// 디버그 그래프를 켰을 때만 있다
     pub plot: Option<PlotSample>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MacInset {
+    pub stamp: f64,
+    pub light: bool,
+    pub points: arrayvec::ArrayVec<(f32, f32, u32), 16>,
+    pub cells: arrayvec::ArrayVec<(i8, u8, u8), 72>,
+    pub spans: arrayvec::ArrayVec<[f32; 4], 8>,
 }

@@ -317,6 +317,42 @@ class UpdateOpenpilotBigButton(BigButton):
       self._waiting_for_updater_t = None
 
 
+def renderer_button():
+  from openpilot.selfdrive.ui import renderer_select as rs
+  from openpilot.system.ui.lib.multilang import multilang
+  zh = multilang.language.startswith("zh")
+  icon = gui_app.texture("icons_mici/settings/device/info.png", 64, 64)
+  button = BigButton("行車畫面" if zh else "Road UI", "", icon)
+
+  def refresh():
+    modern = ui_state.params.get(rs.PARAM) == 1
+    active = rs.native_active()
+    name = "Modern" if modern else "1221"
+    if modern and ui_state.params.get_bool("CarrotVisionEnabled"):
+      name = "1221 · Web"
+    elif modern != active:
+      name += " · 重啟後" if zh else " · restart"
+    button.set_value(name)
+    return modern
+
+  def pick():
+    target = not refresh()
+    if target and ui_state.params.get_bool("CarrotVisionEnabled"):
+      gui_app.push_widget(BigDialog("", "Web 畫面分享使用 1221" if zh else "Web capture needs 1221"))
+      return
+    name = "Modern" if target else "1221"
+    def confirm():
+      rs.choose_renderer(ui_state, target)
+      refresh()
+    text = f"下次重啟\n使用 {name}" if zh else f"Use {name}\nafter reboot"
+    gui_app.push_widget(BigConfirmationDialog(text, icon, confirm))
+
+  refresh()
+  button.set_enabled(lambda: ui_state.is_offroad() and not ui_state.ignition and not ui_state.engaged)
+  button.set_click_callback(pick)
+  return button
+
+
 class DeviceLayoutMici(NavScroller):
   def __init__(self):
     super().__init__()
@@ -377,6 +413,7 @@ class DeviceLayoutMici(NavScroller):
       DeviceInfoLayoutMici(),
       offroad_big_toggle(),
       mici_button(ui_state.params),
+      renderer_button(),
       UpdateOpenpilotBigButton(),
       PairBigButton(),
       bridge_btn,

@@ -16,6 +16,7 @@ from openpilot.selfdrive.modeld.big_model_status import delivery_badge, read_big
 from openpilot.selfdrive.ui.carrot_param_cache import RealtimeUiParamSnapshot, TimedSnapshotCache, read_realtime_ui_params
 from openpilot.selfdrive.ui.lib.prime_state import PrimeState
 from openpilot.system.ui.lib.application import gui_app
+from openpilot.selfdrive.ui.renderer_select import ui_services
 from openpilot.system.hardware import HARDWARE, PC
 
 BACKLIGHT_OFFROAD = 65 if HARDWARE.get_device_type() == "mici" else 50
@@ -40,7 +41,7 @@ class UIState:
     self.params = Params()
     self.params_memory = Params("/dev/shm/params")
     self.sm = messaging.SubMaster(
-      [
+      ui_services([
         "modelV2",
         "controlsState",
         "onroadEvents",
@@ -72,7 +73,7 @@ class UIState:
         "customReservedRawData0",
         "customReservedRawData1",
         "obdData",
-      ]
+      ])
     )
 
     self.prime_state = PrimeState()

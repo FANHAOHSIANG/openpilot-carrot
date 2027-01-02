@@ -17,6 +17,15 @@ pub fn resolve(ui: &Ui<'_>) -> Option<(Row, Rgba)> {
         let _ = write!(out, " {}", round(ui.speed(kph)));
         out
     };
+    if let Some(pre) = ui.now.pre.filter(|_| !ui.is_c3() && ui.now.drive.alert.is_none()) {
+        let mut line = row(["PRE "]);
+        let _ = write!(
+            line,
+            "{} {}m  {}→{} km/h  {}%",
+            pre.source, pre.distance, pre.cap, pre.target, pre.progress
+        );
+        return Some((line, t.caution));
+    }
     if let Some(reason) = &navigation.speed_override {
         let label = match (reason.label.trim(), reason.kind) {
             ("", SpeedOverrideKind::VehicleNavi) => "vNAVI",
@@ -39,6 +48,14 @@ pub struct SpeedReason {
 
 impl SpeedReason {
     pub fn draw(&mut self, ui: &Ui<'_>, block: &SpeedBlock, p: &mut Painter<'_>) {
+        // Do not hold or fade an expired target.
+        if !ui.is_c3() && ui.now.pre.is_some() && ui.now.drive.alert.is_none() {
+            self.shown = Stay::default();
+            if let Some(r) = &block.reason {
+                ui.text(p, &r.text, r.x, r.y, Look::text(r.size, r.color));
+            }
+            return;
+        }
         let Some((reason, shown)) = self.shown.follow(ui, block.reason) else { return };
         // C4 에서는 작은 카드가 이 자리를 쓰므로 사라지는 동안 겹치지 않게 바로 비운다.
         if block.is_reason_covered {

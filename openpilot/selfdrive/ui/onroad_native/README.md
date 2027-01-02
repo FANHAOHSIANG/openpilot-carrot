@@ -1,27 +1,10 @@
-# 네이티브 온로드 화면
+# 1221 HUD 與原生行車畫面
 
-주행 화면만 Rust로 다시 그립니다. 홈, 설정, 사이드바에서 여는 화면은 기존 UI(raylib)가 그대로 맡습니다. **모던이 기본값**입니다. 레거시를 선택하면 이 폴더의 라이브러리를 읽지 않습니다.
+此分支預設沿用 1221 畫面。C4 可在熄火停妥後從裝置設定的「行車畫面」切換，重啟 UI 後才會生效。Web 畫面分享啟用時保留 1221。原生元件來自 ajouatom/openpilot 的 8588633c，依本分支訊息格式重新編譯。只載入通過版本、輸入與相容性檢查的程式庫。此分支沒有上游的開機自動重建流程。
 
-C4에서 주차 상태로 확인했습니다. C3 실기 검증은 아직 하지 않았습니다. 처음에는 **주차한 채로** 화면, 경고, 터치를 먼저 봅니다.
+目前為離線驗證候選版本，尚未完成裝置相機通訊和緩衝區匯入測試。詳見 [整合範圍](../../../../tools/integration_checks/native_ui_1221_scope.md)。
 
-## 켜고 끄기
-**주차 중에** `/data/openpilot`에서 실행합니다.
-
-```bash
-# 켜기 (다시 끄려면 1 대신 0)
-python3 -c "from openpilot.common.params import Params; Params().put_int('CarrotUiRenderer', 1)"
-
-# 적용. UI가 잠깐 꺼졌다가 다시 뜸
-pkill -f selfdrive.ui.ui
-```
-
-`prebuilt/aarch64`의 완성 파일을 씁니다. GitHub `Onroad UI` 작업이 만든 `onroad-native-aarch64` 그대로입니다. 코드가 먼저 올라와 완성 파일이 그보다 옛것이면, **부팅할 때 기기가 직접 빌드**합니다([`onroad_build.py`](../onroad_build.py), C++ 빌드 다음). Rust는 처음 한 번 약 100 MB를 받습니다([`third_party/rust`](../../../../third_party/rust/README.md)). 인터넷이 없거나 빌드가 실패하면 **옛 완성 파일로 모던 화면을 그리고** 다음 부팅에 다시 시도합니다. C API(`ABI`), 라이브러리를 부르는 `native_host.py`·`native_recorder.py`, msgq·VisionIPC 코드가 바뀌었거나 그림 파일이 없어졌으면 읽지 않고 기존 화면으로 갑니다. 메시지 정의(`log.capnp`, `car.capnp` 등)는 항목이 늘어난 것까지는 괜찮고, 화면이 읽는 항목이 바뀌거나 없어지면 읽지 않습니다. 개발용 ARM64 빌드는 지정된 Rust 도구가 설치된 환경에서 실행합니다.
-
-```bash
-cd openpilot/selfdrive/ui/onroad_native
-CARROT_ONROAD_PC=0 cargo build --release --locked --offline
-python3 tools/input_hash.py write target/release
-```
+## Upstream renderer reference
 
 켰는데 기존 화면이 나오면 로그의 `onroad renderer` 줄에 까닭이 있습니다. 한 번 실패하면 그 부팅 동안, 세 부팅을 이어서 실패하면 계속 기존 화면을 씁니다. 그리기 시작하고 5분 안에 기기가 통째로 꺼지면 다음 부팅은 기존 화면으로, 두 번 이어지면 계속 기존 화면으로 갑니다. 켜기 명령을 다시 실행하면 처음부터 시도합니다.
 

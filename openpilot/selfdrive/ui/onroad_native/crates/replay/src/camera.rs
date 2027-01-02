@@ -119,6 +119,12 @@ fn probe_size(path: &Path) -> Result<(usize, usize)> {
         .output()
         .map_err(|error| format!("ffprobe 를 실행할 수 없습니다: {error}"))?;
     let text = String::from_utf8_lossy(&output.stdout);
-    let size = text.trim().split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
+    // MPEG-TS may report v:0 twice, under its program and again at the root.
+    let mut lines = text.lines().map(str::trim).filter(|s| !s.is_empty());
+    let first = lines.next().unwrap_or_default();
+    if !output.status.success() || lines.any(|line| line != first) {
+        return Err("invalid or inconsistent ffprobe dimensions".into());
+    }
+    let size = first.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
     size.ok_or_else(|| format!("{}: 영상 크기를 알 수 없습니다", path.display()).into())
 }

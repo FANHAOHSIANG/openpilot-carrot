@@ -10,6 +10,7 @@ pub(crate) struct CarrotMan {
     pub remote: String,
     pub traffic_state: i32,
     pub desired_speed: i32,
+    pub pre: Option<model::PreHud>,
     pub desired_source: String,
     pub vehicle_navi_available: bool,
     pub external_route_active: bool,
@@ -52,12 +53,29 @@ impl CarrotMan {
         self.junction_distance = m.get_vehicle_navi_junction_distance();
         read_text(&mut self.remote, m.get_remote()?);
         read_text(&mut self.desired_source, m.get_desired_source()?);
+        self.pre = read_pre(m, &self.desired_source, self.desired_speed);
         read_text(&mut self.atc, m.get_atc_type()?);
         read_text(&mut self.camera_text, m.get_sz_sdi_descr()?);
         read_text(&mut self.road_name, m.get_sz_pos_road_name()?);
         read_text(&mut self.main_text, m.get_sz_t_b_t_main_text()?);
         Ok(())
     }
+}
+
+// Malformed optional telemetry must not discard the rest of a navigation message.
+fn read_pre(m: carrot_man::Reader, selected: &str, cap: i32) -> Option<model::PreHud> {
+    if selected != "pre" || !(1..=160).contains(&cap) || !m.has_pre_hud() {
+        return None;
+    }
+    let h = m.get_pre_hud().ok()?;
+    let source = match h.get_source().ok()?.to_str().ok()? {
+        "amap" => "AMAP",
+        "sr" => "SR",
+        _ => return None,
+    };
+    let (distance, target, progress) = (h.get_distance_m(), h.get_target_kph(), h.get_progress_pct());
+    ((1..=800).contains(&distance) && (10..=160).contains(&target) && progress <= 100)
+        .then_some(model::PreHud { source, distance, target, cap, progress })
 }
 
 #[derive(Debug, Default)]

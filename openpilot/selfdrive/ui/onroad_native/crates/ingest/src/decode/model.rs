@@ -90,7 +90,14 @@ impl Model {
             *lead = leads.try_get(i as u32).map(read_lead).transpose()?.flatten();
         }
         let meta = m.get_meta()?;
-        self.corner_blocked = [meta.get_corner_blocked_left(), meta.get_corner_blocked_right()];
+        #[cfg(has_corner_flags)]
+        {
+            self.corner_blocked = [meta.get_corner_blocked_left(), meta.get_corner_blocked_right()];
+        }
+        #[cfg(not(has_corner_flags))]
+        {
+            self.corner_blocked = [false; 2];
+        }
         let change = meta.get_lane_change_state();
         self.changing_lane = change != Ok(LaneChangeState::Off);
         self.moving_lanes =

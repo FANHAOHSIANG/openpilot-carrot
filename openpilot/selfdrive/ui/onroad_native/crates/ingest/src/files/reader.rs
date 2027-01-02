@@ -135,6 +135,8 @@ impl Drop for FileReader {
 
 /// 다른 프로그램이 적는 상태 파일들.
 struct Records {
+    mac: Status,
+    light: bool,
     indicator: Status,
     signal: Status,
     impact: Status,
@@ -149,6 +151,8 @@ impl Records {
     fn new(paths: &FilePaths) -> Self {
         let memory = |name: &str, max_bytes| Status::new(paths.memory.join(name), max_bytes);
         Self {
+            mac: memory("carrot-mac-scene-v1.json", 2048),
+            light: false,
             indicator: memory("carrot-indicator-display.json", indicator::MAX_BYTES),
             signal: memory("carrot_signal_display.json", signal_light::MAX_BYTES),
             impact: Status::new(paths.memory_params.path("ImpactDashcamNotice"), STATUS_MAX_BYTES),
@@ -201,10 +205,13 @@ impl Sweep {
         if at >= self.settings_due {
             self.settings_due = at + SETTINGS_EVERY;
             self.read_settings();
+            self.records.light = self.paths.params.int("ClusterC4HudStyle") == Some(4);
         }
         if at >= self.indicator_due {
             self.indicator_due = at + INDICATOR_EVERY;
             self.records.indicator.read();
+            self.values.mac =
+                self.records.mac.read().and_then(|v| super::mac_scene::parse(v, at, self.records.light));
         }
         self.values.impact = shell::impact(&mut self.records.impact, &self.paths.params);
         self.read_lights();

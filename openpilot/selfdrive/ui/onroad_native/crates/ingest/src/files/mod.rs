@@ -4,6 +4,7 @@ mod compute;
 mod feedback;
 mod indicator;
 mod jetlink;
+mod mac_scene;
 mod params;
 mod reader;
 mod shell;

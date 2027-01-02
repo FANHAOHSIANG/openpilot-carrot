@@ -120,3 +120,44 @@ fn signal_assist_stops_with_the_planner() {
     bench.builder.inputs_mut().files.signal_light.wanted = false;
     assert_eq!(bench.next().navigation.signal_assist, None);
 }
+
+#[test]
+fn hud1221_drops_expired_malformed_and_deselected_pre() {
+    let mut bench = Bench::driving();
+    let send = |b: &mut Bench, distance, selected| {
+        b.send(Service::CarrotMan, |e| {
+            let mut m = e.init_carrot_man();
+            m.set_desired_source(if selected { "pre" } else { "eco" });
+            m.set_desired_speed(80);
+            let mut hud = m.init_pre_hud();
+            hud.set_source("sr");
+            hud.set_distance_m(distance);
+            hud.set_target_kph(50);
+            hud.set_progress_pct(32);
+        });
+    };
+    send(&mut bench, 800, true);
+    assert_eq!(bench.next().pre.unwrap().target, 50);
+    assert!(bench.after(300_000_000).pre.is_none());
+    assert!(bench.next().navigation.speed_override.is_none());
+    send(&mut bench, 801, true);
+    assert!(bench.next().pre.is_none());
+    send(&mut bench, 400, false);
+    assert!(bench.next().pre.is_none());
+}
+
+#[test]
+fn hud1221_steering_source_requires_matching_state() {
+    use crate::log_capnp::controls_state::SteeringTargetSource;
+    let mut b = Bench::driving();
+    for active in [false, true] {
+        b.send(Service::ControlsState, |e| {
+            let mut m = e.init_controls_state();
+            m.set_parallax_steering_status_valid(true);
+            m.set_parallax_steering_active(active);
+            m.set_steering_target_source(SteeringTargetSource::Parallax);
+        });
+        assert_eq!(b.next().steering_source, active.then_some("PX"));
+    }
+    assert_eq!(b.after(210_000_000).steering_source, None);
+}

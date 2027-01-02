@@ -1,10 +1,23 @@
-# 1221 Native UI — isolated source candidate
+# Native onroad UI for 1221 HUD
 
-Base: 06ac1579c3f52f682963af6106b8129766c9f128
-Upstream: ajouatom/openpilot@8588633c59b3497fc977d2a13a5567adffd2c802
+Integration starts at review commit `95ab1e913bc4f79ea4747317d8e46f7dcf019d25` with the staged renderer from ajouatom/openpilot `8588633c59b3497fc977d2a13a5567adffd2c802`. The merge includes both 1221 updates through `e2d5740678d51a6216d36e616f0e3c8887269a61`.
 
-This candidate stages the upstream native UI source, assets and vendored dependencies only. No upstream prebuilt directory or manifest is included. No boot path, renderer selection, vehicle control, safety, cereal schema, Web server, model, settings or existing 1221 files are changed. No deployment.
+* Legacy is the default. C4 stores the choice while parked with ignition off and applies it on the next UI start. Web screen sharing requires legacy. A failed compatibility check or failed host initialization also selects legacy.
+* The C4 overlay consumes steering source, PRE and the paired local Mac scene. A takeover alert has priority. Turn guidance hides the Mac inset. Missing corner-blocked fields remain unavailable on this schema. Existing blind-spot inputs remain in use.
+* The renderer uses the checkout's schemas. Keep the strict manifest, ABI and shared source checks. No control, model, safety or schema changes are needed for the renderer. Keep route data, screenshots and local paths out of commits.
 
-Known compatibility blockers: CarState, ControlsState and CarrotMan schema declarations differ between the pinned source and base. The upstream ingest build generates bindings from the checkout schema. A qualified maintainer must verify the display-only data contract, schema compatibility, source build, ABI manifest, legacy fallback and offline replay before any runtime integration. Preserve existing compatibility checks; do not use the upstream binary. Web integration remains separate and pending.
+## Reproduction
 
-Status: source staging only. Rust/ARM64 compilation and replay not performed. This is not an installable or validated driving build.
+Run inside `openpilot/selfdrive/ui/onroad_native` using Rust 1.94.1 with Cap'n Proto, FFmpeg, EGL, GLES and a C++ toolchain. The full suite needs VisionIPC Unix sockets and NV12 buffer import.
+
+```sh
+cargo fmt --all --check
+cargo clippy --locked --offline --workspace --all-targets -- -D warnings
+CARROT_REQUIRE_GLES=1 cargo test --workspace --locked --offline --no-fail-fast
+python3 tools/input_hash.py check prebuilt/aarch64 --arch aarch64
+cargo run --locked --offline -p replay --example hud1221 -- "$PRIVATE_SEGMENT.rlog"
+```
+
+Supply a decompressed rlog with a sibling .qcamera.ts file. This check aligns preview video from the first road camera event at 20 Hz, renders C4 on CPU and compares every 100th frame from index 50 using offscreen GLES. Each segment starts with fresh state. It cannot validate real-time performance, camera IPC, physical display latency, vehicle response or controller behavior. Use the synthetic test in crates/replay/tests/hud1221.rs for alerts and PRE cases absent from the recording.
+
+This is an offline review candidate. Camera IPC, live texture import and on-device behavior remain unverified.
