@@ -483,7 +483,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"DriverMonitoringEnabled", {PERSISTENT, BOOL, "1"}},
     {"DriverMonitoringSessionDisabled", {CLEAR_ON_MANAGER_START | CLEAR_ON_IGNITION_ON, BOOL}},
     {"DriverMonitoringMode", {PERSISTENT, INT, "0"}},
-    {"CarrotUiRenderer", {PERSISTENT, INT, "0"}},
+    {"CarrotUiRenderer", {PERSISTENT, INT}},  // Unset uses the device default in renderer_select.py
     {"CarrotVisionEnabled", {PERSISTENT, BOOL, "0"}},
     {"MuteDoor", {PERSISTENT, INT, "0"}},
     {"MuteSeatbelt", {PERSISTENT, INT, "0"}},

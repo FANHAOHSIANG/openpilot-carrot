@@ -1,6 +1,6 @@
 """주행 화면을 기존 raylib UI 와 새 네이티브 온로드 중 무엇이 그릴지 UI 를 시작할 때 한 번 정한다.
 
-환경 변수 CARROT_UI_RENDERER=legacy|native 가 Param CarrotUiRenderer(0 기존, 1 네이티브, 기본값 0)보다 앞선다. 모르는 값은 기존 UI.
+환경 변수 CARROT_UI_RENDERER=legacy|native 가 Param CarrotUiRenderer(0 기존, 1 네이티브, 미설정 시 C4만 네이티브)보다 앞선다. 모르는 값은 기존 UI.
 
 터미널에서 켜고 끄기 (/data/openpilot 에서):
   켜기  python3 -c "from openpilot.common.params import Params; Params().put_int('CarrotUiRenderer', 1)"
@@ -46,13 +46,31 @@ def _requested_by_env() -> bool | None:
   return None if value is None else value == 'native'
 
 
+def modern_selected(params) -> bool:
+  """Only an absent preference on C4 defaults to Modern. Keep invalid settings on legacy."""
+  try:
+    value = params.get(PARAM)
+    if value is not None:
+      return value == 1
+    # Params also returns None for an empty or malformed integer.
+    try:
+      os.lstat(params.get_param_path(PARAM))
+    except FileNotFoundError:
+      from openpilot.system.hardware import HARDWARE
+      return HARDWARE.get_device_type() == 'mici'
+  except Exception:
+    # The settings screen must also work with an older Params binary or unreadable storage.
+    return False
+  return False
+
+
 def native_requested() -> bool:
   forced = _requested_by_env()
   if forced is not None:
     return forced
   try:
     from openpilot.common.params import Params
-    return Params().get(PARAM) == 1
+    return modern_selected(Params())
   except Exception:
     return False  # 새 키를 모르는 옛 params 바이너리로도 UI 는 떠야 한다
 

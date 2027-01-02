@@ -364,3 +364,56 @@ def test_web_capture_allows_requested_modern(device, host, monkeypatch):
                       NS(Params=lambda: NS(get=lambda key: 1, get_bool=lambda key: key == 'CarrotVisionEnabled')))
   assert rs.load_native() == 'host'
   assert rs.native_active() and host
+
+
+@pytest.mark.parametrize('hardware, expected', [('mici', True), ('tici', False), ('tizi', False), ('pc', False)])
+def test_unset_renderer_is_modern_only_on_c4(device, monkeypatch, hardware, expected):
+  # Manager writes every declared default on first boot. The renderer must remain unset until chosen.
+  assert '{"CarrotUiRenderer", {PERSISTENT, INT}}' in (ROOT / 'openpilot/common/params_keys.h').read_text()
+  monkeypatch.setitem(sys.modules, 'openpilot.system.hardware', NS(HARDWARE=NS(get_device_type=lambda: hardware)))
+  device.value = None
+  device.toggle.unlink()
+  assert rs.native_requested() is expected
+  assert not device.toggle.exists()
+  device.toggle.write_text('broken')
+  assert not rs.native_requested()
+
+
+def test_c4_default_web_fallback_and_parked_selection(device, host, monkeypatch):
+  monkeypatch.setitem(sys.modules, 'openpilot.system.hardware', NS(HARDWARE=NS(get_device_type=lambda: 'mici')))
+  device.toggle.unlink()
+
+  def put(key, value):
+    assert key == rs.PARAM
+    device.toggle.write_text(str(value))
+    device.set_toggle()
+
+  params = NS(get=lambda key: int(device.toggle.read_text()) if device.toggle.exists() else None,
+              get_param_path=lambda key: str(device.toggle), put_int=put, get_bool=lambda key: key == 'CarrotVisionEnabled')
+  monkeypatch.setitem(sys.modules, 'openpilot.common.params', NS(Params=lambda: params))
+  state = NS(ignition=False, started=False, engaged=False, is_offroad=lambda: True, params=params)
+  assert rs.modern_selected(params) and rs.load_native() == 'host'
+  host[-1].record('display failed')
+  monkeypatch.setattr(rs, '_active', False)
+  assert rs.load_native() is None and not rs.native_active()
+  assert not device.toggle.exists()
+  assert rs.choose_renderer(state, False)
+  device.reboot('boot-2')
+  assert not rs.modern_selected(params) and rs.load_native() is None
+  assert rs.choose_renderer(state, True)
+  device.reboot('boot-3')
+  assert rs.load_native() == 'host'
+  host[-1].finish()
+
+
+def test_default_c4_repeated_failures_survive_reboots(device, host, monkeypatch):
+  monkeypatch.setitem(sys.modules, 'openpilot.system.hardware', NS(HARDWARE=NS(get_device_type=lambda: 'mici')))
+  device.value = None
+  device.toggle.unlink()
+  for i in range(rs.MAX_FAILED_BOOTS):
+    assert rs.load_native() == 'host'
+    host[-1].record('start failed')
+    device.reboot(f'boot-{i+2}')
+    monkeypatch.setattr(rs, '_active', False)
+  assert rs.load_native() is None and not rs.native_active()
+  assert not device.toggle.exists()

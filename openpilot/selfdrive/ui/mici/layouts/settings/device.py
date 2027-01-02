@@ -325,7 +325,7 @@ def renderer_button():
   button = BigButton("行車畫面" if zh else "Road UI", "", icon)
 
   def refresh():
-    modern = ui_state.params.get(rs.PARAM) == 1
+    modern = rs.modern_selected(ui_state.params)
     active = rs.native_active()
     name = "Modern" if modern else "1221"
     if modern != active:
