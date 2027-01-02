@@ -1,4 +1,5 @@
 """Offroad-only FormosaLink QR pairing, shared by C3X and C4 layouts."""
+from pathlib import Path
 import queue
 import threading
 import time
@@ -8,7 +9,7 @@ import pyray as rl
 from openpilot.common.qrcode import make_texture
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.sunnypilot.formosalink.identity import default_directory
-from openpilot.sunnypilot.formosalink.pairing import request_pairing, pairing_status
+from openpilot.sunnypilot.formosalink.pairing import request_pairing, pairing_status, site_url
 from openpilot.system.ui.lib.application import FontWeight, gui_app, font_fallback
 from openpilot.sunnypilot.formosalink.profile import CARROT
 from openpilot.system.ui.lib.multilang import multilang
@@ -45,6 +46,9 @@ if CARROT:
                     compact_intro="Scan QR and sign in with GitHub.\nLive cameras; separate parked web consent.")
   TEXT["ja"].update(remote_on="Carrot Web：オン", remote_off="Carrot Web：オフ",
                     compact_intro="QR と GitHub で登録。\n映像監視と停車中の Web 操作を別々に許可します。")
+TEXT["zh-TW"].update(paired="已綁定帳戶。手機掃描 QR 開啟網站，用原本綁定的 GitHub 帳號登入。", check="重新檢查")
+TEXT["en"].update(paired="Bound to an account. Scan to open the website and sign in with the GitHub account it was bound with.", check="Check again")
+TEXT["ja"].update(paired="登録済みです。QR でサイトを開き、登録した GitHub アカウントでログインしてください。", check="再確認")
 REMOTE_KEY = "FormosaLinkRemoteWeb" if CARROT else "FormosaLinkRemoteSettings"
 
 
@@ -108,7 +112,7 @@ class FormosaConnectionCard(Widget):
 class FormosaPairingDialog(Widget):
   def __init__(self, directory=None, embedded=False):
     super().__init__()
-    self.directory = directory or default_directory()
+    self.directory = Path(directory or default_directory())
     self.embedded = embedded
     self._events = queue.SimpleQueue()
     self._generation = 0
@@ -125,7 +129,7 @@ class FormosaPairingDialog(Widget):
     action = SettingsAction if self.compact else Button
     padding = 20 if big else 8
     self._close = action(lambda: text("close"), self._close_dialog, font_size=40 if big else 14, text_padding=padding, button_style=ButtonStyle.NORMAL)
-    self._start = action(lambda: text("start"), self._request, font_size=40 if big else 14, text_padding=padding, button_style=ButtonStyle.PRIMARY)
+    self._start = action(lambda: text("check" if self._state == "paired" else "start"), self._request, font_size=40 if big else 14, text_padding=padding, button_style=ButtonStyle.PRIMARY)
     self._start.set_enabled(lambda: not self._busy and ui_state.is_offroad())
     self._remote = action(lambda: text("remote_on" if ui_state.params.get_bool(REMOTE_KEY) else "remote_off"), self._toggle_remote,
                           font_size=34 if big else 11, text_padding=padding)
@@ -148,6 +152,8 @@ class FormosaPairingDialog(Widget):
     self._generation += 1
     self._state = "intro"
     self._expires = 0
+    if (self.directory / "identity.json").is_file():
+      self._worker("look")  # somebody who is bound already gets the way to the website at once
 
   def _toggle_remote(self):
     if ui_state.is_offroad():
@@ -157,6 +163,11 @@ class FormosaPairingDialog(Widget):
     if self._qr_texture is not None:
       rl.unload_texture(self._qr_texture)
       self._qr_texture = None
+
+  def _show_qr(self, url):
+    self._clear_qr()
+    self._qr_texture = make_texture(url)
+    rl.set_texture_filter(self._qr_texture, rl.TextureFilter.TEXTURE_FILTER_POINT)
 
   def _close_dialog(self):
     gui_app.pop_widget()
@@ -170,11 +181,13 @@ class FormosaPairingDialog(Widget):
   def _worker(self, kind):
     if self._busy or not self._active or not ui_state.is_offroad():
       return
-    self._busy = True
+    self._busy = kind != "look"  # nobody has to wait for that one
     generation = self._generation
     def work():
       try:
         result = request_pairing(self.directory) if kind == "enroll" else pairing_status(self.directory)
+        if result["state"] == "paired":
+          result = {**result, "site": site_url(self.directory)}
       except Exception:
         # Do not log identity material, signed frames or QR credentials.
         result = {"error": True}
@@ -211,25 +224,30 @@ class FormosaPairingDialog(Widget):
       generation, kind, result = self._events.get()
       if generation != self._generation or not self._active:
         continue
-      self._busy = False
+      if kind != "look":
+        self._busy = False
       self._next_poll = time.monotonic()+5
       if result.get("error"):
-        self._state = "error"
+        if kind != "look":
+          self._state = "error"
         self._next_poll += 5
       elif result["state"] == "paired":
         self._clear_qr()
         self._expires = 0
         self._state = "paired"
-        ui_state.params.put_bool("FormosaLinkEnabled", True)
+        if "site" in result:
+          self._show_qr(result["site"])
+        if kind != "look":  # only looking does not switch on what somebody has switched off
+          ui_state.params.put_bool("FormosaLinkEnabled", True)
       elif result["state"] == "revoked":
         self._clear_qr()
         self._expires = 0
         self._state = "revoked"
         ui_state.params.put_bool("FormosaLinkEnabled", False)
+      elif kind == "look":
+        pass  # not confirmed yet, a new code is needed anyway
       elif kind == "enroll":
-        self._clear_qr()
-        self._qr_texture = make_texture(result["url"])
-        rl.set_texture_filter(self._qr_texture, rl.TextureFilter.TEXTURE_FILTER_POINT)
+        self._show_qr(result["url"])
         self._expires = result["expires_at"]
         self._state = "pending"
         # Explicit local opt-in; the agent cannot send telemetry until the server
@@ -287,16 +305,16 @@ class FormosaPairingDialog(Widget):
     rl.draw_text_ex(body_font, content, rl.Vector2(rect.x+margin, body_top), body_size, 0,
                     rl.Color(165, 177, 202, 255) if self._state == "intro" else rl.Color(185, 170, 255, 255))
     for index, button in enumerate((self._start, self._remote)):
-      button._label.set_font_size(24*scale)
+      button._label.set_font_size((18 if button is self._remote else 24)*scale)
       button.render(rl.Rectangle(rect.x+margin, bottom-index*(button_height+gap), left_width, button_height))
     self._last_qr_rect = None
     if self._qr_texture is not None:
-      available = min(rect.width*.44-margin, rect.height-60*scale)
+      available = min(rect.width*.44-margin, rect.height-76*scale)
       # Use whole QR modules, including the quiet zone, on either screen profile.
       modules = self._qr_texture.width//10
       qr_size = max(modules, int(available/modules)*modules)
       target = rl.Rectangle(rect.x+rect.width-margin-qr_size,
-                            rect.y+48*scale+(rect.height-60*scale-qr_size)/2, qr_size, qr_size)
+                            rect.y+64*scale+(rect.height-76*scale-qr_size)/2, qr_size, qr_size)
       self._last_qr_rect = target
       rl.draw_texture_pro(self._qr_texture, rl.Rectangle(0,0,self._qr_texture.width,self._qr_texture.height), target, rl.Vector2(0,0), 0, rl.WHITE)
     return -1

@@ -882,6 +882,9 @@ FormosaLink|FormosaLink|FormosaLink|FormosaLink
 用下面的網站或 APP 就能看|Use the website or the app below|用下面的网站或 APP 就能看|아래 웹사이트나 앱에서 볼 수 있습니다
 綁定只開放查看車況，不能遠端開車。遠端網頁要在車機上另外允許|Binding only lets you see the car, nobody can drive it from afar. The remote page has its own permission on the device|绑定只开放查看车况，不能远程开车。远程网页要在车机上另外允许|연결하면 차량 상태만 볼 수 있고 원격 운전은 할 수 없습니다. 원격 페이지는 기기에서 따로 허용해야 합니다
 用手機掃描，或直接在這裡開啟|Scan it with your phone, or open it here|用手机扫描，或直接在这里打开|휴대폰으로 스캔하거나 여기서 여세요
+用手機掃描，開啟 FormosaLink 網站|Scan with your phone to open the FormosaLink website|用手机扫描，打开 FormosaLink 网站|휴대폰으로 스캔하여 FormosaLink 웹사이트 열기
+用原本綁定的 GitHub 帳號登入，就會看到這台車|Sign in with the GitHub account it was bound with to see this car|用原本绑定的 GitHub 账号登录，就会看到这台车|연결할 때 쓴 GitHub 계정으로 로그인하면 이 차가 보입니다
+FormosaLink 網站的 QR Code|QR code of the FormosaLink website|FormosaLink 网站的 QR Code|FormosaLink 웹사이트 QR 코드
 登入 GitHub 帳號，按下確認就完成|Sign in with GitHub and confirm|登录 GitHub 账号，按下确认就完成|GitHub로 로그인하고 확인하면 끝납니다
 分鐘內有效|min left|分钟内有效|분 동안 유효
 在這台裝置開啟|Open on this device|在这台设备打开|이 기기에서 열기

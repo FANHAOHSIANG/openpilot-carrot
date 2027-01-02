@@ -20,11 +20,11 @@ export function createLinkGuide(doc,win,{panel,json,post,tr=t=>t,now=()=>Date.no
   let value=null,offer=null,busy=false,problem='',open=false,next=0;
   const seen=()=>{try{return win.localStorage.getItem(SEEN)==='1';}catch{return true;}};
   const link=(text,href,className='')=>{const a=make('a',className,text);a.href=href;a.target='_blank';a.rel='noopener';return a;};
-  function code(url){
+  function code(url,label='綁定用的 QR Code'){
     const box=make('div','link-qr');
     if(typeof win.qrcode!=='function')return box;
     const qr=win.qrcode(0,'M');qr.addData(url);qr.make();box.innerHTML=qr.createSvgTag({cellSize:4,margin:16,scalable:true});
-    box.setAttribute('role','img');box.setAttribute('aria-label',tr('綁定用的 QR Code'));return box;
+    box.setAttribute('role','img');box.setAttribute('aria-label',tr(label));return box;
   }
   function draw(){
     if(!open)return;
@@ -35,7 +35,11 @@ export function createLinkGuide(doc,win,{panel,json,post,tr=t=>t,now=()=>Date.no
       const left=Math.max(0,Math.ceil(offer.expires-now()/1000)),text=make('div');
       text.append(make('b','','用手機掃描，或直接在這裡開啟'),make('small','',tr('登入 GitHub 帳號，按下確認就完成')+(left?'　'+Math.ceil(left/60)+' '+tr('分鐘內有效'):'')),link('在這台裝置開啟',offer.url,'link-go'),again());
       way.append(code(offer.url),text);
-    }else if(state!=='paired'&&value){
+    }else if(state==='paired'){
+      // Whoever did not keep the address finds the way back. Only the address, it binds nothing
+      const text=make('div');text.append(make('b','','用手機掃描，開啟 FormosaLink 網站'),make('small','','用原本綁定的 GitHub 帳號登入，就會看到這台車'));
+      way.append(code(value.site||SITE,'FormosaLink 網站的 QR Code'),text);
+    }else if(value){
       const list=make('ol');for(const t of ['車子熄火，車機連上網路','按「綁定帳戶」，用手機掃描 QR Code','登入 GitHub 帳號並確認'])list.append(make('li','',t));
       way.append(list,again());
     }

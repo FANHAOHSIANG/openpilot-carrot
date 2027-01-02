@@ -24,6 +24,11 @@ def pairing_url(origin, result):
   return origin + "/#" + urlencode({"pair": code, "fp": public_fingerprint, "expires": int(expires)})
 
 
+def site_url(directory):
+  """The website for a device that belongs to an account already. Only its address: nothing in it pairs or signs in."""
+  return read(directory)[0]["origin"] + "/"
+
+
 def response_json(response):
   response.raise_for_status()
   if len(response.content) > MAX_FRAME_BYTES:
